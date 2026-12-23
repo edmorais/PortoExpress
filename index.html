@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e8b98a">
+  <title>Porto Express</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="view" aria-label="Porto Express, a driving game"></canvas>
+
+  <div id="hud" hidden>
+    <p id="speed"><span id="speed-value">0</span> <small>km/h</small></p>
+    <p id="hint"></p>
+    <p id="notice" role="status"></p>
+    <pre id="stats" hidden></pre>
+  </div>
+
+  <main id="loading">
+    <h1>Porto Express</h1>
+    <label for="progress" id="loading-text">Loading the city…</label>
+    <progress id="progress" max="1" value="0"></progress>
+  </main>
+
+  <dialog id="menu" aria-labelledby="menu-title">
+    <h2 id="menu-title">Paused</h2>
+    <button id="resume" autofocus>Keep driving</button>
+    <h3>Go to</h3>
+    <div id="places"></div>
+  </dialog>
+
+  <p id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

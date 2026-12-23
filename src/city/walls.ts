@@ -1,0 +1,50 @@
+import { CELL, UNIT, type TileData } from './tileFormat.ts';
+
+export type Wall = [x0: number, z0: number, x1: number, z1: number];
+
+/** Building walls near a point, looked up from the tiles that are loaded. */
+export class WallMap {
+  private tiles = new Map<string, TileData>();
+  private tileSize: number;
+  private cells: number;
+
+  constructor(tileSize: number) {
+    this.tileSize = tileSize;
+    this.cells = tileSize / CELL;
+  }
+
+  add(key: string, tile: TileData) { this.tiles.set(key, tile); }
+  remove(key: string) { this.tiles.delete(key); }
+
+  /** Calls visit for every wall in the cells within reach. A wall can be visited twice. */
+  near(x: number, z: number, reach: number, visit: (x0: number, z0: number, x1: number, z1: number) => void) {
+    const cx1 = Math.floor((x + reach) / CELL), cz1 = Math.floor((z + reach) / CELL);
+    for (let cz = Math.floor((z - reach) / CELL); cz <= cz1; cz++) {
+      for (let cx = Math.floor((x - reach) / CELL); cx <= cx1; cx++) {
+        const ix = Math.floor(cx / this.cells), iz = Math.floor(cz / this.cells);
+        const tile = this.tiles.get(`${ix}_${iz}`);
+        if (!tile) continue;
+        const cell = (cz - iz * this.cells) * this.cells + (cx - ix * this.cells);
+        const ox = (ix + 0.5) * this.tileSize, oz = (iz + 0.5) * this.tileSize, w = tile.walls;
+        for (let i = tile.cellStart[cell]; i < tile.cellStart[cell + 1]; i++) {
+          const o = tile.cellItems[i] * 4;
+          visit(ox + w[o] * UNIT, oz + w[o + 1] * UNIT, ox + w[o + 2] * UNIT, oz + w[o + 3] * UNIT);
+        }
+      }
+    }
+  }
+
+  /** How far along the line from a to b (0 to 1) the first wall is. 1 means clear. */
+  firstHit(ax: number, az: number, bx: number, bz: number): number {
+    let best = 1;
+    const dx = bx - ax, dz = bz - az;
+    this.near((ax + bx) / 2, (az + bz) / 2, Math.hypot(dx, dz) / 2, (x0, z0, x1, z1) => {
+      const ex = x1 - x0, ez = z1 - z0, det = dx * ez - dz * ex;
+      if (Math.abs(det) < 1e-9) return;
+      const t = ((x0 - ax) * ez - (z0 - az) * ex) / det;
+      const s = ((x0 - ax) * dz - (z0 - az) * dx) / det;
+      if (t >= 0 && t < best && s >= 0 && s <= 1) best = t;
+    });
+    return best;
+  }
+}

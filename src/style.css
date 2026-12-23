@@ -1,0 +1,31 @@
+:root {
+  color-scheme: light;
+  --ink: #2b2430;
+  --paper: #fff6e9;
+  --accent: #b8472f;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--ink); }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; color: var(--paper); text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
+#speed { position: absolute; right: 1.5rem; bottom: 2.25rem; font-weight: 700; }
+#speed-value { font-size: 3.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
+#hint { position: absolute; left: 1.5rem; bottom: 2.25rem; max-width: 65vw; }
+#notice { position: absolute; left: 50%; top: 18%; translate: -50%; font-size: 1.25rem; font-weight: 600; }
+#stats { position: absolute; left: 1rem; top: 1rem; padding: .5rem .75rem; border-radius: .5rem; background: rgb(0 0 0 / .6); text-shadow: none; font: 13px/1.5 ui-monospace, monospace; }
+#stats[hidden] { display: none; }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: .75rem; background: linear-gradient(#7fa3bd, #f2c392 75%); }
+#loading[hidden] { display: none; }
+#loading h1 { font-size: clamp(2.5rem, 8vw, 5rem); line-height: 1; }
+progress { width: min(20rem, 70vw); accent-color: var(--accent); }
+dialog { margin: auto; width: min(24rem, 90vw); padding: 1.5rem; border: 0; border-radius: 1rem; background: var(--paper); color: var(--ink); }
+dialog::backdrop { background: rgb(43 36 48 / .5); }
+dialog h3 { margin: 1.25rem 0 .5rem; font-size: 1rem; }
+#places { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+button { width: 100%; padding: .65rem .75rem; border: 2px solid transparent; border-radius: .5rem; background: #f0dfc6; color: inherit; font: inherit; cursor: pointer; }
+#resume { margin-top: 1rem; background: var(--accent); color: #fff; font-weight: 600; }
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#credit { position: fixed; right: .5rem; bottom: .35rem; font-size: .75rem; padding: .1rem .4rem; border-radius: .25rem; background: rgb(255 246 233 / .8); }
+#credit a { color: inherit; }

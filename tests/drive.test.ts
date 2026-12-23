@@ -1,0 +1,81 @@
+// Drives the real map without graphics. Needs public/city (npm run map).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseTile, type Manifest } from '../src/city/tileFormat.ts';
+import { WallMap } from '../src/city/walls.ts';
+import { Roads, Water } from '../src/city/roads.ts';
+import { Car } from '../src/car/physics.ts';
+import { Autopilot } from '../src/car/autopilot.ts';
+import { PLACES, position } from '../src/places.ts';
+
+const read = (name: string) => {
+  const b = readFileSync(new URL(`../public/city/${name}`, import.meta.url));
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+};
+const manifest: Manifest = JSON.parse(Buffer.from(read('manifest.json')).toString());
+const roads = new Roads(read('roads.bin'), manifest.classes);
+const water = new Water(read('water.bin'), manifest);
+const walls = new WallMap(manifest.tileSize);
+for (const [ix, iz] of manifest.tiles) walls.add(`${ix}_${iz}`, parseTile(read(`${ix}_${iz}.bin`), manifest.tileSize));
+const at = (id: string) => position(PLACES.find((p) => p.id === id)!, manifest.origin);
+const DT = 1 / 120;
+const none = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+
+test('fits the itch.io limits', () => {
+  assert.ok(manifest.tiles.length < 900);
+  assert.ok(manifest.tiles.reduce((s, t) => s + t[2], 0) < 400e6);
+});
+
+test('every place has a connected road nearby', () => {
+  for (const p of PLACES) assert.ok(roads.nearest(...(Object.values(position(p, manifest.origin)) as [number, number]), 150, true), p.id);
+});
+
+test('the Douro is water and Aliados is not', () => {
+  const river = position({ id: '', name: '', lat: 41.1464, lon: -8.6506 }, manifest.origin);
+  assert.ok(water.at(river.x, river.z));
+  assert.ok(!water.at(at('aliados').x, at('aliados').z));
+});
+
+test('car handling: speed, braking, turning', () => {
+  const empty = new WallMap(500), car = new Car();
+  let t = 0;
+  while (car.speed < 27.8 && t < 20) { car.step(DT, { ...none, throttle: 1 }, empty); t += DT; }
+  assert.ok(t > 3 && t < 9, `0-100 km/h in ${t.toFixed(1)} s`);
+  assert.ok(car.z < -10, 'yaw 0 drives north');
+  const z = car.z;
+  while (car.speed > 0.1) car.step(DT, { ...none, brake: 1 }, empty);
+  assert.ok(z - car.z < 45, `stops in ${(z - car.z).toFixed(0)} m`);
+  car.place(0, 0, 0);
+  for (let i = 0; i < 240; i++) car.step(DT, { ...none, throttle: 0.4, steer: 1 }, empty);
+  assert.ok(car.x > 1 && car.yaw < 0, 'steering right turns east');
+});
+
+test('a wall stops the car at top speed', () => {
+  const wall = { near: (_x: number, _z: number, _r: number, visit: (...a: number[]) => void) => visit(-50, -100, 50, -100) } as unknown as WallMap;
+  const car = new Car();
+  car.vz = -42; car.z = -60;
+  let worst = 0;
+  for (let i = 0; i < 360; i++) { car.step(DT, none, wall); worst = Math.max(worst, car.impact); }
+  assert.ok(car.z > -100 && worst > 35);
+});
+
+for (const [from, to] of [['foz', 'campanha'], ['aliados', 'matosinhos'], ['ribeira', 'antas'], ['boavista', 'ribeira']]) {
+  test(`drives ${from} to ${to}`, () => {
+    const route = roads.route(at(from), at(to));
+    assert.ok(route, 'route exists');
+    const pilot = new Autopilot(route), car = new Car();
+    car.place(...pilot.start, pilot.startYaw);
+    let t = 0, hits = 0, hardest = 0, wet = 0, quiet = 0;
+    while (!pilot.done && t < 1800) {
+      car.step(DT, pilot.drive(car, DT), walls);
+      quiet -= DT;
+      if (car.impact > 2 && quiet <= 0) { hits++; quiet = 1; hardest = Math.max(hardest, car.impact); if (process.env.VERBOSE) console.log('hit', car.x.toFixed(0), car.z.toFixed(0), car.impact.toFixed(1)); }
+      if (water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 2)) wet++;
+      t += DT;
+    }
+    console.log(`${from} -> ${to}: ${(pilot.length / 1000).toFixed(1)} km in ${(t / 60).toFixed(1)} min, hits ${hits} (max ${hardest.toFixed(1)} m/s), recoveries ${pilot.recoveries}, reached ${(pilot.progress * 100).toFixed(0)}%`);
+    assert.ok(pilot.done, `stopped at ${car.x.toFixed(0)}, ${car.z.toFixed(0)}`);
+    assert.equal(wet, 0, 'never in the water');
+  });
+}
