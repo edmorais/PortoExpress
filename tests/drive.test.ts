@@ -1,23 +1,12 @@
 // Drives the real map without graphics. Needs public/city (npm run map).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { parseTile, type Manifest } from '../src/city/tileFormat.ts';
 import { WallMap } from '../src/city/walls.ts';
-import { Roads, Water } from '../src/city/roads.ts';
+import { manifest, roads, walls, water } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 import { PLACES, position } from '../src/places.ts';
 
-const read = (name: string) => {
-  const b = readFileSync(new URL(`../public/city/${name}`, import.meta.url));
-  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-};
-const manifest: Manifest = JSON.parse(Buffer.from(read('manifest.json')).toString());
-const roads = new Roads(read('roads.bin'), manifest.classes);
-const water = new Water(read('water.bin'), manifest);
-const walls = new WallMap(manifest.tileSize);
-for (const [ix, iz] of manifest.tiles) walls.add(`${ix}_${iz}`, parseTile(read(`${ix}_${iz}.bin`), manifest.tileSize));
 const at = (id: string) => position(PLACES.find((p) => p.id === id)!, manifest.origin);
 const DT = 1 / 120;
 const none = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -52,7 +41,7 @@ test('car handling: speed, braking, turning', () => {
 });
 
 test('a wall stops the car at top speed', () => {
-  const wall = { near: (_x: number, _z: number, _r: number, visit: (...a: number[]) => void) => visit(-50, -100, 50, -100) } as unknown as WallMap;
+  const wall = { near: (_x: number, _z: number, _r: number, visit: (...a: number[]) => void) => visit(-50, -100, 50, -100, 0, 5) } as unknown as WallMap;
   const car = new Car();
   car.vz = -42; car.z = -60;
   let worst = 0;
@@ -65,13 +54,13 @@ for (const [from, to] of [['foz', 'campanha'], ['aliados', 'matosinhos'], ['ribe
     const route = roads.route(at(from), at(to));
     assert.ok(route, 'route exists');
     const pilot = new Autopilot(route), car = new Car();
-    car.place(...pilot.start, pilot.startYaw);
+    car.place(...pilot.start, pilot.startYaw, roads.nearest(...pilot.start, 20)!.y);
     let t = 0, hits = 0, hardest = 0, wet = 0, quiet = 0;
     while (!pilot.done && t < 1800) {
-      car.step(DT, pilot.drive(car, DT), walls);
+      car.step(DT, pilot.drive(car, DT), walls, roads);
       quiet -= DT;
       if (car.impact > 2 && quiet <= 0) { hits++; quiet = 1; hardest = Math.max(hardest, car.impact); if (process.env.VERBOSE) console.log('hit', car.x.toFixed(0), car.z.toFixed(0), car.impact.toFixed(1)); }
-      if (water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 2)) wet++;
+      if (car.y < 0.5 && water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 2)) wet++;
       t += DT;
     }
     console.log(`${from} -> ${to}: ${(pilot.length / 1000).toFixed(1)} km in ${(t / 60).toFixed(1)} min, hits ${hits} (max ${hardest.toFixed(1)} m/s), recoveries ${pilot.recoveries}, reached ${(pilot.progress * 100).toFixed(0)}%`);

@@ -43,8 +43,8 @@ const sun = new DirectionalLight(0xffd9a8, 3.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 400 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.05;
+sun.shadow.bias = -0.0015;
+sun.shadow.normalBias = 0.12;
 scene.add(sun, sun.target, new HemisphereLight(0xb9cfe6, 0x9c7f62, 1.9));
 
 const sky = new Mesh(new SphereGeometry(1000, 24, 12), new ShaderMaterial({
@@ -85,18 +85,20 @@ async function start() {
   const car = new Car(), model = new CarModel(), rig = new CameraRig(camera), input = new Input(), log = new FrameLog();
   scene.add(model.root);
 
+  const last = { x: 0, y: 0, z: 0, yaw: 0 }; // car position one physics step ago
   const menu = $<HTMLDialogElement>('menu'), loading = $('loading'), hud = $('hud');
   let playing = false, pilot: Autopilot | null = null, noticeUntil = 0;
-  let low = false, scale = 1, shadowTiles = -1;
+  let low = false, scale = 1, shadowTiles = -1, qualityChanged = false;
 
   const notice = (text: string) => { $('notice').textContent = text; noticeUntil = performance.now() + 2500; };
 
   /** Puts the car on the nearest road, facing along it. */
   function toRoad(x: number, z: number, yaw = car.yaw) {
-    const p = roads.nearest(x, z, 1500, true);
+    const p = roads.nearest(x, z, 60, true, car.y) ?? roads.nearest(x, z, 1500, true);
     if (!p) return;
     const along = Math.atan2(-p.dx, -p.dz);
-    car.place(p.x, p.z, Math.cos(along - yaw) >= 0 ? along : along + Math.PI);
+    car.place(p.x, p.z, Math.cos(along - yaw) >= 0 ? along : along + Math.PI, p.y);
+    Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
     rig.snap(car.yaw);
   }
 
@@ -177,15 +179,14 @@ async function start() {
 
   // -------------------------------------------------------------- each frame
   let before = performance.now(), left = 0;
-  const last = { x: 0, z: 0, yaw: 0 };
 
   function draw(dt: number, mix: number) {
-    const x = last.x + (car.x - last.x) * mix, z = last.z + (car.z - last.z) * mix, yaw = last.yaw + (car.yaw - last.yaw) * mix;
-    model.root.position.set(x, 0, z);
+    const x = last.x + (car.x - last.x) * mix, y = last.y + (car.y - last.y) * mix, z = last.z + (car.z - last.z) * mix, yaw = last.yaw + (car.yaw - last.yaw) * mix;
+    model.root.position.set(x, y, z);
     model.root.rotation.y = yaw;
     model.root.visible = rig.view === 'chase';
-    model.update(dt, { speed: car.speed, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3 });
-    rig.update(dt, x, z, yaw, car.speed, input.look, city.walls);
+    model.update(dt, { speed: car.speed, slope: car.slope, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3 });
+    rig.update(dt, x, y, z, car.slope, yaw, car.speed, input.look, city.walls);
     sky.position.copy(camera.position);
     land.position.set(x, 0, z);
     // move the shadow area in whole texels, so shadow edges do not shimmer
@@ -230,33 +231,34 @@ async function start() {
     if (ready) {
       left += dt;
       while (left >= STEP) {
-        Object.assign(last, { x: car.x, z: car.z, yaw: car.yaw });
-        car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls);
+        Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
+        car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, roads);
         if (car.impact > 2) input.rumble(car.impact / 15);
         left -= STEP;
       }
     } else log.stalls++;
 
     const [x0, z0, x1, z1] = manifest.bounds;
-    if (water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 3)) { notice('Splash! Back to the road'); toRoad(car.x, car.z); }
+    if (car.y < 0.5 && water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 3)) { notice('Splash! Back to the road'); toRoad(car.x, car.z); }
     else if (car.x < x0 || car.z < z0 || car.x > x1 || car.z > z1) { notice('That is the edge of the map'); toRoad(car.x, car.z); }
     if (now > noticeUntil) $('notice').textContent = '';
 
     city.update(car.x, car.z, car.x + car.vx * 8, car.z + car.vz * 8);
+    if (qualityChanged) { qualityChanged = false; applyQuality(); }
     draw(dt, left / STEP);
     $('speed-value').textContent = String(Math.round(Math.abs(car.speed) * 3.6));
 
     log.add(real * 1000, city.readiness(car.x, car.z, SAFE_DISTANCE) === 1);
     if (log.recent.length === 90 && !testing) {
       if (quality.measure([...log.recent].sort((a, b) => a - b)[60])) {
-        applyQuality();
+        qualityChanged = true; // applied just before the next drawing, because it clears the picture
         remember('quality', String(quality.level));
       }
       log.recent.length = 0;
     }
     if (!$('stats').hidden && log.frames % 15 === 0) {
       const { triangles, calls } = renderer.info.render;
-      $('stats').textContent = `${log.summary()}\n${(triangles / 1e6).toFixed(2)} M triangles, ${calls} draws\n${city.shown} tiles, quality ${quality.level}\n${car.x.toFixed(0)}, ${car.z.toFixed(0)}`;
+      $('stats').textContent = `${log.summary()}\n${(triangles / 1e6).toFixed(2)} M triangles, ${calls} draws\n${city.shown} tiles, quality ${quality.level}\n${car.x.toFixed(0)}, ${car.z.toFixed(0)}, height ${car.y.toFixed(1)}`;
     }
     if (pilot?.done) { Object.assign(window, { finished: true }); }
   }
@@ -270,10 +272,13 @@ async function start() {
     const route = roads.route(at(from), at(to))!;
     pilot = new Autopilot(route, Number(params.get('cruise') ?? 25));
     $('stats').hidden = false;
-    await travel(() => { car.place(...pilot!.start, pilot!.startYaw); rig.snap(car.yaw); });
+    await travel(() => { car.place(...pilot!.start, pilot!.startYaw, roads.nearest(...pilot!.start, 20)?.y); rig.snap(car.yaw); });
+  } else if (/^-?\d/.test(params.get('at') ?? '')) { // ?at=x,z,height,degrees: a spot on the map, for checking
+    const [x, z, y = 0, degrees = 0] = params.get('at')!.split(',').map(Number);
+    await travel(() => { car.y = y; toRoad(x, z, (degrees * Math.PI) / 180); });
   } else await goTo(params.get('at') ?? 'aliados');
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, tick } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, tick } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

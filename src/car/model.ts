@@ -16,6 +16,7 @@ export class CarModel {
   private pitch = 0;
 
   constructor() {
+    this.root.rotation.order = 'YXZ';
     const paint = new MeshStandardMaterial({ color: 0xc8452e, roughness: 0.45, metalness: 0.1, flatShading: true });
     const glass = new MeshStandardMaterial({ color: 0x1b2630, roughness: 0.2, metalness: 0.3, flatShading: true });
     const trim = new MeshLambertMaterial({ color: 0x26262a });
@@ -63,10 +64,11 @@ export class CarModel {
     this.blob.visible = low;
   }
 
-  update(dt: number, s: { speed: number; steer: number; forward: number; side: number; braking: boolean }) {
+  update(dt: number, s: { speed: number; slope: number; steer: number; forward: number; side: number; braking: boolean }) {
     const ease = 1 - Math.exp(-9 * dt);
     this.roll += (Math.max(-0.075, Math.min(0.075, s.side * 0.007)) - this.roll) * ease;
     this.pitch += (Math.max(-0.045, Math.min(0.045, s.forward * 0.004)) - this.pitch) * ease;
+    this.root.rotation.x = Math.atan(s.slope);
     this.body.rotation.set(this.pitch, 0, this.roll);
     for (const w of this.wheels) {
       w.spin.rotation.x -= (s.speed / 0.29) * dt;

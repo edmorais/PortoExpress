@@ -4,3 +4,4 @@ public/city/
 *.blend[0-9]*
 .vite/
 *.log
+__pycache__/

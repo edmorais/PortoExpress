@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Scene } from 'three';
-import { buildingMaterial, groundMaterial } from './materials.ts';
-import { UNIT, parseTile, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
+import { buildingMaterial, groundMaterial, structureMaterial } from './materials.ts';
+import { UNIT, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
 import { WallMap } from './walls.ts';
 
 const MAX_REQUESTS = 6;
@@ -77,16 +77,17 @@ export class City {
   }
 
   private show(s: Slot) {
-    const { buildings, ground, centre, radius } = s.data!;
+    const { buildings, ground, structures, buildingSphere, structureSphere } = s.data!;
     const group = new Group();
     if (ground.index.length) {
-      const m = new Mesh(geometry(ground, new Vector3(), this.manifest.tileSize * 0.71), groundMaterial);
+      const m = new Mesh(geometry(ground, [0, 0, 0, this.manifest.tileSize * 0.71]), groundMaterial);
       m.renderOrder = 5;
       m.receiveShadow = true;
       group.add(m);
     }
-    if (buildings.index.length) {
-      const m = new Mesh(geometry(buildings, new Vector3(...centre), radius), buildingMaterial);
+    for (const [data, sphere, material] of [[buildings, buildingSphere, buildingMaterial], [structures, structureSphere, structureMaterial]] as const) {
+      if (!data.index.length) continue;
+      const m = new Mesh(geometry(data, sphere), material);
       m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
@@ -112,11 +113,11 @@ export class City {
   }
 }
 
-function geometry(data: MeshData, centre: Vector3, radius: number) {
+function geometry(data: MeshData, [x, y, z, radius]: Bounds) {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(data.position, 4));
   g.setAttribute('color', new BufferAttribute(data.color, 4, true));
   g.setIndex(new BufferAttribute(data.index, 1));
-  g.boundingSphere = new Sphere(centre.divideScalar(UNIT), radius / UNIT);
+  g.boundingSphere = new Sphere(new Vector3(x, y, z).divideScalar(UNIT), radius / UNIT);
   return g;
 }

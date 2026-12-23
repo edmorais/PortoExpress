@@ -1,6 +1,6 @@
 # Porto Express: game plan
 
-Status, 23 December 2026: stage 1 is built and ready for review.
+Status, 23 December 2026: stage 1 is done. Stage 2 is under way: raised roads are built, hills, detailed ramps and the sea are next.
 
 ## The game
 
@@ -52,7 +52,7 @@ Checked in `blender/Porto.blend`:
 ## Technical approach
 
 - **Game:** TypeScript, Three.js and Vite, built to plain static files.
-- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 331 files, 45 MB in total.
+- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 361 files, 61 MB in total, including raised roads.
 - **Loading:** tiles load around the car, up to 2.2 km away. Simple shapes for distant tiles turned out not to be needed.
 - **Roads:** the network comes from a fresh OpenStreetMap extract, which includes names, directions, bridges and tunnels. It is aligned to the Blender map using the coordinates stored in the file.
 - **Terrain:** roads and buildings are placed on a softened height map. Bridges and tunnels keep their own heights.
@@ -65,7 +65,7 @@ Checked in `blender/Porto.blend`:
 
 - **itch.io uploads:** at most 1,000 files, 500 MB in total and 200 MB per file. This is why the tiles are 500 m: 250 m tiles alone could pass 1,000 files.
 - **itch.io payments:** browser games can only take donations. Charging for access needs a downloadable version or another host.
-- **Speed target:** 60 frames per second on an ordinary laptop. Stage 1 needs about 2 ms of work per frame at 1080p on an RTX 3060 laptop, but reaches only about 35 frames per second on the built-in Intel UHD graphics of the same computer, at the lightest graphics level.
+- **Speed target:** 60 frames per second on an ordinary laptop. Stage 1 needs about 2 ms of work per frame at 1080p on an RTX 3060 laptop, but reaches only 30 to 35 frames per second on the built-in Intel UHD graphics of the same computer, at the lightest graphics level.
 
 ## Stages
 
@@ -76,6 +76,13 @@ Whole-map export in tiles, loading as you drive, a placeholder car, chase and bo
 ### 2. Hills, bridges and overpasses
 Elevation tested on Ribeira first, then applied to the whole map. The VCI and other overpasses are raised above the local roads. Simple raised decks for every bridge. The sea is added.
 **Done when:** every road bridge can be crossed, you can drive both along the VCI and underneath it, you can join and leave it only by its slip roads, and steep streets have no floating or buried roads.
+
+**Done so far:** all 377 places where a bridge passes over another road are raised from OpenStreetMap data, with ramps, decks, pillars, banks and barriers. The autopilot drives the whole VCI both ways, and passes over and under 363 of the 380 crossings in the finished map without trouble. The other 17 crossings are at nine places:
+
+- Ramps far too steep (46% to 117%): Alameda de Cartes, Rua de São Roque da Lameira at the Circunvalação, Rua do Freixo over the EN 108, and Rua de Silva Brinco. Check these again once the hills are in.
+- Walls or buildings too close to the road: Rua Professor Manuel Baganha by the Antas tunnel, Rua do Mártir São Sebastião, the Afurada junction, Rua de General Torres over Rua do Pinhal, and one pair of service roads. Hills will not fix these by themselves.
+
+**Still to do:** hills, the sea, tunnels (now at ground level) and the river bridges' real heights (now a plain 6 m).
 
 ### 3. The delivery game
 Street names, minimap, arrow, single deliveries, timer, package damage, pay and one complete shift.

@@ -59,6 +59,12 @@ export const groundMaterial = patch(new MeshLambertMaterial({ vertexColors: true
   diffuseColor.rgb *= 0.8 + 0.4 * grain;
 `);
 
+/** Concrete and asphalt of raised roads. */
+export const structureMaterial = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide }), /* glsl */ `
+  float near = 1.0 - smoothstep(0.05, 0.5, length(fwidth(vLocal.xz)));
+  diffuseColor.rgb *= 0.8 + 0.4 * mix(0.5, noise(vLocal.xz * 4.0 + vLocal.y * 3.0), near);
+`);
+
 export function setLowDetail(low: boolean) {
   for (const m of [buildingMaterial, groundMaterial]) {
     m.defines = low ? { ...m.defines, LOW: 1 } : {};
