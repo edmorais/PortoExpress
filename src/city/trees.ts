@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Sphere, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
+import { cartoon, VIVID } from './light.ts';
 import { UNIT } from './tileFormat.ts';
 
 /** Trees shrink away between these distances, so they never pop up. */
@@ -43,11 +44,14 @@ material.onBeforeCompile = (shader) => {
   vec3 leaf = kind < 0.5 ? mix(vec3(0.10, 0.19, 0.035), vec3(0.24, 0.30, 0.06), shade) : kind < 1.5 ? mix(vec3(0.045, 0.115, 0.04), vec3(0.09, 0.17, 0.05), shade)
     : kind < 2.5 ? mix(vec3(0.03, 0.085, 0.035), vec3(0.055, 0.115, 0.04), shade) : mix(vec3(0.12, 0.2, 0.05), vec3(0.22, 0.25, 0.08), shade);
   vTint = crown > 0.5 ? leaf * (0.78 + 0.3 * position.y) : vec3(0.13, 0.085, 0.055);
+  vTint = ${VIVID('vTint')};
   #include <project_vertex>`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;');
 };
+cartoon(material, 'vec2(0.5, 0.3)');
 const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
 depth.onBeforeCompile = shaped;
+
 
 /** Rings of points from bottom to top: height, radius, corners. */
 function shape(rings: [number, number][], corners: number): BufferGeometry {

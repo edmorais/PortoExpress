@@ -9,11 +9,11 @@ You need Node.js 24 or later, and Blender 5.3 to build the map.
 
 ```
 npm install
-npm run map     # exports blender/Porto.blend to public/city (about three minutes)
+npm run map     # exports blender/Porto.blend to public/city (about twelve minutes)
 npm run dev     # then open http://localhost:5173
 ```
 
-`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, and that everything that looks like a wall stops the car. `npm run build` makes the version to upload, in `dist/`.
+`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, that doors stand on the ground and addresses have one, and that everything that looks like a wall stops the car. `npm run build` makes the version to upload, in `dist/`.
 
 If Blender is not found, set the `BLENDER` environment variable to the full path of the program.
 
@@ -37,6 +37,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `?drive=foz,campanha` lets the autopilot drive between two places.
 - `?lang=pt` or `?lang=en` sets the language.
 - `?seed=3` always gives the same packages, and `?auto` lets the computer drive the shift.
+- `?time=morning`, `noon`, `dusk` or `night` sets the time of day. While driving, T switches to the next one.
 - `?quality=0` (best) to `?quality=3` (lightest) sets the graphics level.
 - `?drive=foz,campanha&bench` prepares the benchmark in `tools/bench.js`.
 
@@ -51,6 +52,10 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `data/porto-roads.json` holds the streets from OpenStreetMap. `node tools/fetch-osm.mjs` downloads a newer copy.
 `data/porto-green.json` holds the trees, parks, walls and fences, also from OpenStreetMap. `node tools/fetch-green.mjs` downloads a newer copy.
 `tools/streets.py` exports the street names and makes up the addresses.
+`tools/facades.py` decides where every building gets its doors, windows, shops, balconies and roof. The game paints them in `src/city/facades.ts`.
+`tools/old_town.py` gives Ribeira and the streets around Aliados their look of around 1900: stone fronts, glazed tiles, iron balconies, and roofs with dormers and domes.
+`src/city/light.ts` holds the cartoon light and its colours for each time of day, and `src/ink.ts` draws the ink lines.
+`tools/pavements.py` paints a strip of sidewalk wherever a building stands right beside the road.
 `python tools/road_network.py` reports on road heights and crossings without running Blender.
 
 ## Height data

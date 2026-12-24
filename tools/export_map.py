@@ -5,7 +5,7 @@ The .blend file is only read, never saved. Game axes: x = east, y = up, z = sout
 Tile file (little endian): 28 x uint32/float32 header, then the arrays listed in
 write_tile(). Positions are int16 in 2 cm steps relative to the tile centre.
 All heights are above the quays, which are 2 m above the river: the ground comes from terrain.py.
-The reader is src/city/tileFormat.ts: change both together.
+The reader is src/city/tileFormat.ts: change both together. How buildings are painted comes from facades.py.
 """
 import bpy, json, math, os, shutil, struct, sys, time
 from collections import defaultdict
@@ -14,8 +14,11 @@ from mathutils.geometry import delaunay_2d_cdt
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pavements
 import streets
+from facades import Facades
 from greenery import BUSH, Greenery, Mask
+from old_town import city_hall
 from passages import Passages
 from road_network import CLASSES, Network
 from road_sheets import RoadSheets
@@ -29,7 +32,7 @@ TILE = 500.0
 UNIT = 0.02
 CELL = 10.0
 CELLS = int(TILE / CELL)
-MAGIC = 0x35585050  # "PPX5"
+MAGIC = 0x36585050  # "PPX6"
 BOUNDS = (-6500.0, -4000.0, 6500.0, 4000.0)  # min x, min z, max x, max z
 WATER_CELL = 2.0
 SET_BACK = .08        # distance between walls that would otherwise be in the same plane
@@ -90,6 +93,12 @@ def load_buildings():
         label = new
     _, label = np.unique(label, return_inverse=True)
     pos, label, tri, mat = mend_roofs(pos, tri, mat, label)
+    names = [m.name if m else 'wall' for m in me.materials]
+    corners, faces = city_hall(len(pos))   # missing in the map
+    pos = np.concatenate([pos, np.array(corners, pos.dtype)])
+    label = np.concatenate([label, np.full(len(corners), label.max() + 1)])
+    tri = np.concatenate([tri, np.array(faces, tri.dtype)])
+    mat = np.concatenate([mat, np.array([names.index('wall' if len({pos[v, 1] for v in f}) > 1 else 'roof') for f in faces], mat.dtype)])
     nt = len(tri)
     n = label.max() + 1
     count = np.bincount(label, minlength=n)
@@ -97,8 +106,9 @@ def load_buildings():
     cz = np.bincount(label, pos[:, 2], n) / count
     seed = ((np.arange(n) * 2654435761) % 4294967296) / 4294967296
 
-    names = [m.name if m else 'wall' for m in me.materials]
     base = np.array([[min(255, max(0, round(c * 255))) for c in (m.diffuse_color[:3] if m else (1, 1, 1))] for m in me.materials], np.uint8)
+    loud = (base.max(1) > 70) & (base.min(1) < base.max(1) * .1)   # some buildings in the map are pure red, green or blue
+    base[loud] = (base[loud] * .5 + np.array(linear('#e8dcc4')) * .3).astype(np.uint8)
     col = base[mat]
     s = seed[label[tri[:, 0]]]
     for name, palette in (('wall', WALLS), ('roof', ROOFS)):
@@ -807,35 +817,47 @@ def cells_touched(segs, grid):
     return zip(zip((cx + low[1]).tolist(), (cz + low[2]).tolist()), (who + low[0]).tolist())
 
 
-def pack_mesh(points, colours, index, base=0):
-    """Merges identical vertices. points: int16 (n,3), colours: uint8 (n,4), base: a fourth number per point."""
+def pack_mesh(points, colours, index, base=0, plan=None):
+    """Merges identical vertices. points: int16 (n,3), colours: uint8 (n,4), base: a fourth number per point,
+    plan: for walls, eight more numbers per point. Each different plan is stored once, and every point has its number."""
     if len(index) == 0:
-        return b'', b'', b'', 0, 0, 0
-    raw = np.zeros((len(points), 6), np.int16)
+        return b'', b'', b'', 0, 0, 0, 0
+    extra = 0 if plan is None else plan.shape[1]
+    raw = np.zeros((len(points), 6 + extra), np.int16)
     raw[:, :3] = points
     raw[:, 3] = base
     raw[:, 4:6] = colours.copy().view(np.int16).reshape(-1, 2)
-    uniq, inv = np.unique(raw.view(np.dtype((np.void, 12))).ravel(), return_inverse=True)
-    rows = uniq.view(np.int16).reshape(-1, 6)
+    if extra:
+        raw[:, 6:] = plan
+    uniq, inv = np.unique(raw.view(np.dtype((np.void, raw.shape[1] * 2))).ravel(), return_inverse=True)
+    rows = uniq.view(np.int16).reshape(-1, raw.shape[1])
     idx = inv.ravel()[index]
     wide = len(rows) > 65535
     ib = idx.astype(np.uint32 if wide else np.uint16).tobytes()
-    return rows[:, :4].tobytes(), rows[:, 4:6].tobytes(), ib + b'\0' * (-len(ib) % 4), len(rows), len(idx), int(wide)
+    table, more = np.zeros((0, 8), np.int16), b''
+    if extra:
+        table, which = np.unique(rows[:, 6:], axis=0, return_inverse=True)
+        assert len(table) < 65536, 'too many different walls in a tile'
+        more = which.ravel().astype(np.uint16).tobytes()
+        more += b'\0' * (-len(more) % 4) + table.tobytes()
+    return rows[:, :4].tobytes(), rows[:, 4:6].tobytes() + more, ib + b'\0' * (-len(ib) % 4), len(rows), len(idx), int(wide), len(table)
 
 
-def solid(points, colours, ox, oz, base=0):
+def solid(points, colours, ox, oz, base=0, plan=None):
     """Packed mesh with its centre, radius and height."""
     if not len(points):
         return pack_mesh([], [], []), (0.0, 0.0, 0.0), 0.0
     rel = (points - np.array([ox, 0, oz])) / UNIT
     assert np.abs(rel).max() < 32767, 'object too large for its tile'
     lo, hi = points.min(0), points.max(0)
-    return pack_mesh(rel.round().astype(np.int16), colours, np.arange(len(points)), base), (hi + lo) / 2 - np.array([ox, 0, oz]), float(np.linalg.norm(hi - lo) / 2)
+    return pack_mesh(rel.round().astype(np.int16), colours, np.arange(len(points)), base, plan), (hi + lo) / 2 - np.array([ox, 0, oz]), float(np.linalg.norm(hi - lo) / 2)
 
 
-def write_tile(key, bpts, bcol, bbase, spts, scol, ground, far, segs, terrain, opened, trees):
+def write_tile(key, bpts, bcol, along, plan, plain, spts, scol, ground, far, segs, terrain, opened, trees):
+    """bpts, bcol, along, plan: corners of buildings, their colours, how far they are along their wall, and how it is
+    painted (see facades.py). plain: how many of them come before the small details."""
     ox, oz = (key[0] + .5) * TILE, (key[1] + .5) * TILE
-    b, bctr, brad = solid(bpts, bcol, ox, oz, (bbase / UNIT).round().astype(np.int16))
+    b, bctr, brad = solid(bpts, bcol, ox, oz, (along / UNIT).round().clip(-32767, 32767).astype(np.int16), plan)
     s, sctr, srad = solid(spts, scol, ox, oz)
     def painted(layers):
         if not layers:
@@ -862,7 +884,7 @@ def write_tile(key, bpts, bcol, bbase, spts, scol, ground, far, segs, terrain, o
     start = np.cumsum([0] + [len(c) for c in grid]).astype(np.uint32)
     items = np.array([i for c in grid for i in c], np.uint16).tobytes()
     sg = ((np.array(segs, np.float64).reshape(-1, 6) - [ox, oz, ox, oz, 0, 0]) / UNIT).round().clip(-32767, 32767).astype(np.int16)
-    head = struct.pack('<12I8f8I', MAGIC, *b[3:], *g[3:], *s[3:], len(segs), int(start[-1]), *map(float, bctr), brad, *map(float, sctr), srad, *f[3:], len(rim), len(gone), len(plants), 0, 0)
+    head = struct.pack('<12I8f8I', MAGIC, *b[3:6], *g[3:6], *s[3:6], len(segs), int(start[-1]), *map(float, bctr), brad, *map(float, sctr), srad, *f[3:6], len(rim), len(gone), len(plants), plain, b[6])
     data = head + b[0] + b[1] + g[0] + g[1] + s[0] + s[1] + f[0] + f[1] + rim.tobytes() + plants.tobytes() + sg.tobytes() + start.tobytes() + b[2] + g[2] + s[2] + f[2] + items + np.array(gone, np.uint16).tobytes()
     with open(os.path.join(OUT, f'{key[0]}_{key[1]}.bin'), 'wb') as out:
         out.write(data)
@@ -984,16 +1006,6 @@ def main():
     (distant.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'distant.bin'))
     log('rough squares of the distant ground', int(distant.rough.sum()), 'of', distant.rough.size)
     far = lay(layers, distant)   # for distant tiles: larger pieces, no lane markings
-    layers = []
-    paint_all(flat)
-    paint(ponds, dict(AREAS)['water'])
-    for c in ('tertiary', 'secondary', 'primary'):
-        for l, _, _ in flat[c]:
-            paint(dashes(l, junctions), DASH)
-    wet = np.concatenate([holes.reshape(-1, 3, 2), water])
-    ground = lay(layers, terrain, wet, water, deep)
-    opened = cut_ground(terrain, wet, deep)
-    log('ground triangles', *(sum(len(t) for t, _ in g.values()) for g in (ground, far)))
 
     with open(os.path.join(OUT, 'water.bin'), 'wb') as f:
         for m in (terrain.water, water_mask(ponds.tolist())):   # the river and the sea, then ponds and streams
@@ -1084,6 +1096,25 @@ def main():
             passages.quad((p[0], low_, p[1]), (q[0], low_, q[1]), (q[0], high_, q[1]), (p[0], high_, p[1]), '#8f8d8a')
     log('buildings with passages', passages.count, 'of which open gaps', passages.gaps, 'kept their shape', len(spoiled), 'removed', int(gone.sum()), 'canopy posts', len(posts))
 
+    # the ground nearby, with pavement between buildings and roads
+    asphalt = Mask(BOUNDS, 1.0)
+    for tris in [ribbon(l, half) for c in CLASSES for l, half, _ in flat[c]] + [t for t, colour in areas + paths if colour == ROADS['service']]:
+        asphalt.fill(tris)
+    beside = pavements.standing(faces, terrain)
+    if passages.sides:
+        beside = [np.concatenate(v) for v in zip(beside, pavements.lining(passages.sides))]
+    layers = []
+    paint_all(flat)
+    paint(ponds, dict(AREAS)['water'])
+    paint(pavements.strips(beside, net, asphalt), KERB)
+    for c in ('tertiary', 'secondary', 'primary'):
+        for l, _, _ in flat[c]:
+            paint(dashes(l, junctions), DASH)
+    wet = np.concatenate([holes.reshape(-1, 3, 2), water])
+    ground = lay(layers, terrain, wet, water, deep)
+    opened = cut_ground(terrain, wet, deep)
+    log('ground triangles', *(sum(len(t) for t, _ in g.values()) for g in (ground, far)))
+
     # trees, fences and garden walls, where they leave room for everything else
     blocked, built, near_roads, wet = Mask(BOUNDS, 1.0), Mask(BOUNDS, 1.0), Mask(BOUNDS, 1.0), Mask(BOUNDS, WATER_CELL)
     built.fill(faces[:, :, [0, 2]])
@@ -1123,14 +1154,26 @@ def main():
     segs = [tuple(w) for w in built_walls + house_walls.tolist()] + fence_walls + trunks
     for i, k in sorted({(i, (cx // CELLS, cz // CELLS)) for (cx, cz), i in cells_touched(segs, CELL)}):
         walls[k].append(segs[i])
+    # doors, windows, roofs and balconies
+    with open(os.path.join(OUT, 'streets.json'), encoding='utf8') as f:
+        stops = np.array(json.load(f)['stops'], float).reshape(-1, 6)[:, 2:4] / 10
+    own = label[tri[:, 0]]
+    facades = Facades(BOUNDS, faces, rgba, np.concatenate([own[solid_faces], own[source]]), floors[:, 0], int(solid_faces.sum()), terrain, net, stops, linear)
+    faces, rgba, source, along, grid, door, lines_, small = facades.corners()
+    tcx, tcz = tcx[source], tcz[source]
+    plans = np.concatenate([np.concatenate([grid, door], 1).copy().view(np.int16).reshape(-1, 4), (lines_ / UNIT).round().clip(-32767, 32767).astype(np.int16)], 1)
+    log('walls', facades.count, dict(facades.counts), 'building triangles', len(faces))
+
     structure = defaultdict(list)
-    for t, colour, *light in sheets.triangles + shore.triangles + passages.triangles + fences:
-        structure[tile_of(sum(p[0] for p in t) / 3), tile_of(sum(p[2] for p in t) / 3)].append((t, linear(colour) + (light[0] if light else 255,)))
+    for t, colour, *light in sheets.triangles + shore.triangles + passages.triangles + fences + facades.rails:
+        corners = [linear(c) + (light[0] if light else 255,) for c in (colour if isinstance(colour, tuple) else (colour,) * 3)]
+        structure[tile_of(sum(p[0] for p in t) / 3), tile_of(sum(p[2] for p in t) / 3)].append((t, corners))
 
     # tiles
     keys = np.stack([np.floor(tcx / TILE), np.floor(tcz / TILE)], 1).astype(int)
     by_tile = defaultdict(list)
-    for i, k in enumerate(map(tuple, keys.tolist())):
+    order = np.argsort(small, kind='stable')   # details last, so that the game can leave them out
+    for i, k in zip(order.tolist(), map(tuple, keys[order].tolist())):
         by_tile[k].append(i)
     tiles, total = [], 0
     blue = linear(dict(AREAS)['water'])
@@ -1138,9 +1181,9 @@ def main():
         if k not in by_tile and k not in structure and len(ground[k][0]) == 2 and (ground[k][1][:, :3] == blue).all():
             continue   # nothing but open sea: the distant ground in the game already shows that
         t = np.array(by_tile.get(k, []), int)
-        size = write_tile(k, faces[t].reshape(-1, 3), np.repeat(rgba[t], 3, 0), floors[t].reshape(-1),
+        size = write_tile(k, faces[t].reshape(-1, 3), np.repeat(rgba[t], 3, 0), along[t].reshape(-1), np.repeat(plans[t], 3, 0), int((~small[t]).sum()) * 3,
                           np.array([p for q, _ in structure.get(k, []) for p in q], np.float64).reshape(-1, 3),
-                          np.array([c for _, c in structure.get(k, []) for _ in range(3)], np.uint8).reshape(-1, 4),
+                          np.array([c for _, corners in structure.get(k, []) for c in corners], np.uint8).reshape(-1, 4),
                           ground.get(k), far.get(k), walls.get(k, []), terrain, opened.get(k, ([], [])), trees_in.get(k, []))
         tiles.append([k[0], k[1], size]); total += size
     with open(os.path.join(OUT, 'manifest.json'), 'w') as f:

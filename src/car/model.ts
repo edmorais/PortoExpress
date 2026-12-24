@@ -1,11 +1,19 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, ShaderMaterial } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, ShaderMaterial } from 'three';
+import { cartoon, vivid } from '../city/light.ts';
+
+/** A colour of the car. Without light of its own it still shines a little, so that the car stands out in the shade. */
+function paintOf(hex: number, shine?: number, strength = 1) {
+  const color = vivid(new Color(hex)), m = new MeshLambertMaterial({ color, emissive: shine ?? color.clone().multiplyScalar(0.16), emissiveIntensity: strength, flatShading: true });
+  cartoon(m);
+  return m;
+}
 
 /** Placeholder car: an original small three-door hatchback. Faces -z. */
 export class CarModel {
   readonly root = new Group();
   private body = new Group();
   private wheels: { steer: Group; spin: Mesh; front: boolean }[] = [];
-  private brakeLights = new MeshStandardMaterial({ color: 0x7a1510, emissive: 0xff2a14, emissiveIntensity: 0.15 });
+  private brakeLights = paintOf(0x7a1510, 0xff2a14, 0.15);
   /** Soft patch under the car, used instead of a real shadow at low quality. */
   private blob = new Mesh(new PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2), new ShaderMaterial({
     transparent: true, depthWrite: false,
@@ -17,14 +25,11 @@ export class CarModel {
 
   constructor() {
     this.root.rotation.order = 'YXZ';
-    const paint = new MeshStandardMaterial({ color: 0xc8452e, roughness: 0.45, metalness: 0.1, flatShading: true });
-    const glass = new MeshStandardMaterial({ color: 0x1b2630, roughness: 0.2, metalness: 0.3, flatShading: true });
-    const trim = new MeshLambertMaterial({ color: 0x26262a });
-    const lamp = new MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffe0a0, emissiveIntensity: 0.5 });
-    const add = (g: BufferGeometry, m: MeshLambertMaterial | MeshStandardMaterial, x = 0, y = 0, z = 0) => {
+    const paint = paintOf(0xc8452e), glass = paintOf(0x1b2630), trim = paintOf(0x26262a), metal = paintOf(0xb9bcc0), lamp = paintOf(0xfff3d6, 0xffe0a0, 0.5);
+    const add = (g: BufferGeometry, m: MeshLambertMaterial, x = 0, y = 0, z = 0) => {
       const mesh = new Mesh(g, m);
       mesh.position.set(x, y, z);
-      mesh.castShadow = true;
+      mesh.castShadow = mesh.receiveShadow = true;
       this.body.add(mesh);
     };
     // outline from nose to tail: [z, height], and half the width at the bottom and top
@@ -40,14 +45,14 @@ export class CarModel {
     }
     add(new BoxGeometry(1.62, 0.2, 0.14), trim, 0, 0.4, -1.92);
     add(new BoxGeometry(1.62, 0.2, 0.14), trim, 0, 0.4, 1.87);
-    add(new BoxGeometry(0.46, 0.11, 0.02), new MeshLambertMaterial({ color: 0xf2f0e6 }), 0, 0.6, 1.89);
+    add(new BoxGeometry(0.46, 0.11, 0.02), paintOf(0xf2f0e6), 0, 0.6, 1.89);
 
     const tyre = new CylinderGeometry(0.29, 0.29, 0.18, 14).rotateZ(Math.PI / 2);
     const hub = new BoxGeometry(0.19, 0.3, 0.1);
     for (const [x, z] of [[-0.74, -1.2], [0.74, -1.2], [-0.74, 1.2], [0.74, 1.2]]) {
       const steer = new Group(), spin = new Mesh(tyre, trim);
-      const cap = new Mesh(hub, new MeshLambertMaterial({ color: 0xb9bcc0 }));
-      spin.castShadow = true;
+      const cap = new Mesh(hub, metal);
+      spin.castShadow = spin.receiveShadow = cap.castShadow = cap.receiveShadow = true;
       spin.add(cap);
       steer.position.set(x, 0.29, z);
       steer.add(spin);

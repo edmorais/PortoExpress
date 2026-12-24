@@ -32,7 +32,7 @@ You drive a small 1990s-style hatchback around the real street plan of Porto and
 | Navigation | Minimap and arrow. A GPS that suggests a decent route is a paid upgrade |
 | Structure | Shifts of 5 to 10 minutes, plus a free-roam mode |
 | Story | Recurring characters: a boss and regular customers |
-| Look | Low-poly. The light changes from morning to night |
+| Look | Cartoon, low-poly, like a comic book: three flat tones, strong colours and thin ink lines. The light changes from morning to night |
 | Sound | Mostly city sounds, with little music |
 | Languages | European Portuguese and English |
 | Deadline | None. Each stage ends in something playable |
@@ -52,7 +52,7 @@ Checked in `blender/Porto.blend`:
 ## Technical approach
 
 - **Game:** TypeScript, Three.js and Vite, built to plain static files.
-- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 369 files, about 330 MB in total, including raised roads, tunnels, hills, the coast, walls and trees. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
+- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 369 files, about 394 MB in total, including raised roads, tunnels, hills, the coast, walls and trees. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
 - **Loading:** tiles load around the car, up to 2.2 km away. Simple shapes for distant tiles turned out not to be needed.
 - **Roads:** the network comes from a fresh OpenStreetMap extract, which includes names, directions, bridges and tunnels. It is aligned to the Blender map using the coordinates stored in the file.
 - **Terrain:** roads and buildings are placed on a softened height map: real heights, lowered to 60%. Streets are smoothed along their length and kept to slopes of about 13%, so that they are not bumpy. Cliffs without streets stay steep. Bridges and tunnels keep their own heights.
@@ -90,10 +90,14 @@ Elevation tested on Ribeira first, then applied to the whole map. The VCI and ot
 - **No flicker:** most of it came from the windows, which the graphics card paints: on walls at exactly 45 degrees, and on single windows, neighbouring pixels disagreed about what to draw. Buildings that overlap also had walls in the same plane. The smaller one now stands 8 cm further back. Where two tunnels touch, each wall is only drawn on the side of its own tunnel.
 - **River bridges:** Arrábida and Infante are about 42 to 46 m above the quays, and Freixo 20 m, and the water is 2 m lower still. This is about 60% of the real height, like the hills, so the high bridges meet the streets on top of the cliffs. Luís I has both its decks on an iron arch, the lower one at 5 m and the upper one at 37 m. Cars can use both, although in reality the upper deck is for the metro and pedestrians. Arrábida has a tall concrete arch, and Infante a thin, flat one between the cliffs. The detailed models come later.
 - **Buildings:** where a road goes through a building, about 1,200 buildings have a real passage with inner walls, a ceiling and a stone frame. About 330 that are too low for that have an open gap. Holes in roofs are mended, walls on slopes reach the ground on every side, and roofs that hung in the air stand on the building below or on posts.
+- **Sidewalks:** there is always a strip of sidewalk between a building and the road, up to 1 m wide and at least 35 cm in the tightest lanes (`tools/pavements.py`). It is painted over the asphalt, so nothing moves and cars can drive on it. Before, 23% of the places along the walls were right beside asphalt; now 0.14% are.
+- **The old centre:** Ribeira and the streets around Aliados, from Miragaia to Santa Catarina, look as they did around 1900 (`tools/old_town.py`). About 4,300 buildings changed, 490 of them large ones. Narrow houses have tall windows in granite frames, iron balconies, and plaster or glazed tiles in three patterns. The large buildings are of stone, with arches on the ground floor, long balconies, cornices, slate roofs with dormers, and a few domes on street corners. Shops have wooden fronts. At the edges of this area, old and ordinary houses mix over about 70 m.
+- **City Hall:** the Blender map has only its tower, which stood alone at the top of Aliados. The rest is a simple block on the true outline, with a clock on the tower, until the landmarks are made in stage 6.
+- **Doors, windows and roofs:** they are made by rule (`tools/facades.py`), and nearly all of them are painted on the walls by the graphics card. Each wall has its own plan, so windows are evenly spaced and never cut by a corner, walls against a neighbour stay blank, and doors stand on the pavement, facing the street. Old houses in a row have tall windows with stone frames and iron balconies. Blocks of flats have wide windows, blinds, garages and balconies. Shops are mostly on the busier streets, with signs and awnings but no names. Most houses that had a flat roof now have a tiled one, some with a chimney. Large halls and some side walls have few windows or none. In all: about 67,000 doors, 85,000 balconies, 32,000 iron balconies and 15,400 tiled roofs. 99% of the addresses have a door within 8 m.
 - **Water:** the river, the docks and the sea lie 2 m below the quays, with stone quay walls and sloping beaches. Where the survey is lower than 4 m, water belongs to the river or the sea. Higher water is a pond or a stream, which is painted on the ground.
 - **Sea:** it reaches the horizon, with the beaches, the breakwaters and the sand spit at the river mouth. The coastline comes from the DGT ground model: low ground connected to the western edge of the map is sea. The survey also caught waves, so low patches far from higher ground count as water.
 - **Trees, parks and fences:** about 99,000 trees, bushes, pines and cypresses, 9,500 parks, gardens and sports pitches, and 360 km of garden walls, retaining walls, railings and hedges, from OpenStreetMap. Single trees and rows stand where the map has them. Woods and parks are filled at random. They leave the roads free, walls open where a path crosses, and trunks, walls and railings stop the car, but bushes do not. Trees shrink away in the distance, 700 m from the camera, or 260 m on weak computers.
-- **Speed:** about 3.6 ms of work per frame on an RTX 3060 laptop, trees included. On built-in Intel graphics at the lightest level it runs at about 25 frames per second, against 30 to 36 without hills.
+- **Speed:** 4 to 5 ms of work per frame on an RTX 3060 laptop, trees and painted buildings included. On built-in Intel graphics at the lightest level it runs at about 23 frames per second, against 25 with the plain buildings and 30 to 36 without hills. That is still far below the target. Weak computers get a simpler version of the painted walls.
 
 ### 3. The delivery game
 Street names, minimap, arrow, single deliveries, timer, package damage, pay and one complete shift.
@@ -113,6 +117,16 @@ Street names, minimap, arrow, single deliveries, timer, package damage, pay and 
 ### 4. A living city
 Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 **Done when:** the streets feel busy and the speed target still holds.
+
+**Cartoon shader (made):** the whole game has one comic-book look, which Eduardo chose from three samples. The other two and the old light are gone. It came first because traffic, people and the final car should be made for it.
+
+- **One look for everything:** ground, buildings, trees, water and cars share the same light (`src/city/light.ts`), so nothing seems to come from another game.
+- **Light in steps:** three flat bands instead of soft shading, with coloured shadows that are never black. The bands come from one small picture, looked up once per pixel.
+- **Day and night:** a small table of colours for the sun, the sky, the shadows and the haze, for morning, noon, dusk and night. For now the game is always at noon, `?time=night` starts at another hour, and T switches while driving.
+- **Night:** some windows and shops light up. Street lamps and headlights are pools of light painted on the ground, not real lights.
+- **Ink lines:** drawn along the edges of everything within about 170 m (`src/ink.ts`). In the narrow streets of the centre they add very little flicker. Weak computers do without them, because there they cost 3 to 6 ms.
+- **Speed:** on built-in Intel graphics a frame takes about 42 ms by day and 45 ms at night, against 44 ms with the old light. Weak computers redraw the picture of the lamplight only every second frame. On an RTX 3060 laptop it is 4 to 5 ms.
+- **Still to do:** move smoothly between the hours, and make lamp posts solid. For now cars drive through them.
 
 ### 5. Progression and characters
 Several packages at once, upgrades including the GPS, saved progress, free roam, the boss and regular customers, in both languages.

@@ -1,15 +1,15 @@
 import type { Controls } from './car/physics.ts';
 
-export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'camera' | 'map' | 'reset' | 'pause' | 'stats' | 'back';
+export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'camera' | 'map' | 'reset' | 'pause' | 'stats' | 'time' | 'back';
 export type Device = 'keyboard' | 'gamepad';
 
 // One table per device, so remapping is easy to add.
 const KEYS: Record<Action, string[]> = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  handbrake: ['Space'], camera: ['KeyC'], map: ['KeyM'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], stats: ['KeyF'], back: [],
+  handbrake: ['Space'], camera: ['KeyC'], map: ['KeyM'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], stats: ['KeyF'], time: ['KeyT'], back: [],
 };
 const PAD: Record<Action, number[]> = {
-  throttle: [7], brake: [6], left: [14], right: [15], handbrake: [0, 5], camera: [3], map: [2], reset: [8], pause: [9], stats: [], back: [1],
+  throttle: [7], brake: [6], left: [14], right: [15], handbrake: [0, 5], camera: [3], map: [2], reset: [8], pause: [9], stats: [], time: [], back: [1],
 };
 const ACTIONS = Object.keys(KEYS) as Action[];
 

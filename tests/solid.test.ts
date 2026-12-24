@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { ground, manifest, roads, terrain, tiles, walls } from './city.ts';
 import { LEVEL } from '../src/city/ground.ts';
 import { TUNING } from '../src/car/physics.ts';
-import { FENCE, UNIT, type MeshData } from '../src/city/tileFormat.ts';
+import { FENCE, RAILING, UNIT, type MeshData } from '../src/city/tileFormat.ts';
 
 const { nodes, edges, kinds, full } = roads;
 
@@ -91,7 +91,7 @@ test('what looks like a wall is one', () => {
       for (let i = 0; i < index.length; i += 3) {
         const a = index[i] * 4, b = index[i + 1] * 4, c = index[i + 2] * 4;
         const low = Math.min(p[a + 1], p[b + 1], p[c + 1]) * UNIT, high = Math.max(p[a + 1], p[b + 1], p[c + 1]) * UNIT;
-        if (high - low < 0.5 || (what === 'road' && color[a + 3] === FENCE)) continue;
+        if (high - low < 0.5 || (what === 'road' && (color[a + 3] === FENCE || color[a + 3] === RAILING))) continue;
         const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz), m = Math.hypot(nx, nz);
         if (l < 200 || Math.abs(ny) > LEVEL * l) continue;

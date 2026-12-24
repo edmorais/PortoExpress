@@ -14,6 +14,8 @@ export class WallMap {
   }
 
   add(key: string, tile: TileData) { this.tiles.set(key, tile); }
+  /** Whether the buildings around a point are loaded. */
+  has(x: number, z: number) { return this.tiles.has(`${Math.floor(x / this.tileSize)}_${Math.floor(z / this.tileSize)}`); }
   remove(key: string) { this.tiles.delete(key); }
 
   /** Calls visit for every wall in the cells within reach. A wall can be visited twice. */

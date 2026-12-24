@@ -1,16 +1,20 @@
-import { ACESFilmicToneMapping, BackSide, BasicShadowMap, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer } from 'three';
+import { BasicShadowMap, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { CameraRig } from './camera.ts';
 import { Autopilot } from './car/autopilot.ts';
 import { CarModel } from './car/model.ts';
 import { Car } from './car/physics.ts';
 import { City, SAFE_DISTANCE } from './city/city.ts';
 import { Ground } from './city/ground.ts';
-import { FILL_GAPS, farLandMaterial, setLowDetail, smoothFences } from './city/materials.ts';
+import { keepFlatFast } from './city/facades.ts';
+import { FILL_GAPS, farLandMaterial, grainMap, setLowDetail, smoothFences } from './city/materials.ts';
+import { cartoonSky, lampsLit, setLight, sunward, TIMES, type Time } from './city/light.ts';
+import { Lamps } from './city/lamps.ts';
 import { FULL_REACH, LOW_REACH, setTreeReach, treesSeenFrom } from './city/trees.ts';
 import { Roads, Water } from './city/roads.ts';
 import { Terrain } from './city/terrain.ts';
 import { WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
+import { Ink } from './ink.ts';
 import { Shift, seeded, type World } from './game/shift.ts';
 import { Streets, type Stop, type StreetData } from './game/streets.ts';
 import { Input } from './input.ts';
@@ -25,7 +29,6 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const STEP = 1 / 120;
 const VIEW_DISTANCE = 2200;
 const LOW_VIEW_DISTANCE = 1300;
-const HAZE = new Color(0xe9c39c);
 
 function recall(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* private browsing */ } }
@@ -37,45 +40,29 @@ const quality = new QualityPicker(LEVELS[saved] ? saved : 0);
 setLanguage(firstLanguage(params.get('lang') ?? recall('language'), navigator.languages));
 fillWords(language(), 'keyboard');
 $('loading-text').textContent = text().loading;
+/** ?time=morning, noon, dusk or night. */
+let time: Time = TIMES.find((t) => t === params.get('time')) ?? 'noon';
 const canvas = $<HTMLCanvasElement>('view');
 const renderer = new WebGLRenderer({ canvas, antialias: !LEVELS[quality.level].low, stencil: true, powerPreference: params.has('lowpower') ? 'low-power' : 'high-performance' });
+keepFlatFast(canvas, renderer.getContext());
 smoothFences(renderer.getContextAttributes().antialias === true);
-renderer.toneMapping = ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 
 const scene = new Scene();
-const fog = new Fog(HAZE, 250, VIEW_DISTANCE);
-scene.fog = fog;
+scene.fog = new Fog(0); // only so that the shaders know the distance: the haze is in light.ts
 const camera = new PerspectiveCamera(58, 1, 0.25, VIEW_DISTANCE + 1200);
 
-// late afternoon sun from the south-west, over the sea
-const SUN = new Vector3(-0.62, 0.52, 0.58).normalize();
-const sun = new DirectionalLight(0xffd9a8, 3.4);
+// Where the sun is and its shadows. How bright and which colour everything gets is in light.ts
+const sun = new DirectionalLight();
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 400 });
 sun.shadow.bias = -0.0015;
 sun.shadow.normalBias = 0.12;
-scene.add(sun, sun.target, new HemisphereLight(0xb9cfe6, 0x9c7f62, 1.9));
+scene.add(sun, sun.target, new HemisphereLight());
 
-const sky = new Mesh(new SphereGeometry(1000, 24, 12), new ShaderMaterial({
-  side: BackSide, fog: false, ...FILL_GAPS,
-  uniforms: { haze: { value: HAZE }, high: { value: new Color(0x5f93bd) }, sun: { value: SUN } },
-  vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
-  fragmentShader: `varying vec3 d; uniform vec3 haze, high, sun;
-    void main() {
-      vec3 n = normalize(d);
-      vec3 c = mix(haze, high, smoothstep(0.0, 0.55, n.y));
-      c += vec3(1.0, 0.75, 0.45) * (0.35 * pow(max(dot(n, sun), 0.0), 12.0) + 2.0 * smoothstep(0.9993, 0.9997, dot(n, sun)));
-      gl_FragColor = vec4(c, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-}));
-sky.renderOrder = 20;
-sky.frustumCulled = false;
+const sky = cartoonSky(FILL_GAPS, grainMap.value);
 scene.add(sky);
 
 const file = async (name: string) => {
@@ -102,13 +89,28 @@ async function start() {
   scene.add(land);
   const car = new Car(), model = new CarModel(), rig = new CameraRig(camera), input = new Input(), log = new FrameLog();
   scene.add(model.root, marker.root);
+  let low = false, scale = 1, shadowTiles = -1, qualityChanged = false;
+  const ink = new Ink();
+  const lamps = new Lamps(scene, roads, terrain, city.walls, manifest.classes);
+  function setTime(t: Time) {
+    time = t;
+    setLight(time, city.viewDistance);
+    lamps.on = lampsLit(time);
+    shadowTiles = -1; // the shadows point another way now
+  }
+  setTime(time);
+  /** Draws the city as it is now. */
+  function render() {
+    lamps.update(renderer, camera, car, city.shown);
+    if (low) renderer.render(scene, camera);
+    else ink.render(renderer, scene, camera);
+  }
 
   const last = { x: 0, y: 0, z: 0, yaw: 0 }; // car position one physics step ago
   const dialog = (id: string) => $<HTMLDialogElement>(id), opened = () => document.querySelector<HTMLDialogElement>('dialog[open]');
   const loading = $('loading'), hud = $('hud');
   let playing = false, pilot: Autopilot | null = null, openedAt = 0;
   let shift: Shift | null = null, target: Stop | null = null, auto = params.has('auto'); // ?auto: the computer drives the shift
-  let low = false, scale = 1, shadowTiles = -1, qualityChanged = false;
 
   /** Puts the car on the nearest road, facing along it. */
   function toRoad(x: number, z: number, yaw = car.yaw) {
@@ -155,9 +157,11 @@ async function start() {
       low = level.low;
       setLowDetail(low);
       model.setLowDetail(low);
+      lamps.setLowDetail(low);
       city.simpleTrees = low;
       setTreeReach(low ? LOW_REACH : FULL_REACH);
-      city.viewDistance = fog.far = low ? LOW_VIEW_DISTANCE : VIEW_DISTANCE;
+      city.viewDistance = low ? LOW_VIEW_DISTANCE : VIEW_DISTANCE;
+      setTime(time); // the haze ends where the city ends
       // at low quality, building shadows are redrawn only when the car has moved on a little
       renderer.shadowMap.autoUpdate = !low;
       renderer.shadowMap.type = low ? BasicShadowMap : PCFShadowMap;
@@ -273,11 +277,11 @@ async function start() {
     const texel = 180 / 2048, fx = x - Math.sin(yaw) * 45, fz = z - Math.cos(yaw) * 45;
     if (!low || shadowTiles !== city.shown || Math.hypot(sun.target.position.x - fx, sun.target.position.z - fz) > 20) {
       sun.target.position.set(Math.round(fx / texel) * texel, Math.round(y / 8) * 8, Math.round(fz / texel) * texel);
-      sun.position.copy(sun.target.position).addScaledVector(SUN, 200);
+      sun.position.copy(sun.target.position).addScaledVector(sunward, 200);
       shadowTiles = city.shown;
       renderer.shadowMap.needsUpdate = true;
     }
-    renderer.render(scene, camera);
+    render();
   }
 
   function menuFrame(d: HTMLDialogElement) {
@@ -307,6 +311,7 @@ async function start() {
     if (input.pressed.has('map')) { openMap(); return; }
     if (input.pressed.has('camera')) rig.toggle();
     if (input.pressed.has('reset')) toRoad(car.x, car.z);
+    if (input.pressed.has('time')) setTime(TIMES[(TIMES.indexOf(time) + 1) % TIMES.length]); // to try out, until the hours pass by themselves
     if (input.pressed.has('stats')) $('stats').hidden = !$('stats').hidden;
 
     const ready = city.readiness(car.x, car.z, 1) === 1; // never drive into a street that is not there yet
@@ -377,7 +382,7 @@ async function start() {
     open('start');
   }
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, marker, map, startShift, tick } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, marker, map, startShift, tick, render, sunward, lamps, setTime } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

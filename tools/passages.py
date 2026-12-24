@@ -228,6 +228,7 @@ class Passages:
 
     def __init__(self, terrain, faces, owner, walls, wall_owner, nodes, edges, narrow=()):
         self.triangles = []   # as in RoadSheets: they become part of the roads
+        self.sides = []       # walls along the road: start, end and a point on the road
         self.kept, self.new, self.source = np.ones(len(faces), bool), [], []
         self.count, self.gaps, self.places = 0, 0, []
         self.walls, self.wall_owner, self.wall_cells = walls, wall_owner, defaultdict(list)
@@ -447,6 +448,7 @@ class Passages:
                             continue
                         high = [max(y if y is not None else known[0], l + .6) for y, l in zip(roofs, low)]
                     self.quad((p[0], low[0], p[1]), (q[0], low[1], q[1]), (q[0], high[1], q[1]), (p[0], high[0], p[1]), STONE)
+                    self.sides.append((p, q, box.point((box.start + box.end) / 2, 0)))
 
         if closed:   # where another piece of road has a lower ceiling, the step up to this one
             for s, t, there in spans_inside(a, b, others):
