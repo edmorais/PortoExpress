@@ -1,22 +1,17 @@
 import type { Controls } from './car/physics.ts';
 
-export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'camera' | 'reset' | 'pause' | 'stats' | 'back';
+export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'camera' | 'map' | 'reset' | 'pause' | 'stats' | 'back';
 export type Device = 'keyboard' | 'gamepad';
 
 // One table per device, so remapping is easy to add.
 const KEYS: Record<Action, string[]> = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  handbrake: ['Space'], camera: ['KeyC'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], stats: ['KeyF'], back: [],
+  handbrake: ['Space'], camera: ['KeyC'], map: ['KeyM'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], stats: ['KeyF'], back: [],
 };
 const PAD: Record<Action, number[]> = {
-  throttle: [7], brake: [6], left: [14], right: [15], handbrake: [0, 5], camera: [3], reset: [8], pause: [9], stats: [], back: [1],
+  throttle: [7], brake: [6], left: [14], right: [15], handbrake: [0, 5], camera: [3], map: [2], reset: [8], pause: [9], stats: [], back: [1],
 };
 const ACTIONS = Object.keys(KEYS) as Action[];
-
-export const HINTS: Record<Device, string> = {
-  keyboard: 'Drive: WASD or arrows · Handbrake: Space · Camera: C · Back to road: R · Menu: Esc',
-  gamepad: 'Steer: left stick · Go: RT · Brake: LT · Handbrake: A · Camera: Y · Back to road: View · Menu: Start',
-};
 
 export class Input {
   readonly controls: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -38,7 +33,8 @@ export class Input {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const inMenu = document.querySelector('dialog[open]');
       // in a menu, Escape would also close the dialog by itself and the game would reopen it
-      if (inMenu ? e.code === 'Escape' : e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+      // a key still held from driving must not press the button of a dialog that has just opened
+      if (inMenu ? e.code === 'Escape' || e.repeat : e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
       if (!e.repeat) this.edges.add(e.code);
       this.held.add(e.code);
       this.use('keyboard');

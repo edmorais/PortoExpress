@@ -9,29 +9,85 @@
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <canvas id="view" aria-label="Porto Express, a driving game"></canvas>
+  <canvas id="view" aria-label="Porto Express"></canvas>
 
+  <!-- data-t: which words from src/text go there -->
   <div id="hud" hidden>
-    <p id="speed"><span id="speed-value">0</span> <small>km/h</small></p>
-    <p id="hint"></p>
+    <section id="job" class="card" hidden>
+      <svg id="arrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-10 8 8 0 4-8 8Z"/></svg>
+      <div id="job-text">
+        <p id="job-do"></p>
+        <p id="job-where"></p>
+        <p id="job-what"></p>
+      </div>
+      <div id="job-state" hidden>
+        <p><span id="job-time-label"></span> <strong id="job-time"></strong></p>
+        <p><span data-t="package"></span> <strong id="job-condition"></strong></p>
+        <div id="condition-bar"><i></i></div>
+      </div>
+    </section>
+    <dl id="day" class="card" hidden>
+      <div><dt data-t="shiftTime"></dt><dd id="shift-time"></dd></div>
+      <div><dt data-t="earned"></dt><dd id="money"></dd></div>
+    </dl>
     <p id="notice" role="status"></p>
+    <div id="around">
+      <canvas id="minimap" aria-hidden="true"></canvas>
+      <p id="street"></p>
+    </div>
+    <p id="hint"></p>
+    <p id="speed"><span id="speed-value">0</span> <small data-t="speed"></small></p>
     <pre id="stats" hidden></pre>
   </div>
 
   <main id="loading">
     <h1>Porto Express</h1>
-    <label for="progress" id="loading-text">Loading the city…</label>
+    <label for="progress" id="loading-text"></label>
     <progress id="progress" max="1" value="0"></progress>
   </main>
 
-  <dialog id="menu" aria-labelledby="menu-title">
-    <h2 id="menu-title">Paused</h2>
-    <button id="resume" autofocus>Keep driving</button>
-    <h3>Go to</h3>
-    <div id="places"></div>
+  <!-- data-stay: Escape does not close it -->
+  <dialog id="start" data-stay aria-labelledby="start-title">
+    <h1 id="start-title">Porto Express</h1>
+    <p id="tagline" data-t="tagline"></p>
+    <ol id="how"></ol>
+    <p class="controls"></p>
+    <p id="best"></p>
+    <button data-do="shift" class="main" data-t="startShift" autofocus></button>
+    <button data-do="free" data-t="freeDrive"></button>
+    <button data-do="language" data-t="other"></button>
   </dialog>
 
-  <p id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Heights: <a href="https://www.dgterritorio.gov.pt" target="_blank" rel="noopener">DGT</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, adapted</p>
+  <dialog id="menu" aria-labelledby="menu-title">
+    <h1 id="menu-title" data-t="paused"></h1>
+    <button data-do="resume" class="main" data-t="keepDriving" autofocus></button>
+    <button data-do="shift" class="when-free" data-t="startShift"></button>
+    <button data-do="end" class="when-shift" data-t="endShift"></button>
+    <button data-do="language" data-t="other"></button>
+    <div class="when-free">
+      <h2 data-t="goTo"></h2>
+      <div id="places"></div>
+    </div>
+    <h2 data-t="controls"></h2>
+    <p class="controls"></p>
+  </dialog>
+
+  <dialog id="big-map" aria-labelledby="map-title">
+    <header><h1 id="map-title" data-t="map"></h1><button data-do="resume" data-t="close" autofocus></button></header>
+    <canvas id="map-view" role="img" aria-labelledby="map-title"></canvas>
+    <p id="map-hint" data-t="mapHint"></p>
+  </dialog>
+
+  <dialog id="over" data-stay aria-labelledby="over-title">
+    <h1 id="over-title" data-t="shiftOver"></h1>
+    <p id="takings"></p>
+    <p id="verdict"></p>
+    <div id="results"></div>
+    <button data-do="shift" class="main" data-t="again" autofocus></button>
+    <button data-do="free" data-t="freeDrive"></button>
+  </dialog>
+
+  <p id="credit"><span data-t="creditMap"></span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-t="creditPeople"></a> · <span data-t="creditHeights"></span> <a href="https://www.dgterritorio.gov.pt" target="_blank" rel="noopener">DGT</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, <span data-t="creditChanged"></span></p>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -10,12 +10,12 @@ const DT = 1 / 120;
 const bridges: [string, number, number, number, number, number, boolean][] = [
   ['Arrábida, southbound', -336, 1737, 900, 39, 42, false],
   ['Arrábida, northbound', -326, 1730, 900, 39, 42, false],
-  ['Infante, eastern side', 2904, 2393, 500, 32, 35, false],
-  ['Infante, western side', 2892, 2365, 500, 32, 35, false],
+  ['Infante, eastern side', 2904, 2393, 500, 42, 45, false],
+  ['Infante, western side', 2892, 2365, 500, 42, 45, false],
   ['Freixo, southbound', 4637, 2327, 700, 19, 21, false],
   ['Freixo, northbound', 4657, 2391, 700, 19, 21, false],
   ['Luís I, lower deck', 2252, 2532, 200, 4, 7, true],
-  ['Luís I, upper deck', 2245, 2503, 600, 25, 28, true],
+  ['Luís I, upper deck', 2245, 2503, 600, 36, 39, true],
   ['Cais das Pedras viaduct', 617, 1986, 300, 4, 7, true],
   ['Leça movable bridge', -4857, -2904, 300, 4, 7, true],
 ];

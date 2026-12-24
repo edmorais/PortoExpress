@@ -94,3 +94,17 @@ test('hills are gentle enough to drive', () => {
   console.log(`slopes: ${steep} of ${count} stretches steeper than 25%, highest road ${high.toFixed(0)} m`);
   assert.ok(steep / count < 0.001);
 });
+
+test('streets lie at 60% of their real height', () => {
+  // x, z and real height above the sea, from the survey of the Direção-Geral do Território
+  const places: [string, number, number, number][] = [
+    ['Rua de Alexandre Herculano', 2455, 1991, 88.5], ['Rua de Alexandre Herculano', 2714, 2107, 81.5], ['Passeio das Fontaínhas', 2572, 2261, 69.3],
+    ['Rua de Dom Hugo', 2144, 2272, 71.8], ['Praça da Batalha', 2421, 1916, 90.3], ['Avenida dos Aliados', 2109, 1745, 60.5],
+    ['Rua de Santa Catarina', 2661, 511, 138.1], ['Avenida da Boavista', -1590, 43, 60.5], ['Largo do Padre Baltazar Guedes', 3383, 2360, 72.1],
+    ['Rua de São Victor', 3033, 2021, 88.3], ['Avenida da República', 2444, 3367, 79.8], ['Rua do Campo Alegre', 618, 1129, 66.3],
+  ];
+  for (const [name, x, z, real] of places) {
+    const height = terrain.at(x, z);
+    assert.ok(Math.abs(height - real * 0.6) < 3, `${name}: ${height.toFixed(1)} m instead of ${(real * 0.6).toFixed(1)} m`);
+  }
+});

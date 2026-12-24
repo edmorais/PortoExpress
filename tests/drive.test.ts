@@ -21,7 +21,7 @@ test('every place has a connected road nearby', () => {
 });
 
 test('the Douro is water and Aliados is not', () => {
-  const river = position({ id: '', name: '', lat: 41.1464, lon: -8.6506 }, manifest.origin);
+  const river = position({ lat: 41.1464, lon: -8.6506 }, manifest.origin);
   assert.ok(water.at(river.x, river.z));
   assert.ok(!water.at(at('aliados').x, at('aliados').z));
 });

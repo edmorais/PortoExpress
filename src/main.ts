@@ -7,11 +7,17 @@ import { City, SAFE_DISTANCE } from './city/city.ts';
 import { FILL_GAPS, farLandMaterial, setLowDetail } from './city/materials.ts';
 import { Roads, Water } from './city/roads.ts';
 import { Terrain } from './city/terrain.ts';
-import { POND, WATER, type Manifest } from './city/tileFormat.ts';
+import { WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
-import { HINTS, Input } from './input.ts';
+import { Shift, seeded, type World } from './game/shift.ts';
+import { Streets, type Stop, type StreetData } from './game/streets.ts';
+import { Input } from './input.ts';
 import { LEVELS, QualityPicker } from './quality.ts';
-import { PLACES, position } from './places.ts';
+import { DEPOT, PLACES, position } from './places.ts';
+import { address, money, firstLanguage, language, setLanguage, text } from './text/index.ts';
+import { CityMap } from './ui/cityMap.ts';
+import { announce, fillWords, notice, showResults, showShift, showSpeed, showStreet } from './ui/hud.ts';
+import { Marker } from './ui/marker.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 120;
@@ -26,6 +32,9 @@ const params = new URLSearchParams(location.search);
 /** Remembered so a weak computer starts at the right level next time. ?quality=0 to 3 overrides it. */
 const saved = Number(params.get('quality') ?? recall('quality') ?? 0);
 const quality = new QualityPicker(LEVELS[saved] ? saved : 0);
+setLanguage(firstLanguage(params.get('lang') ?? recall('language'), navigator.languages));
+fillWords(language(), 'keyboard');
+$('loading-text').textContent = text().loading;
 const canvas = $<HTMLCanvasElement>('view');
 const renderer = new WebGLRenderer({ canvas, antialias: !LEVELS[quality.level].low, stencil: true, powerPreference: params.has('lowpower') ? 'low-power' : 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
@@ -73,27 +82,30 @@ const file = async (name: string) => {
 };
 
 async function start() {
-  const [manifest, roadData, waterData, terrainData] = await Promise.all([
+  const [manifest, roadData, waterData, terrainData, distantData, streetData] = await Promise.all([
     file('manifest.json').then((r) => r.json() as Promise<Manifest>),
     file('roads.bin').then((r) => r.arrayBuffer()),
     file('water.bin').then((r) => r.arrayBuffer()),
     file('terrain.bin').then((r) => r.arrayBuffer()),
+    file('distant.bin').then((r) => r.arrayBuffer()),
+    file('streets.json').then((r) => r.json() as Promise<StreetData>),
   ]);
-  const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, manifest, water), roads = new Roads(roadData, manifest.classes, terrain, water);
+  const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), roads = new Roads(roadData, manifest.classes, terrain, water);
+  const streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes), marker = new Marker();
   const city = new City(scene, manifest, terrain, VIEW_DISTANCE);
   const land = new Mesh(terrain.far(), farLandMaterial);
   land.renderOrder = 11;
   land.frustumCulled = false;
   scene.add(land);
   const car = new Car(), model = new CarModel(), rig = new CameraRig(camera), input = new Input(), log = new FrameLog();
-  scene.add(model.root);
+  scene.add(model.root, marker.root);
 
   const last = { x: 0, y: 0, z: 0, yaw: 0 }; // car position one physics step ago
-  const menu = $<HTMLDialogElement>('menu'), loading = $('loading'), hud = $('hud');
-  let playing = false, pilot: Autopilot | null = null, noticeUntil = 0;
+  const dialog = (id: string) => $<HTMLDialogElement>(id), opened = () => document.querySelector<HTMLDialogElement>('dialog[open]');
+  const loading = $('loading'), hud = $('hud');
+  let playing = false, pilot: Autopilot | null = null, openedAt = 0;
+  let shift: Shift | null = null, target: Stop | null = null, auto = params.has('auto'); // ?auto: the computer drives the shift
   let low = false, scale = 1, shadowTiles = -1, qualityChanged = false;
-
-  const notice = (text: string) => { $('notice').textContent = text; noticeUntil = performance.now() + 2500; };
 
   /** Puts the car on the nearest road, facing along it. */
   function toRoad(x: number, z: number, yaw = car.yaw) {
@@ -108,7 +120,7 @@ async function start() {
   /** Moves somewhere else, showing the loading screen until the area is ready. */
   async function travel(place: () => void) {
     playing = false;
-    menu.close();
+    opened()?.close();
     loading.hidden = false;
     hud.hidden = true;
     place();
@@ -160,25 +172,85 @@ async function start() {
   }
   addEventListener('resize', sizeChanged);
 
-  function pause() {
-    if (!playing || menu.open) return;
+  function open(id: string) {
+    opened()?.close();
     input.clear();
-    menu.showModal();
+    document.body.classList.toggle('in-shift', !!shift);
+    dialog(id).showModal();
+    openedAt = performance.now();
   }
-  function resume() { menu.close(); input.clear(); before = performance.now(); log.skip(); }
-  $('resume').addEventListener('click', resume);
-  for (const p of PLACES) {
-    const b = document.createElement('button');
-    b.textContent = p.name;
-    b.addEventListener('click', () => goTo(p.id));
-    $('places').append(b);
+  function pause() { if (playing && !opened()) open('menu'); }
+  function resume() { opened()?.close(); input.clear(); before = performance.now(); log.skip(); }
+
+  function openMap() {
+    open('big-map');
+    map.large($<HTMLCanvasElement>('map-view'), car, target, target ? address(target) : '', shift?.phase === 'collect');
   }
+
+  // ---------------------------------------------------------------- the shift
+  const random = params.has('seed') ? seeded(Number(params.get('seed'))) : Math.random;
+  const world: World = { stops: streets.stops, landmarks: streets.landmarks, plan: (a, b) => roads.plan(a, b), random };
+
+  async function startShift() {
+    shift = null;
+    aim();
+    const p = position(DEPOT, manifest.origin);
+    await travel(() => toRoad(p.x, p.z));
+    shift = new Shift(world, car);
+    aim();
+    notice(text().first(text().items[shift.job.item.id]), false, 5);
+  }
+
+  /** Shows where to go now. */
+  function aim() {
+    target = shift && shift.phase !== 'over' ? shift.target : null;
+    car.load = shift?.load ?? 0;
+    marker.root.visible = !!target;
+    if (!target) return;
+    marker.place(target.x, target.z, (x, z) => roads.surface(x, z, terrain.at(x, z) + 1.5), shift!.phase === 'deliver');
+    if (auto) pilot = new Autopilot(roads.route(car, target)!, 15);
+  }
+
+  function endShift() {
+    if (!shift) return;
+    const done = shift, best = Number(recall('best') ?? 0);
+    shift = null;
+    aim();
+    showShift(null, car, 0);
+    if (done.money > best && !auto) remember('best', String(done.money));
+    showResults(done, !auto && best > 0 && done.money > best);
+    open('over');
+  }
+
+  const actions: Record<string, () => void> = {
+    resume, shift: startShift, end: endShift,
+    free: () => { shift = null; aim(); resume(); },
+    language: () => {
+      setLanguage(language() === 'pt' ? 'en' : 'pt');
+      remember('language', language());
+      words();
+    },
+  };
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-place]');
+    if (!b || performance.now() - openedAt < 350) return; // not a key pressed for driving
+    if (b.dataset.place) goTo(b.dataset.place);
+    else actions[b.dataset.do!]();
+  });
+  // Escape closes a dialog, except where there is a choice to make
+  for (const d of document.querySelectorAll('dialog')) d.addEventListener('cancel', (e) => { e.preventDefault(); if (!('stay' in d.dataset)) resume(); });
+  $('places').append(...PLACES.map((p) => { const b = document.createElement('button'); b.dataset.place = p.id; return b; }));
+
+  function words() {
+    fillWords(language(), input.device);
+    const best = Number(recall('best') ?? 0);
+    $('best').textContent = best ? text().best(money(best)) : '';
+  }
+  words();
   const testing = params.has('drive');
   addEventListener('blur', () => { if (testing) return; pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && !testing) pause(); });
-  const hint = $('hint');
-  input.onDevice = (d) => { hint.textContent = HINTS[d]; };
-  hint.textContent = HINTS.keyboard;
+  input.onDevice = words;
 
   // -------------------------------------------------------------- each frame
   let before = performance.now(), left = 0;
@@ -202,14 +274,14 @@ async function start() {
     renderer.render(scene, camera);
   }
 
-  function menuFrame() {
-    const buttons = [...menu.querySelectorAll('button')];
+  function menuFrame(d: HTMLDialogElement) {
+    const buttons = [...d.querySelectorAll('button')].filter((b) => b.offsetParent);
     if (input.menuStep) {
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
       buttons[(i + input.menuStep + buttons.length) % buttons.length].focus();
     }
     if (input.confirm) (document.activeElement as HTMLElement)?.click();
-    else if (input.pressed.has('pause') || input.pressed.has('back')) resume();
+    else if (!('stay' in d.dataset) && (input.pressed.has('pause') || input.pressed.has('back') || (d.id === 'big-map' && input.pressed.has('map')))) resume();
   }
 
   function frame(now: number) {
@@ -223,8 +295,10 @@ async function start() {
   function tick(real: number, now: number) {
     const dt = Math.min(0.1, Math.max(0, real));
     input.update();
-    if (menu.open) { menuFrame(); return; }
+    const d = opened();
+    if (d) { menuFrame(d); return; }
     if (input.pressed.has('pause')) { pause(); return; }
+    if (input.pressed.has('map')) { openMap(); return; }
     if (input.pressed.has('camera')) rig.toggle();
     if (input.pressed.has('reset')) toRoad(car.x, car.z);
     if (input.pressed.has('stats')) $('stats').hidden = !$('stats').hidden;
@@ -235,7 +309,8 @@ async function start() {
       while (left >= STEP) {
         Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
         car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, roads);
-        if (car.impact > 2) input.rumble(car.impact / 15);
+        if (car.impact > 2) { input.rumble(car.impact / 15); shift?.hit(car.impact); }
+        shift?.update(STEP, car);
         left -= STEP;
       }
       car.suspend(dt, roads);
@@ -243,14 +318,22 @@ async function start() {
 
     const [x0, z0, x1, z1] = manifest.bounds;
     const ground = terrain.at(car.x, car.z);
-    if (car.y < (ground < POND ? WATER + 1.2 : ground + 0.5) && water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 3)) { notice('Splash! Back to the road'); toRoad(car.x, car.z); }
-    else if (car.x < x0 || car.z < z0 || car.x > x1 || car.z > z1) { notice('That is the edge of the map'); toRoad(car.x, car.z); }
-    if (now > noticeUntil) $('notice').textContent = '';
+    if ((water.at(car.x, car.z) ? car.y < WATER + 1.2 : water.pond(car.x, car.z) && car.y < ground + 0.5) && !roads.onRoad(car.x, car.z, 3)) { notice(text().splash); toRoad(car.x, car.z); }
+    else if (car.x < x0 || car.z < z0 || car.x > x1 || car.z > z1) { notice(text().edge); toRoad(car.x, car.z); }
+    if (shift) {
+      announce(shift);
+      if (shift.phase === 'over') { endShift(); return; }
+      if (shift.target !== target) aim();
+      marker.update(now, Math.hypot(shift.target.x - car.x, shift.target.z - car.z), shift.held);
+    }
 
     city.update(car.x, car.z, car.x + car.vx * 8, car.z + car.vz * 8);
     if (qualityChanged) { qualityChanged = false; applyQuality(); }
     draw(dt, left / STEP);
-    $('speed-value').textContent = String(Math.round(Math.abs(car.speed) * 3.6));
+    showSpeed(car.speed);
+    showShift(shift, car, now);
+    if (log.frames % 2 === 0) map.small($<HTMLCanvasElement>('minimap'), car, target, shift?.phase === 'collect');
+    if (log.frames % 20 === 0) { const p = roads.nearest(car.x, car.z, 12, false, car.y); showStreet(p ? streets.of(p.edge) : ''); }
 
     log.add(real * 1000, city.readiness(car.x, car.z, SAFE_DISTANCE) === 1);
     if (log.recent.length === 90 && !testing) {
@@ -280,14 +363,20 @@ async function start() {
   } else if (/^-?\d/.test(params.get('at') ?? '')) { // ?at=x,z,height above ground,degrees: a spot on the map, for checking
     const [x, z, y = 0, degrees = 0] = params.get('at')!.split(',').map(Number);
     await travel(() => { car.y = y + terrain.at(x, z); toRoad(x, z, (degrees * Math.PI) / 180); });
-  } else await goTo(params.get('at') ?? 'aliados');
+  } else if (params.has('at')) await goTo(params.get('at')!);
+  else if (auto) await startShift();
+  else {
+    const p = position(DEPOT, manifest.origin);
+    await travel(() => toRoad(p.x, p.z));
+    open('start');
+  }
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, tick } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, marker, map, startShift, tick } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 
 start().catch((error) => {
   console.error(error);
-  $('loading-text').textContent = 'The city could not be loaded. Check your connection and reload the page.';
+  $('loading-text').textContent = text().loadFailed;
   $('progress').hidden = true;
 });

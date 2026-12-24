@@ -147,9 +147,10 @@ def infante(b):
 def luis(b):
     """An iron lattice arch. The upper road stands on top of it, the lower one hangs from it."""
     half, n = 86.0, 20
-    inner = lambda s: 20.0 - 21.0 * (s / half) ** 2
-    outer = lambda s: 24.6 - 15.6 * (s / half) ** 2
-    lean = lambda y: 7.2 - .11 * y   # the two sides of the arch lean towards each other
+    crown = b.deck(0) - DECK - .9
+    inner = lambda s: crown - 4.6 - (crown - 3.6) * (s / half) ** 2
+    outer = lambda s: crown - (crown - 9) * (s / half) ** 2
+    lean = lambda y: 7.2 - .08 * y   # the two sides of the arch lean towards each other
     low_deck = 5.0
     for m in (-1, 1):
         p = lambda s, f: (s, m * lean(f(s)), f(s))
@@ -194,12 +195,15 @@ def luis(b):
                 b.column(s, side, b.ground(s, side), 11.0, 1.8, 1.4, STONE, .3, True)
         if None not in found:
             s, top = sum(found) / 2, b.deck(m * 91) - DECK
-            for side, t in zip((-1, 1), found):
-                for a in (-1, 1):
-                    b.bar((t + a * 1.3, side * 8.2, 11), (s + a * 1.4, side * 4.2, top), .6)
+            leg = lambda k, a, y: ((found[k > 0] + a * 1.3) + (s + a * 1.4 - found[k > 0] - a * 1.3) * (y - 11) / (top - 11), k * (8.2 - 4 * (y - 11) / (top - 11)), y)
+            floors = [12.5 + (top - 13) * i / 3 for i in range(4)]
             for a in (-1, 1):
                 for k in (-1, 1):
-                    b.bar((s + a * 1.7, k * 7.6, 12.5), (s + a * 1.4, -k * 4.2, top - .5), .3)
+                    b.bar(leg(k, a, 11), leg(k, a, top), .6)
+                    for y0, y1 in zip(floors, floors[1:]):
+                        b.bar(leg(k, a, y0), leg(-k, a, y1), .3)
+                for y in floors[1:-1]:
+                    b.bar(leg(-1, a, y), leg(1, a, y), .4)
     for s in range(-190, 200, 15):   # metro rails
         for o in (-2.45, -1.0, 1.0, 2.45):
             y0, y1 = b.deck(s) + .03, b.deck(s + 15) + .03

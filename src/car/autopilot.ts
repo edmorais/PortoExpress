@@ -9,6 +9,7 @@ export class Autopilot {
   private at = 0;
   private stuck = 0;
   private reversing = 0;
+  private side = 0; // which way it is turning round
   recoveries = 0;
 
   constructor(route: [number, number][], cruise = 25) {
@@ -42,7 +43,9 @@ export class Autopilot {
     const angle = Math.atan2(car.x - tx, car.z - tz) - car.yaw;
     const turn = -Math.atan2(Math.sin(angle), Math.cos(angle)); // positive to the right
     const ahead = Math.max(3, Math.hypot(tx - car.x, tz - car.z));
-    const wheel = Math.atan((2 * 2.4 * Math.sin(turn)) / ahead);
+    // the route is behind the car: turn round, always to the same side
+    this.side = Math.abs(turn) < 1.7 ? 0 : this.side || Math.sign(turn) || 1;
+    const wheel = this.side ? this.side : Math.atan((2 * 2.4 * Math.sin(turn)) / ahead);
     const limit = Math.min(0.62, Math.atan((2.4 * 11 * 1.15) / Math.max(1, speed * speed)));
     const steer = Math.max(-1, Math.min(1, wheel / limit));
 

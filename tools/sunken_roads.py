@@ -58,7 +58,9 @@ class SunkenRoads(RaisedRoads):
                 continue
             covered = net.edges[first + i].covered
             self.light = INSIDE if covered else OUTSIDE
-            self.quad(at(i, -wide), at(i + 1, -wide), at(i + 1, wide), at(i, wide), self.colours[kind])
+            strips = [-wide, wide] if covered or max(net.h[line[i]], net.h[line[i + 1]]) < -3 else [wide * k / 4 for k in range(-4, 5)]
+            for u, v in zip(strips, strips[1:]):   # the ends of a ramp follow the ground, which may slope sideways
+                self.quad(at(i, u), at(i + 1, u), at(i + 1, v), at(i, v), self.colours[kind])
             for s in (-1, 1):
                 self.side(way, first + i, at(i, s * wide), at(i + 1, s * wide), at(i, s * (wide + WALL)), at(i + 1, s * (wide + WALL)), covered)
             if covered:

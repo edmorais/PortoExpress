@@ -1,16 +1,41 @@
-export interface Place { id: string; name: string; lat: number; lon: number }
+export interface Place<Id extends string = string> { id: Id; lat: number; lon: number }
 
-export const PLACES: Place[] = [
-  { id: 'aliados', name: 'Aliados', lat: 41.1484, lon: -8.611 },
-  { id: 'ribeira', name: 'Ribeira', lat: 41.1412, lon: -8.6135 },
-  { id: 'boavista', name: 'Boavista', lat: 41.1589, lon: -8.63 },
-  { id: 'foz', name: 'Foz do Douro', lat: 41.1515, lon: -8.6745 },
-  { id: 'matosinhos', name: 'Matosinhos', lat: 41.18, lon: -8.688 },
-  { id: 'campanha', name: 'Campanhã', lat: 41.1492, lon: -8.5855 },
-  { id: 'antas', name: 'Antas', lat: 41.1625, lon: -8.587 },
-];
+/** Areas to start in. Their names, like those of the landmarks, are in src/text. */
+export const PLACES = [
+  { id: 'aliados', lat: 41.1484, lon: -8.611 },
+  { id: 'ribeira', lat: 41.1412, lon: -8.6135 },
+  { id: 'boavista', lat: 41.1589, lon: -8.63 },
+  { id: 'foz', lat: 41.1515, lon: -8.6745 },
+  { id: 'matosinhos', lat: 41.18, lon: -8.688 },
+  { id: 'campanha', lat: 41.1492, lon: -8.5855 },
+  { id: 'antas', lat: 41.1625, lon: -8.587 },
+] as const satisfies Place[];
+export type PlaceId = (typeof PLACES)[number]['id'];
+
+/** Well-known places that packages go to and come from. */
+export const LANDMARKS = [
+  { id: 'saoBento', lat: 41.1456, lon: -8.6103 },
+  { id: 'clerigos', lat: 41.1458, lon: -8.6139 },
+  { id: 'casaMusica', lat: 41.1589, lon: -8.6307 },
+  { id: 'bolhao', lat: 41.1493, lon: -8.607 },
+  { id: 'camara', lat: 41.1499, lon: -8.6107 },
+  { id: 'campanhaStation', lat: 41.1488, lon: -8.5857 },
+  { id: 'se', lat: 41.1428, lon: -8.6112 },
+  { id: 'cristal', lat: 41.1484, lon: -8.6255 },
+  { id: 'santoAntonio', lat: 41.1473, lon: -8.619 },
+  { id: 'queijo', lat: 41.1685, lon: -8.6903 },
+  { id: 'morro', lat: 41.1379, lon: -8.6094 },
+  { id: 'matosinhosMarket', lat: 41.1872, lon: -8.693 },
+  { id: 'stadium', lat: 41.1617, lon: -8.5836 },
+  { id: 'batalha', lat: 41.1457, lon: -8.6065 },
+  { id: 'marques', lat: 41.161, lon: -8.6044 },
+] as const satisfies Place[];
+export type LandmarkId = (typeof LANDMARKS)[number]['id'];
+
+/** Where shifts start. */
+export const DEPOT = { id: 'depot', lat: 41.15119, lon: -8.61206 };
 
 /** Map position of a place, in metres east (x) and south (z) of the map's origin. */
-export function position(place: Place, [lat0, lon0]: [number, number]) {
+export function position(place: { lat: number; lon: number }, [lat0, lon0]: [number, number]) {
   return { x: (place.lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), z: -(place.lat - lat0) * 111100 };
 }

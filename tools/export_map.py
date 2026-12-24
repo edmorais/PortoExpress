@@ -14,12 +14,13 @@ from mathutils.geometry import delaunay_2d_cdt
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import streets
 from passages import Passages
 from raised_roads import RaisedRoads
 from road_network import CLASSES, Network
 from shore import Shore
 from sunken_roads import SunkenRoads
-from terrain import FAR, GRID, POND, RAW, WATER, Terrain, sea
+from terrain import DISTANT, FAR, GRID, RAW, WATER, Terrain, sea
 
 FINAL = sys.argv[-1]
 OUT = FINAL + '.new'   # takes the place of the old map once it is complete
@@ -36,11 +37,11 @@ PREFIX = 'portugal.osm.pbf_'
 ROAD_AREA = (-6300.0, -3700.0, 6450.0, 3700.0)  # part of the map that has buildings
 ROADS = {'service': '#5d5c60', 'residential': '#55555b', 'unclassified': '#55555b', 'tertiary': '#505057',
          'secondary': '#4c4c54', 'primary': '#484851', 'trunk': '#44444d', 'motorway': '#41414a'}
-AREAS = [('vegetation', '#7f9a4f'), ('forest', '#5f7f45'), ('areas_railways', '#8b8078'), ('water', '#3f7f96'),
+AREAS = [('vegetation', '#7f9a4f'), ('forest', '#5f7f45'), ('water', '#3f7f96'),
          ('areas_residential', '#b9ad9a'), ('areas_pedestrian', '#c9b9a0'), ('areas_footway', '#c4b59d'),
          ('areas_steps', '#b8aa96'), ('areas_service', '#5d5c60')]
 PATHS = [('paths_footway', 1.0, '#bfae94'), ('paths_steps', 0.9, '#a99b88'), ('paths_cycleway', 1.1, '#b5735c'),
-         ('roads_track', 1.5, '#a08f70'), ('railways', 1.3, '#6e625c'), ('roads_pedestrian', 3.5, '#c9b9a0'),
+         ('roads_track', 1.5, '#a08f70'), ('roads_pedestrian', 3.5, '#c9b9a0'),
          ('roads_other', 3.5, '#5d5c60')]
 ROOM = .5             # buildings stand at least this far off the asphalt of narrow roads
 KERB = '#b3a897'
@@ -607,9 +608,19 @@ def lay(layers, terrain, holes=(), water=(), deep=None):
     hilly = np.array([[np.ptp(terrain.h[r * n:r * n + n + 1, c * n:c * n + n + 1]) > 0 for c in range(terrain.cols // n)] for r in range(terrain.rows // n)])[tz, tx]
     level, level_owner = tris[~hilly], owner[~hilly]
     tris, owner = tris[hilly], owner[hilly]
+    parts = [(level, level_owner)]
+    rough = getattr(terrain, 'rough', None)
+    if rough is not None:   # small pieces only where the ground is rough
+        wide = terrain.wide
+        for along in ((1, 0), (0, 1), (1, -1)):
+            tris, owner = split(tris, owner, along, wide)
+        c, r = ((tris.mean(1) - [x0, z0]) // wide).astype(int).T
+        some = rough[r.clip(0, rough.shape[0] - 1), c.clip(0, rough.shape[1] - 1)]
+        parts.append((tris[~some], owner[~some]))
+        tris, owner = tris[some], owner[some]
     for along in ((1, 0), (0, 1), (1, -1)):
         tris, owner = split(tris, owner, along, terrain.grid)
-    tris, owner = np.concatenate([tris, level]), np.concatenate([owner, level_owner])
+    tris, owner = (np.concatenate([a, *b]) for a, b in zip((tris, owner), zip(*parts)))
     if deep is not None:
         dry = ~under_water(tris, deep)
         tris, owner = tris[dry], owner[dry]
@@ -747,7 +758,8 @@ def main():
     log('sea triangles', len(ocean))
     mask |= water_mask(ocean)
     terrain = Terrain(mask[np.ix_(rz, rx)])
-    terrain.water, terrain.water_cell = mask, WATER_CELL
+    cx, cz = (BOUNDS[k] + (np.arange(mask.shape[1 - k]) + .5) * WATER_CELL for k in (0, 1))
+    terrain.water, terrain.water_cell = mask & np.repeat([terrain.tidal(cx, cz[k:k + 1]) for k in range(0, len(cz), 5)], 5, 0), WATER_CELL
     net = Network((float(scene['lat']), float(scene['lon'])), ROAD_AREA, terrain)
     (terrain.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'terrain.bin'))
     log('ground up to', terrain.h.max().round(1), 'm')
@@ -807,16 +819,19 @@ def main():
     mid = water.mean(1)
     inside = (mid[:, 0] > x0) & (mid[:, 0] < x1) & (mid[:, 1] > z0) & (mid[:, 1] < z1)
     water, at_sea = cut(water[inside], at_sea[inside], land)
-    terrain.water = mask = water_mask(water.tolist())
-    high = terrain.many(np.c_[water[:, :, 0], water[:, :, 0].mean(1)], np.c_[water[:, :, 1], water[:, :, 1].mean(1)]).max(1) >= POND
-    ponds, water, at_sea = water[high], water[~high], at_sea[~high]
+    tidal = terrain.tidal(*water.mean(1).T)
+    ponds, water, at_sea = water[~tidal], water[tidal], at_sea[tidal]
+    terrain.water = water_mask(water.tolist())
     shore = Shore(water, at_sea, BOUNDS, terrain)
     log('water triangles', len(water), 'shoreline', round(shore.length / 1000, 1), 'km')
-    deep = shrink(water_mask(water.tolist()), 8)
+    deep = shrink(terrain.water, 8)
     layers = []
     paint_all(flat_far)
     paint(np.concatenate([ponds, water]), dict(AREAS)['water'])
-    far = lay(layers, terrain.coarse())   # for distant tiles: larger pieces, no lane markings
+    distant = terrain.coarse()
+    (distant.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'distant.bin'))
+    log('rough squares of the distant ground', int(distant.rough.sum()), 'of', distant.rough.size)
+    far = lay(layers, distant)   # for distant tiles: larger pieces, no lane markings
     layers = []
     paint_all(flat)
     paint(ponds, dict(AREAS)['water'])
@@ -829,7 +844,8 @@ def main():
     log('ground triangles', *(sum(len(t) for t, _ in g.values()) for g in (ground, far)))
 
     with open(os.path.join(OUT, 'water.bin'), 'wb') as f:
-        f.write(np.packbits(mask, axis=None, bitorder='little').tobytes())
+        for m in (terrain.water, water_mask(ponds.tolist())):   # the river and the sea, then ponds and streams
+            f.write(np.packbits(m, axis=None, bitorder='little').tobytes())
 
     # building walls, opened where a road passes through them
     flat_pos, tri, rgba, tcx, tcz, top, label = load_buildings()
@@ -885,6 +901,7 @@ def main():
         f.write(np.array([round(e[2].full * 10) for e in edges], np.uint8).tobytes())
         f.write(np.array([e[2].covered for e in edges], np.uint8).tobytes())
     log('road nodes', len(nodes), 'edges', len(edges))
+    log('street names and addresses', *streets.write(os.path.join(OUT, 'streets.json'), net, nodes, edges, segs, buckets, terrain))
 
     # openings in buildings that roads pass through
     marked = wall_segments(flat_pos, tri, low, label)   # with the building in place of the height
@@ -934,7 +951,8 @@ def main():
         tiles.append([k[0], k[1], size]); total += size
     with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
         json.dump({'tileSize': TILE, 'bounds': BOUNDS, 'waterCell': WATER_CELL, 'origin': [float(scene['lat']), float(scene['lon'])],
-                   'classes': CLASSES, 'terrainGrid': GRID, 'terrainFar': FAR, 'tiles': tiles}, f, separators=(',', ':'))
+                   'classes': CLASSES, 'terrainGrid': GRID, 'distantGrid': DISTANT, 'terrainFar': FAR,
+                   'rough': [[x // 5 + int(BOUNDS[0] // TILE), z // 5 + int(BOUNDS[1] // TILE)] for z, x in sorted({(int(z) // 5 * 5, int(x) // 5 * 5) for z, x in np.argwhere(distant.rough)})], 'tiles': tiles}, f, separators=(',', ':'))
     if os.path.isdir(FINAL):
         shutil.rmtree(FINAL)
     for _ in range(20):   # Windows can take a moment to let go of the old folder

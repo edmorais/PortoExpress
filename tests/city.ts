@@ -11,7 +11,7 @@ const read = (name: string) => {
 };
 export const manifest: Manifest = JSON.parse(Buffer.from(read('manifest.json')).toString());
 export const water = new Water(read('water.bin'), manifest);
-export const terrain = new Terrain(read('terrain.bin'), manifest, water);
+export const terrain = new Terrain(read('terrain.bin'), read('distant.bin'), manifest, water);
 export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water);
 export const walls = new WallMap(manifest.tileSize);
 export const tiles = manifest.tiles.map(([ix, iz]) => [ix, iz, parseTile(read(`${ix}_${iz}.bin`), manifest.tileSize)] as const);

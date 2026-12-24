@@ -22,12 +22,12 @@ def turn(a, b, p):
 class Piece:
     """A box around a stretch of road. y is the level of the road."""
 
-    def __init__(self, a, b, ya, yb, wide, before, after, head, deep):
+    def __init__(self, a, b, ya, yb, wide, before, after, head, deep, into=()):
         d = math.dist(a, b)
         self.dx, self.dz = (b[0] - a[0]) / d, (b[1] - a[1]) / d
         self.x, self.z, self.start, self.end = a[0], a[1], -before, d + after
         self.wide, self.ya, self.rise, self.head, self.deep = wide, ya, (yb - ya) / d, head, deep
-        self.a, self.b = a, b
+        self.a, self.b, self.into = a, b, into   # into: sides of the ring that lead into a tunnel
         ring = [self.point(s, o) for s, o in ((self.start, -wide), (self.end, -wide), (self.end, wide), (self.start, wide))]
         self.ring = ring
         self.lane = [self.point(s, o) for s, o in ((0, -CAR), (d, -CAR), (d, CAR), (0, CAR))]
@@ -35,7 +35,7 @@ class Piece:
 
     def wider(self, wide):
         d = math.dist(self.a, self.b)
-        return Piece(self.a, self.b, self.ya, self.ya + self.rise * d, wide, -self.start, self.end - d, self.head, self.deep)
+        return Piece(self.a, self.b, self.ya, self.ya + self.rise * d, wide, -self.start, self.end - d, self.head, self.deep, self.into)
 
     def point(self, s, o):
         return (self.x + self.dx * s - self.dz * o, self.z + self.dz * s + self.dx * o)
@@ -205,15 +205,22 @@ class Passages:
                     near[cx, cz].append(i)
         found = defaultdict(set)
         narrow = set(narrow)
+        foot = {}   # the foot of a wall may slope: this is how low it is at each corner
+        corners = lambda i: [(wall_owner[i], round(walls[i][k], 1), round(walls[i][k + 1], 1)) for k in (0, 2)]
+        for i, w in enumerate(walls):
+            for c in corners(i):
+                foot[c] = min(foot.get(c, w[4]), w[4])
         for i, (x0, z0, x1, z1, low, high) in enumerate(walls):
             if not any((x // CELL, z // CELL) in near for x in (x0, x1) for z in (z0, z1)) and math.dist((x0, z0), (x1, z1)) < CELL:
                 continue
             box = min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)
+            lowest = min(foot[c] for c in corners(i))
             for cx in range(int(min(x0, x1) // CELL), int(max(x0, x1) // CELL) + 1):
                 for cz in range(int(min(z0, z1) // CELL), int(max(z0, z1) // CELL) + 1):
                     for k in near.get((cx, cz), ()):
                         p = pieces[k]
-                        if p.box[0] > box[2] or p.box[2] < box[0] or p.box[1] > box[3] or p.box[3] < box[1] or k in found[wall_owner[i]] or low > p.ya + 1.5 or high < p.ya + .3:
+                        # the foot of a tall building must not hang into the headroom. Canopies may
+                        if p.box[0] > box[2] or p.box[2] < box[0] or p.box[1] > box[3] or p.box[3] < box[1] or k in found[wall_owner[i]] or (lowest > p.ya + p.head - .3 if high > p.ya + p.head + 3 else low > p.ya + 1.5) or high < p.ya + .3:
                             continue
                         if meets((x0, z0), (x1, z1), p.ring if wall_owner[i] in narrow else p.lane):
                             found[wall_owner[i]].add(k)
@@ -245,6 +252,7 @@ class Passages:
         links, out = defaultdict(int), []
         for a, b, _ in edges:
             links[a] += 1; links[b] += 1
+        mouths = {n for a, b, e in edges if e.covered for n in (a, b)}
         for a, b, e in edges:
             if e.covered:
                 continue
@@ -259,7 +267,8 @@ class Passages:
             for k in range(n):
                 before = .05 if k else wide * .45 if links[a] > 1 else ENDS
                 after = .05 if k < n - 1 else wide * .45 if links[b] > 1 else ENDS
-                out.append(Piece(at[k], at[k + 1], y[k], y[k + 1], wide, before, after, head, deep))
+                into = [side for side, end in ((3, a if k == 0 else None), (1, b if k == n - 1 else None)) if end in mouths]
+                out.append(Piece(at[k], at[k + 1], y[k], y[k + 1], wide, before, after, head, deep, into))
         return out
 
     def quad(self, a, b, c, d, colour):
@@ -294,8 +303,9 @@ class Passages:
                         self.new.append((p[0], p[k], p[k + 1])); self.source.append(i)
         for n, box in enumerate(boxes):
             others = boxes[:n] + boxes[n + 1:]
-            for a, b in zip(box.ring, box.ring[1:] + box.ring[:1]):
-                self.side(building, box, others, a, b, closed)
+            for k, (a, b) in enumerate(zip(box.ring, box.ring[1:] + box.ring[:1])):
+                if k not in box.into:
+                    self.side(building, box, others, a, b, closed)
             if closed:
                 self.ceiling(building, box)
         for w in building.walls:   # what is left of the outer walls still stops the car
@@ -388,7 +398,7 @@ class Passages:
                 continue
             m = at((s + t) / 2)
             box = next((q for q in boxes if q.holds(*m, 0)), None)
-            if not box:
+            if not box or wall[4] > box.level(*m) + box.head - .5:   # a wall that begins higher up needs no frame
                 continue
             self.places.append((round(m[0]), round(m[1])))
             y = lambda k: box.level(*at(k))

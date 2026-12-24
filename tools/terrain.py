@@ -134,18 +134,27 @@ def convert():
 
 
 # ------------------------------------------------------------------ gentle hills
-GRID = 20.0          # spacing of the ground in the game
+GRID = 10.0          # spacing of the ground in the game
+DISTANT = 20.0       # and of the ground in the distance
 SCALE = 0.6          # share of the real height that is kept
-BLUR = 50.0          # metres over which steep places are smoothed
-SHORE = (10.0, 120.0)  # the ground rises from river level between these distances from the river
-STEEPEST = 0.14       # slopes are kept to about this
-ROUND = 50.0          # metres over which creases are rounded off
-FAR = 5               # distant tiles use every fifth point
+BLUR = 12.0          # metres over which the ground is smoothed. Streets are smoothed much more, along their length
+QUAY = 5.0            # real height of the quays above the river. The game's heights start there ...
+SHORE = (10.0, 120.0)  # ... close to the river, and at the real river level further away than this
+STEEPEST = 0.13       # slopes of streets are kept to about this. Cliffs without streets stay steep
+ROUND = 30.0          # metres over which the heights of streets are smoothed
+PIN = .05             # how much streets keeping their own height counts, against EVEN and SMOOTH below
+FAR = 5               # distant tiles use every fifth point of that,
+ROUGH = 2.5           # or every point where that would be further off than this many metres
+CLOSE = .05           # the ground uses its full detail where it would be further off than this many metres near a street,
+LOOSE = .3            # or this many elsewhere. Other squares of two by two are flat, which keeps the map small
 UNIT = 0.02           # heights are stored in 2 cm steps, as in the tiles
 WATER = -2.0          # level of the river and the sea. The quays are at 0. Also in src/city/tileFormat.ts
-POND = .5             # water on higher ground than this is a pond or a stream, and is only painted. Also there
-EVEN = 10.0           # how much roads being level from side to side counts, against ...
-SMOOTH = .01          # ... the ground keeping its shape
+TIDE = 4.0            # water where the survey is lower than this is the river or the sea. The rest are ponds and streams, which are only painted
+ROUNDS = 200          # enough for the solver to settle
+EVEN = 1000.0         # how much roads being level from side to side counts,
+EASY = 2000.0         # and changing their slope slowly, against ...
+SMOOTH = .004         # ... the ground keeping its shape,
+KEEP = .0025          # and its height
 
 
 def blur(v, sigma):
@@ -169,20 +178,6 @@ def distance_from(mask, limit):
                 if i != 1 or j != 1:
                     d = np.minimum(d, p[i:i + d.shape[0], j:j + d.shape[1]] + math.hypot(i - 1, j - 1))
     return d
-
-
-def limit_slope(h, step):
-    """Lowers points until no neighbour is more than one step lower (measured per grid spacing)."""
-    while True:
-        p = np.pad(h, 1, mode='edge')
-        low = h
-        for i in (0, 1, 2):
-            for j in (0, 1, 2):
-                if i != 1 or j != 1:
-                    low = np.minimum(low, p[i:i + h.shape[0], j:j + h.shape[1]] + step * math.hypot(i - 1, j - 1))
-        if np.abs(low - h).max() < .01:
-            return low
-        h = low
 
 
 def survey():
@@ -257,15 +252,57 @@ class Terrain:
         raw = survey()
         river = water & (raw < 4)
         step = int(GRID / RAW)
-        h = blur(np.where(river, 0, np.maximum(raw, 0)), BLUR / RAW)[::step, ::step] * SCALE
         self.river = river[::step, ::step]
-        d = distance_from(self.river, math.ceil(SHORE[1] / GRID)) * GRID
-        t = np.clip((d - SHORE[0]) / (SHORE[1] - SHORE[0]), 0, 1)
-        rise = t * t * (3 - 2 * t)
-        # limiting the slope leaves sharp creases, which feel like bumps: round them off and check again
-        for _ in range(3):
-            h = blur(limit_slope(h * rise, STEEPEST * GRID), ROUND / GRID)
-        self.use((h * rise / UNIT).round() * UNIT, GRID)
+        t = np.clip((distance_from(river, math.ceil(SHORE[1] / RAW)) * RAW - SHORE[0]) / (SHORE[1] - SHORE[0]), 0, 1)
+        real = np.where(river, 0, np.maximum(raw - QUAY * (1 - t * t * (3 - 2 * t)), 0)) * SCALE
+        self.measured = real
+        self.soften()
+        low = np.pad(raw, 2, mode='edge')
+        self.low = np.min([low[i:i + raw.shape[0], j:j + raw.shape[1]] for i in range(5) for j in range(5)], 0) < TIDE
+
+    def soften(self):
+        step = int(GRID / RAW)
+        self.real = blur(self.measured, .8)
+        h = np.where(self.river, 0, blur(self.measured, BLUR / RAW)[::step, ::step])
+        self.use((h / UNIT).round() * UNIT, GRID)
+
+    def forget_decks(self, bridges):
+        """The survey caught parts of some bridges. The ground under a bridge is no higher than beside it.
+        bridges: ((x, z), (x, z), distance from the middle to where the ground is surely free)."""
+        v, was = self.measured, self.measured.copy()
+        rows, cols = v.shape
+        def ground(x, z):
+            u, w = np.clip((x - BOUNDS[0]) / RAW, 0, cols - 1.001), np.clip((z - BOUNDS[1]) / RAW, 0, rows - 1.001)
+            i, j = u.astype(int), w.astype(int)
+            u, w = u - i, w - j
+            return (was[j, i] * (1 - u) + was[j, i + 1] * u) * (1 - w) + (was[j + 1, i] * (1 - u) + was[j + 1, i + 1] * u) * w
+        for (x0, z0), (x1, z1), clear in bridges:
+            d = math.hypot(x1 - x0, z1 - z0)
+            if d < .1:
+                continue
+            dx, dz = (x1 - x0) / d, (z1 - z0) / d
+            c0, c1 = (int(f((v - BOUNDS[0]) / RAW)) for f, v in ((math.floor, min(x0, x1) - clear), (math.ceil, max(x0, x1) + clear)))
+            r0, r1 = (int(f((v - BOUNDS[1]) / RAW)) for f, v in ((math.floor, min(z0, z1) - clear), (math.ceil, max(z0, z1) + clear)))
+            r, c = np.mgrid[max(r0, 0):min(r1 + 1, rows), max(c0, 0):min(c1 + 1, cols)]
+            x, z = BOUNDS[0] + c * RAW - x0, BOUNDS[1] + r * RAW - z0
+            along, aside = x * dx + z * dz, z * dx - x * dz
+            under = (along > -5) & (along < d + 5) & (np.abs(aside) < clear - 10)
+            r, c, s, o = r[under], c[under], along[under], aside[under]
+            a, b = (ground(x0 + dx * s - dz * k, z0 + dz * s + dx * k) for k in (-clear, clear))
+            v[r, c] = np.minimum(v[r, c], a + (b - a) * (o + clear) / (2 * clear))
+        self.soften()
+
+    def tidal(self, x, z):
+        """Whether water at these places belongs to the river or the sea."""
+        i, j = (((np.asarray(v) - o) / RAW).round().astype(int).clip(0, n - 1) for v, o, n in ((x, BOUNDS[0], self.low.shape[1]), (z, BOUNDS[1], self.low.shape[0])))
+        return self.low[j, i]
+
+    def surveyed(self, x, z):
+        """The real heights, only lowered."""
+        u, v = np.clip((x - self.x0) / RAW, 0, self.real.shape[1] - 1.001), np.clip((z - self.z0) / RAW, 0, self.real.shape[0] - 1.001)
+        i, j = u.astype(int), v.astype(int)
+        u, v, r = u - i, v - j, self.real
+        return (r[j, i] * (1 - u) + r[j, i + 1] * u) * (1 - v) + (r[j + 1, i] * (1 - u) + r[j + 1, i + 1] * u) * v
 
     def corners(self, x, z):
         """The three grid points around each place, and how much each counts."""
@@ -275,30 +312,66 @@ class Terrain:
         return (np.stack([k, np.where(up, k + 1, k + self.cols), k + self.cols + 1], 1),
                 np.where(up[:, None], np.stack([1 - u, u - v, v], 1), np.stack([1 - v, v - u, u], 1)))
 
-    def level(self, left, right, weight):
-        """Changes the ground as little as possible so that roads are level from side to side.
-        left, right: points (n,2) on the two edges of a road, weight: how much each pair counts."""
-        h, n, wide = self.h.ravel(), self.h.size, np.hypot(*(left - right).T)
+    def level(self, left, right, weight, height, hold):
+        """Changes the ground as little as possible so that roads are level from side to side, at their own height.
+        left, right: points (n,2) on the two edges of a road, weight: how much each pair counts, height: of the road there,
+        hold: how firmly it has to keep that height."""
+        h, n, wide = self.h.ravel(), self.h.size, np.hypot(*(left - right).T)   # also under the river, so that its quays are level with the road beside them
         (a, wa), (b, wb) = self.corners(*left.T), self.corners(*right.T)
         points, share = np.hstack([a, b]), np.hstack([wa, -wb]) / wide[:, None]
-        free, weight = h > 0, weight * EVEN
+        middle, part = self.corners(*((left + right) / 2).T)
+        # and flat between the two sides, without a crease or a bulge
+        points, share = np.vstack([np.hstack([points, middle]), np.hstack([a, b, middle])]), np.vstack([
+            np.hstack([share, 0 * part]), np.hstack([wa, wb, -2 * part]) / wide[:, None]])
+        weight, pin, both = weight * EVEN, weight * PIN * hold, np.r_[weight, weight] * EVEN
         def bend(v):
             p = np.pad(v.reshape(self.h.shape), 1, mode='edge')
             return (4 * p[1:-1, 1:-1] - p[2:, 1:-1] - p[:-2, 1:-1] - p[1:-1, 2:] - p[1:-1, :-2]).ravel()
         def across(v):
-            return np.bincount(points.ravel(), (share * (weight * (share * v[points]).sum(1))[:, None]).ravel(), n)
-        size = np.bincount(points.ravel(), (share ** 2 * weight[:, None]).ravel(), n) + .01 + 20 * SMOOTH
-        move, rest = np.zeros(n), -across(h) * free   # least squares, solved with conjugate gradients
+            return np.bincount(points.ravel(), (share * (both * (share * v[points]).sum(1))[:, None]).ravel(), n)
+        # places where the road carries on almost straight: there its slope should change slowly
+        centre = (left + right) / 2
+        ahead = np.diff(centre, axis=0); far = np.hypot(*ahead.T); ahead /= np.maximum(far, .01)[:, None]
+        run = np.flatnonzero((far[:-1] < 9) & (far[1:] < 9) & (far[:-1] > 1) & (far[1:] > 1) & ((ahead[:-1] * ahead[1:]).sum(1) > .8)) + 1
+        before, after, stiff = 1 / far[run - 1], 1 / far[run], weight[run] / EVEN * EASY
+        def held(v, target=0):   # v: heights along the roads
+            kink = stiff * ((v[run + 1] - v[run]) * after - (v[run] - v[run - 1]) * before)
+            f = pin * (v - target)
+            f[run + 1] += kink * after; f[run - 1] += kink * before; f[run] -= kink * (after + before)
+            return np.bincount(middle.ravel(), (part * f[:, None]).ravel(), n)
+        firm = pin.copy()
+        firm[run + 1] += stiff * after ** 2; firm[run - 1] += stiff * before ** 2; firm[run] += stiff * (after + before) ** 2
+        size = np.bincount(points.ravel(), (share ** 2 * both[:, None]).ravel(), n) + np.bincount(middle.ravel(), (part ** 2 * firm[:, None]).ravel(), n) + KEEP + 20 * SMOOTH
+        # least squares, solved with conjugate gradients
+        move, rest = np.zeros(n), -(held((part * h[middle]).sum(1), height) + across(h))
         z = rest / size
         q, was = z.copy(), rest @ z
-        for _ in range(250):
-            f = (across(q) + .01 * q + SMOOTH * bend(bend(q))) * free
+        for _ in range(ROUNDS):
+            f = across(q) + held((part * q[middle]).sum(1)) + KEEP * q + SMOOTH * bend(bend(q))
             k = was / (q @ f)
             move += k * q; rest -= k * f
             z = rest / size
             now = rest @ z
             q, was = z + now / was * q, now
         self.use((np.maximum(h + move, 0).reshape(self.h.shape) / UNIT).round() * UNIT, self.grid)
+
+    def simplify(self, streets):
+        """Flattens squares of 2 x 2 where that hardly shows. streets: ((x, z), (x, z), distance from the middle to keep exact).
+        rough: which squares keep their detail."""
+        h, near = self.h, np.zeros(self.h.shape, bool)
+        for (x0, z0), (x1, z1), r in streets:
+            n = max(1, int(math.dist((x0, z0), (x1, z1)) / 5))
+            for k in range(n + 1):
+                x, z = x0 + (x1 - x0) * k / n - self.x0, z0 + (z1 - z0) * k / n - self.z0
+                near[max(0, math.ceil((z - r) / self.grid)):int((z + r) / self.grid) + 1, max(0, math.ceil((x - r) / self.grid)):int((x + r) / self.grid) + 1] = True
+        big, flat = h[::2, ::2], h.copy()
+        flat[::2, 1::2] = (big[:, 1:] + big[:, :-1]) / 2
+        flat[1::2, ::2] = (big[1:] + big[:-1]) / 2
+        flat[1::2, 1::2] = (big[:-1, :-1] + big[1:, 1:]) / 2
+        keep = np.abs(h - flat) > np.where(near, CLOSE, LOOSE)
+        self.rough = np.any([keep[i:i + h.shape[0] - 2 or None:2, j:j + h.shape[1] - 2 or None:2] for i in range(3) for j in range(3)], 0)
+        self.wide = self.grid * 2
+        self.use((np.where(keep, h, flat) / UNIT).round() * UNIT, self.grid)
 
     def use(self, h, grid):
         self.h, self.grid = h, grid
@@ -308,13 +381,27 @@ class Terrain:
         self.slope_z, self.slope_x = np.gradient(self.h, grid)
 
     def coarse(self):
-        """The same ground with fewer points, for tiles in the distance."""
-        t = Terrain.__new__(Terrain)
-        h = self.h[::FAR, ::FAR].copy()
-        if self.water is not None:   # as in Terrain.height in the game
-            r, c = (np.minimum((np.arange(n) * self.grid * FAR / self.water_cell).astype(int), m - 1) for n, m in zip(h.shape, self.water.shape))
-            h[self.water[np.ix_(r, c)] & (h < POND)] = WATER
-        t.use(h, self.grid * FAR)
+        """The ground for tiles in the distance. Only every FARth point counts, except in the squares between
+        them where that would be more than ROUGH off, such as cliffs. rough: which squares those are."""
+        skip = round(DISTANT / self.grid)
+        t, h = Terrain.__new__(Terrain), self.h[::skip, ::skip].copy()
+        rows, cols = h.shape
+        if self.water is not None:
+            r, c = (np.minimum((np.arange(n) * DISTANT / self.water_cell).astype(int), m - 1) for n, m in zip(h.shape, self.water.shape))
+            wet = np.pad(self.water[np.ix_(r, c)], 1, mode='edge')
+            beside = np.any([wet[i:i + h.shape[0], j:j + h.shape[1]] for i in range(3) for j in range(3)], 0)
+            h = np.where(wet[1:-1, 1:-1], WATER, np.where(beside, np.minimum(h, 0), h))   # so that the river is not painted up its banks
+        t.use(h[::FAR, ::FAR], DISTANT * FAR)
+        x, z = np.meshgrid(self.x0 + np.arange(cols) * DISTANT, self.z0 + np.arange(rows) * DISTANT)
+        level = t.many(x, z)
+        off = np.abs(level - h)
+        squares = [off[i:rows - FAR + i:FAR, j:cols - FAR + j:FAR] for i in range(FAR + 1) for j in range(FAR + 1)]
+        t.rough = np.max(squares, 0) > ROUGH
+        around = np.pad(t.rough, 1, mode='edge')   # points on the edge of a level square stay level, so no gaps open
+        r, c = np.arange(rows), np.arange(cols)
+        own = np.all([around[np.ix_(a, b)] for a in (r // FAR + 1, (r - 1) // FAR + 1) for b in (c // FAR + 1, (c - 1) // FAR + 1)], 0)
+        t.use(np.where(own, h, level), DISTANT)
+        t.wide = DISTANT * FAR
         return t
 
     def at(self, x, z):
@@ -326,13 +413,13 @@ class Terrain:
             return a[i] + u * (a[i + 1] - a[i]) + v * (b[i + 1] - a[i + 1])
         return a[i] + v * (b[i] - a[i]) + u * (b[i + 1] - b[i])
 
-    water, water_cell = None, 1.0   # True where there is water, set by export_map.py
+    water, water_cell = None, 1.0   # True where the river and the sea are, set by export_map.py
 
     def wet(self, x, z):
         if self.water is None:
             return self.over_river(x, z)
         i, j = int((z - self.z0) / self.water_cell), int((x - self.x0) / self.water_cell)
-        return 0 <= i < self.water.shape[0] and 0 <= j < self.water.shape[1] and bool(self.water[i, j]) and self.at(x, z) < POND
+        return 0 <= i < self.water.shape[0] and 0 <= j < self.water.shape[1] and bool(self.water[i, j])
 
     def bottom(self, x, z):
         """Where something that stands here has to reach down to: the ground, or below the water."""

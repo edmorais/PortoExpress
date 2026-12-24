@@ -78,8 +78,9 @@ test('all other overpasses', () => {
 
 for (const [name, from, to] of [['Arrábida to Freixo', [-760, 1000], [4650, 1700]], ['Freixo to Arrábida', [4650, 1700], [-760, 1000]]] as const) {
   test(`along the VCI, ${name}`, () => {
-    const pilot = new Autopilot(roads.route({ x: from[0], z: from[1] }, { x: to[0], z: to[1] })!), car = new Car();
-    car.place(...pilot.start, pilot.startYaw, heightAt(pilot.start));
+    const route = roads.route({ x: from[0], z: from[1] }, { x: to[0], z: to[1] })!;
+    const pilot = new Autopilot(route), car = new Car();
+    car.place(...pilot.start, pilot.startYaw, roads.nearest(from[0], from[1], 400, true)!.y);
     let t = 0, hits = 0, high = 0, up = 0, motorway = 0;
     while (!pilot.done && t < 900) {
       car.step(DT, pilot.drive(car, DT), walls, roads);

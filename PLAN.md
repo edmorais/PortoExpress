@@ -1,6 +1,6 @@
 # Porto Express: game plan
 
-Status, 23 December 2026: stages 1 and 2 are done: the whole map has raised roads, hills, the sea, tunnels and high river bridges. Stage 3 is next.
+Status, 24 December 2026: stages 1 and 2 are done. Stage 3 has a first playable shift, which people now need to try before we go further.
 
 ## The game
 
@@ -52,10 +52,10 @@ Checked in `blender/Porto.blend`:
 ## Technical approach
 
 - **Game:** TypeScript, Three.js and Vite, built to plain static files.
-- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 367 files, 185 MB in total, including raised roads, tunnels, hills and the coast. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
+- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 367 files, about 260 MB in total, including raised roads, tunnels, hills and the coast. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
 - **Loading:** tiles load around the car, up to 2.2 km away. Simple shapes for distant tiles turned out not to be needed.
 - **Roads:** the network comes from a fresh OpenStreetMap extract, which includes names, directions, bridges and tunnels. It is aligned to the Blender map using the coordinates stored in the file.
-- **Terrain:** roads and buildings are placed on a softened height map: real heights smoothed, lowered to 60%, limited to slopes of about 14% and rounded off so that streets are not bumpy. Bridges and tunnels keep their own heights.
+- **Terrain:** roads and buildings are placed on a softened height map: real heights, lowered to 60%. Streets are smoothed along their length and kept to slopes of about 13%, so that they are not bumpy. Cliffs without streets stay steep. Bridges and tunnels keep their own heights.
 - **Raised roads:** OpenStreetMap's bridge, tunnel and layer data decides which roads go over others. The VCI and its slip roads get ramps, decks, pillars and side barriers, and local roads pass underneath. The game must know which level the car is on, for collisions, navigation and traffic.
 - **Physics:** a custom arcade car model with its own collisions against building walls. No physics library was needed for stage 1.
 - **Traffic and pedestrians:** they exist only near the player and follow the road network.
@@ -79,19 +79,31 @@ Elevation tested on Ribeira first, then applied to the whole map. The VCI and ot
 
 **Done so far**
 
-- **Raised roads:** all 377 places where a bridge passes over another road are raised from OpenStreetMap data, with ramps, decks, pillars, banks and barriers. Overpasses are 5 m high. The autopilot drives the whole VCI both ways, and passes over and under all 490 crossings, tunnels included. Where the map puts a building in the way of cars, the building gives way: its corners move to the side of the road, it is made lower if a high road passes over it, or it gets an opening if the road goes through it. Driveways stop short of the garage.
-- **Hills:** the whole map, from the DGT ground model, up to 93 m above the river. Streets, houses and bridges follow them.
-- **Smooth roads:** streets are level from side to side: the sideways slope is under 1.2% on 95% of them. Before, it was under 6.7%. The ground has no hard creases, ramps are rounded where they meet bridges and the ground, and the car has suspension. On the drive from Ribeira to Antas the strongest jolt fell from 13.2 to 2.6 m/s².
-- **Tunnels:** 43 tunnels and underpasses are underground, 3.8 km in total, the deepest almost 12 m down. They have open ramps cut into the ground, portals, walls, ceilings and lamps. The autopilot drives all of them both ways. A tunnel goes underground if a street passes over it at ground level, or if it is longer than 60 m. The rest stay at ground level: nothing passes over them, the road above is already raised, or they are tiny or right at the edge of the map.
-- **River bridges:** Arrábida is 41 m above the quays in the middle, Infante 34 m and Freixo 20 m, and the water is 2 m lower still. This is about 60% of the real height, like the hills, but Infante is about 10 m lower than that, or the streets at its ends would stand far above the houses. Luís I has both its decks on an iron arch, the lower one at 5 m and the upper one at 26 m. Cars can use both, although in reality the upper deck is for the metro and pedestrians. The softened hills are too low right beside the river, so viaducts carry the roads to where the hills are high enough, 150 to 250 m further on. Arrábida has a tall concrete arch, and Infante a thin, flat one between the cliffs. The detailed models come later.
+- **Raised roads:** all the places where a bridge passes over another road are raised from OpenStreetMap data, with ramps, decks, pillars, banks and barriers. Overpasses are 5 m high. The autopilot drives the whole VCI both ways, and passes over and under all 490 crossings, tunnels included. Where the map puts a building in the way of cars, the building gives way: its corners move to the side of the road, it is made lower if a high road passes over it, or it gets an opening if the road goes through it. Driveways stop short of the garage.
+- **Hills:** the whole map, from the DGT ground model, up to 96 m above the river. Streets, houses and bridges follow them. At first the slopes were limited everywhere, which pulled down the streets above the river cliffs: Rua de Alexandre Herculano was up to 24 m too low, and 73 km of streets were more than 5 m too low. Now only streets are limited, and about 8 km are, mostly steep lanes on the cliffs themselves.
+- **Smooth roads:** streets are level from side to side: the sideways slope is under 0.6% on 95% of them. Before, it was under 6.7%. The ground has a point every 10 m where that matters, and every 20 m elsewhere, so a street beside a cliff or the river can be level while the ground next to it is steep. The survey had caught parts of bridge decks, so streets climbed under the Arrábida: the ground under bridges is now as high as beside them. The ground has no hard creases, ramps are rounded where they meet bridges and the ground, and the car has suspension. On the drive from Ribeira to Antas the strongest jolt fell from 13.2 to 2.6 m/s².
+- **Tunnels:** 46 tunnels and underpasses are underground, 3.8 km in total, the deepest about 18 m below the hill above it. They have open ramps cut into the ground, portals, walls, ceilings and lamps. The autopilot drives all of them both ways. A tunnel goes underground if a street passes over it at ground level, or if it is longer than 60 m. Túnel da Ribeira and Túnel Goelas de Pau go through a hill, so they run straight from the street at one end to the street at the other, and need no ramps down. The rest stay at ground level: nothing passes over them, the road above is already raised, or they are tiny or right at the edge of the map.
+- **No railways:** the tracks are left out, and so are 42 bridges and short underpasses that only crossed tracks, paths or streams. They are ordinary streets now. The upper deck of Luís I stays, with its metro rails.
+- **River bridges:** Arrábida and Infante are about 42 to 46 m above the quays, and Freixo 20 m, and the water is 2 m lower still. This is about 60% of the real height, like the hills, so the high bridges meet the streets on top of the cliffs. Luís I has both its decks on an iron arch, the lower one at 5 m and the upper one at 37 m. Cars can use both, although in reality the upper deck is for the metro and pedestrians. Arrábida has a tall concrete arch, and Infante a thin, flat one between the cliffs. The detailed models come later.
 - **Buildings:** where a road goes through a building, about 1,200 buildings have a real passage with inner walls, a ceiling and a stone frame. About 330 that are too low for that have an open gap. Holes in roofs are mended, walls on slopes reach the ground on every side, and roofs that hung in the air stand on the building below or on posts.
-- **Water:** the river, the docks and the sea lie 2 m below the quays, with stone quay walls and sloping beaches.
+- **Water:** the river, the docks and the sea lie 2 m below the quays, with stone quay walls and sloping beaches. Where the survey is lower than 4 m, water belongs to the river or the sea. Higher water is a pond or a stream, which is painted on the ground.
 - **Sea:** it reaches the horizon, with the beaches, the breakwaters and the sand spit at the river mouth. The coastline comes from the DGT ground model: low ground connected to the western edge of the map is sea. The survey also caught waves, so low patches far from higher ground count as water.
-- **Speed:** about 2.7 ms of work per frame on an RTX 3060 laptop. On built-in Intel graphics at the lightest level it runs at 26 to 29 frames per second, against 30 to 36 without hills.
+- **Speed:** about 2.7 ms of work per frame on an RTX 3060 laptop. On built-in Intel graphics at the lightest level it runs at about 25 frames per second, against 30 to 36 without hills.
 
 ### 3. The delivery game
 Street names, minimap, arrow, single deliveries, timer, package damage, pay and one complete shift.
 **Done when:** a new player can finish a shift without help and wants to try another. **This is the point to judge whether the game is fun before going further.**
+
+**First version**
+
+- **The shift:** 8 minutes, starting on Rua do Almada with a package already in the car. Then you collect the next one nearby (80 to 330 m away in a straight line) and deliver it 400 m to 1.6 km further on. The clock of a package starts when it is on board. If the shift ends with a package in the car, you can still deliver it. Opening the menu or the map stops the clock.
+- **Finding the way:** an arrow, the distance, a round map that turns with the car, the name of the street you are on, and a large map (M) with street names. Neither map shows a route. A ring and a beam of light mark where to stop.
+- **Pay:** a fixed part, a part for the distance, and a tip of up to half for speed. Damage lowers the pay in proportion. Being late lowers it gradually, never below 30%.
+- **Packages:** 13 kinds. They differ in how easily they break, how urgent they are, what they pay and how heavy they make the car.
+- **Addresses:** about 10,400 on real streets, beside real buildings, plus 15 landmarks. OpenStreetMap has few house numbers here, so ours are invented: they grow along the street, even on one side and odd on the other.
+- **Languages:** everything on the screen is in European Portuguese and English. The game starts in the browser's language, and the menu switches it.
+- **Checks:** the computer works six whole shifts in the real city. At 40 to 70 km/h, on the best route, it delivers 2 to 4 packages and earns about €30 to €70.
+- **Still open:** the numbers in `src/game/shift.ts` are first guesses, to be tuned after people have played. One-way directions are not used yet: they matter when there is traffic, in stage 4.
 
 ### 4. A living city
 Traffic, pedestrians, parked cars, city sounds, and light from morning to night.

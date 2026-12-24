@@ -1,0 +1,76 @@
+import type { LandmarkId, PlaceId } from '../places.ts';
+import type { ItemId } from '../game/items.ts';
+
+/** All the words in the game. pt.ts has the same ones in Portuguese. */
+export const en = {
+  locale: 'en-GB',
+  other: 'Português', // the language you can switch to, in that language
+  loading: 'Loading the city…',
+  loadFailed: 'The city could not be loaded. Check your connection and reload the page.',
+  speed: 'km/h',
+  // start screen
+  tagline: 'Eight minutes, one small car and a city full of front doors.',
+  how: ['Your first package is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.'],
+  startShift: 'Start the shift',
+  freeDrive: 'Just drive around',
+  best: (money: string) => `Best shift: ${money}`,
+  controls: 'Controls',
+  // pause
+  paused: 'Paused',
+  keepDriving: 'Keep driving',
+  endShift: 'End the shift',
+  goTo: 'Go to',
+  // on the road
+  deliverTo: 'Deliver to',
+  collectFrom: 'Collect from',
+  shiftTime: 'Shift',
+  earned: 'Earned',
+  timeLeft: 'Time left',
+  lateBy: 'Late',
+  package: 'Package',
+  packageState: 'State of the package',
+  map: 'City map',
+  mapHint: 'The dashed line shows the direction, not the route.',
+  close: 'Close',
+  creditMap: 'Map data ©', creditPeople: 'OpenStreetMap contributors', creditHeights: 'Heights:', creditChanged: 'adapted',
+  you: 'You',
+  first: (item: string) => `${item} on board. Off you go!`,
+  collected: (item: string) => `${item} on board`,
+  delivered: (money: string) => `Delivered! +${money}`,
+  deliveredLate: (money: string) => `Delivered late. +${money}`,
+  deliveredBroken: (money: string) => `Delivered, a bit battered. +${money}`,
+  ruined: (item: string) => `${item}: ruined. No pay for that one.`,
+  late: 'You are late. The pay is dropping.',
+  lastMinute: 'One minute left in the shift',
+  overtime: 'Time is up. Deliver this last one!',
+  knock: (percent: string) => `Careful! Package −${percent}`,
+  stopHere: 'Stop inside the ring',
+  splash: 'Splash! Back to the road',
+  edge: 'That is the edge of the map',
+  // end of the shift
+  shiftOver: 'Shift over',
+  verdicts: ['Everybody has a first day.', 'A decent day. The car only smells of fish a little.', 'Good work. People are starting to know your car.', 'Excellent. The whole city got its post.'],
+  newBest: 'Your best shift so far!',
+  noDeliveries: 'No packages delivered this time.',
+  columnPackage: 'Package', columnTo: 'To', columnTime: 'Time', columnState: 'State', columnPay: 'Pay',
+  onTime: 'On time', wasLate: (time: string) => `${time} late`,
+  total: 'Total',
+  again: 'Another shift',
+  hints: {
+    keyboard: 'Drive: WASD or arrows · Handbrake: Space · Map: M · Camera: C · Back to the road: R · Menu: Esc',
+    gamepad: 'Steer: left stick · Go: RT · Brake: LT · Handbrake: A · Map: X · Camera: Y · Back to the road: View · Menu: Start',
+  },
+  items: {
+    books: 'Books', cake: 'Birthday cake', flowers: 'Flowers', medicine: 'Medicine', tiles: 'Hand-painted tiles', crockery: 'Crockery', guitar: 'Portuguese guitar',
+    computer: 'Computer', bread: 'Fresh bread', painting: 'Painting', washer: 'Washing machine', papers: 'Urgent papers', fish: 'Fresh fish',
+  } satisfies Record<ItemId, string> as Record<ItemId, string>,
+  places: {
+    aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas',
+  } satisfies Record<PlaceId, string> as Record<PlaceId, string>,
+  landmarks: {
+    saoBento: 'São Bento station', clerigos: 'Clérigos Tower', casaMusica: 'Casa da Música', bolhao: 'Bolhão market', camara: 'City Hall', campanhaStation: 'Campanhã station',
+    se: 'Porto Cathedral', cristal: 'Crystal Palace gardens', santoAntonio: 'Santo António hospital', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
+    matosinhosMarket: 'Matosinhos market', stadium: 'The stadium', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
+  } satisfies Record<LandmarkId, string> as Record<LandmarkId, string>,
+};
+export type Text = typeof en;

@@ -1,5 +1,5 @@
 import type { Terrain } from './terrain.ts';
-import { POND, WATER, type Manifest } from './tileFormat.ts';
+import { WATER, type Manifest } from './tileFormat.ts';
 
 const CELL = 50;
 const DECK_CELL = 12;
@@ -7,10 +7,15 @@ const key = (cx: number, cz: number) => cx * 4096 + cz;
 
 export interface RoadPoint { x: number; y: number; z: number; distance: number; edge: number; dx: number; dz: number }
 
+export interface Plan { points: [number, number][]; metres: number; seconds: number }
+
 /** Typical speeds in m/s, used to pick sensible routes. */
 const SPEED: Record<string, number> = {
   motorway: 25, trunk: 20, primary: 14, secondary: 12, tertiary: 10, unclassified: 8, residential: 7, service: 3,
 };
+
+/** Goes smoothly from 0 to 1. */
+const ease = (v: number) => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
 
 /** The drivable road network of the whole city. */
 export class Roads {
@@ -27,6 +32,8 @@ export class Roads {
   /** 1 for tunnels, which have the street surface above them. */
   readonly covered: Uint8Array;
   private raised = new Map<number, number[]>();
+  /** How level the road is at each node: 0 leans with the ground, 1 is as level as a bridge. */
+  private firm: Float32Array;
   private speed: number[];
   private grid = new Map<number, number[]>();
   private firstLink: Uint32Array;
@@ -49,6 +56,13 @@ export class Roads {
 
     const { nodes, edges } = this;
     this.y = Float32Array.from({ length: nNodes }, (_, i) => terrain.at(nodes[i * 3], nodes[i * 3 + 1]) + nodes[i * 3 + 2]);
+    const high = Float32Array.from({ length: nNodes }, (_, i) => nodes[i * 3 + 2]);
+    for (let e = 0; e < nEdges; e++) {
+      const a = edges[e * 2], b = edges[e * 2 + 1];
+      high[a] = Math.max(high[a], nodes[b * 3 + 2]);
+      high[b] = Math.max(high[b], nodes[a * 3 + 2]);
+    }
+    this.firm = high.map((h) => ease(h / 3));
     this.firstLink = new Uint32Array(nNodes + 1);
     for (let i = 0; i < edges.length; i++) this.firstLink[edges[i] + 1]++;
     for (let i = 0; i < nNodes; i++) this.firstLink[i + 1] += this.firstLink[i];
@@ -77,6 +91,9 @@ export class Roads {
     }
     this.main = this.largestPart(nNodes);
   }
+
+  /** Whether a piece of road belongs to the main network, from which you can get everywhere. */
+  connected(edge: number) { return !!this.main[this.edges[edge * 2]]; }
 
   private other(edge: number, node: number) {
     const a = this.edges[edge * 2];
@@ -122,8 +139,10 @@ export class Roads {
       if (d > reach) continue;
       const beyond = Math.abs(t - inside) * Math.sqrt(len2);
       const s = beyond < 1.2 ? t : inside, flat = Math.min(this.half[e], this.full[e] - 12) / 10; // SHOULDER
-      let r = n[a + 2] + (n[b + 2] - n[a + 2]) * s, k = Math.min(1, Math.abs(r) / 3);
-      k *= k * (3 - 2 * k);
+      const low = Math.min(n[a + 2], n[b + 2]), high = Math.max(n[a + 2], n[b + 2]);
+      let r = n[a + 2] + (n[b + 2] - n[a + 2]) * s;
+      if (low >= 0 ? r < 0 : high <= 0 && r > 0) r = 0; // just past its end, a ramp does not go on through the ground
+      const k = r > 0 ? Math.max(0, Math.min(1, this.firm[na] + (this.firm[nb] - this.firm[na]) * s)) : ease(-r / 3);
       if (r > 0) r *= k + (1 - k) * Math.min(1, (reach - d) / (reach - flat));
       let h = g + r + k * (this.y[na] + (this.y[nb] - this.y[na]) * s - g - r);
       h = r > 0 ? Math.max(g, h) : Math.min(g, h);
@@ -133,7 +152,7 @@ export class Roads {
       top = Math.max(top, h);
     }
     if (!open && found.length && g <= y && top < g - 1.5) return g; // on the street above a tunnel
-    if (!open && !found.length && g < POND && this.water.at(x, z)) return WATER;
+    if (!open && !found.length && this.water.at(x, z)) return WATER;
     let sum = 0, weight = 0;
     for (let i = 0; i < found.length; i += 2) {
       if (top - found[i] > 1.5) continue; // a road further down
@@ -174,21 +193,45 @@ export class Roads {
     return !!p && p.distance <= this.half[p.edge] / 10 + margin;
   }
 
-  /** Quickest route as a list of points (A* search), or null. */
+  /** Every piece of road that touches a rectangle. */
+  within(x0: number, z0: number, x1: number, z1: number): number[] {
+    const found = new Set<number>();
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
+      for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+        for (const e of this.grid.get(key(cx, cz)) ?? []) found.add(e);
+      }
+    }
+    return [...found];
+  }
+
+  /** Quickest route as a list of points, or null. */
   route(from: { x: number; z: number }, to: { x: number; z: number }): [number, number][] | null {
+    return this.plan(from, to)?.points ?? null;
+  }
+
+  /** Quickest route (A* search), with its length and the time it takes at typical speeds. */
+  plan(from: { x: number; z: number }, to: { x: number; z: number }): Plan | null {
     const start = this.nearest(from.x, from.z, 400, true), goal = this.nearest(to.x, to.z, 400, true);
     if (!start || !goal) return null;
-    const s = this.edges[start.edge * 2], g = this.edges[goal.edge * 2];
-    const { nodes } = this, gx = nodes[g * 3], gz = nodes[g * 3 + 1];
+    const { nodes, edges } = this, gx = goal.x, gz = goal.z;
+    const pace = (p: RoadPoint) => this.speed[this.kinds[p.edge]];
+    const reach = (p: RoadPoint, n: number) => Math.hypot(nodes[n * 3] - p.x, nodes[n * 3 + 1] - p.z) / pace(p);
+    if (start.edge === goal.edge) {
+      const metres = Math.hypot(gx - start.x, gz - start.z);
+      return { points: [[start.x, start.z], [gx, gz]], metres, seconds: metres / pace(start) };
+    }
     const cost = new Float64Array(nodes.length / 3).fill(Infinity);
     const came = new Int32Array(nodes.length / 3).fill(-1);
-    const heap: [number, number][] = [[0, s]];
-    cost[s] = 0;
+    const heap: [number, number][] = [];
+    const guess = (n: number) => Math.hypot(nodes[n * 3] - gx, nodes[n * 3 + 1] - gz) / 25;
+    for (const n of [edges[start.edge * 2], edges[start.edge * 2 + 1]]) { cost[n] = reach(start, n); push(heap, [cost[n] + guess(n), n]); }
+    const ends = [edges[goal.edge * 2], edges[goal.edge * 2 + 1]];
+    let seconds = Infinity, last = -1;
     while (heap.length) {
       const [score, a] = pop(heap);
-      if (a === g) break;
-      const guess = (n: number) => Math.hypot(nodes[n * 3] - gx, nodes[n * 3 + 1] - gz) / 25;
+      if (score >= seconds) break;
       if (score > cost[a] + guess(a) + 1e-6) continue;
+      if (ends.includes(a) && cost[a] + reach(goal, a) < seconds) { seconds = cost[a] + reach(goal, a); last = a; }
       for (let i = this.firstLink[a]; i < this.firstLink[a + 1]; i++) {
         const e = this.links[i], b = this.other(e, a);
         const d = Math.hypot(nodes[a * 3] - nodes[b * 3], nodes[a * 3 + 1] - nodes[b * 3 + 1]);
@@ -196,10 +239,14 @@ export class Roads {
         if (c < cost[b]) { cost[b] = c; came[b] = a; push(heap, [c + guess(b), b]); }
       }
     }
-    if (cost[g] === Infinity) return null;
-    const path: [number, number][] = [];
-    for (let n = g; n >= 0; n = came[n]) path.push([nodes[n * 3], nodes[n * 3 + 1]]);
-    return path.reverse();
+    if (last < 0) return null;
+    const points: [number, number][] = [[gx, gz]];
+    for (let n = last; n >= 0; n = came[n]) points.push([nodes[n * 3], nodes[n * 3 + 1]]);
+    points.push([start.x, start.z]);
+    points.reverse();
+    let metres = 0;
+    for (let i = 1; i < points.length; i++) metres += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    return { points, metres, seconds };
   }
 }
 
@@ -242,10 +289,16 @@ export class Water {
     this.cols = (manifest.bounds[2] - manifest.bounds[0]) / manifest.waterCell;
   }
 
-  at(x: number, z: number): boolean {
+  /** The river and the sea, which lie below the land. */
+  at(x: number, z: number): boolean { return this.has(x, z, 0); }
+
+  /** Ponds and streams, which are only painted on the ground. */
+  pond(x: number, z: number): boolean { return this.has(x, z, this.bits.length * 4); }
+
+  private has(x: number, z: number, first: number): boolean {
     const [x0, z0, x1, z1] = this.bounds;
     if (x < x0 || z < z0 || x >= x1 || z >= z1) return false;
-    const i = Math.floor((z - z0) / this.cell) * this.cols + Math.floor((x - x0) / this.cell);
+    const i = first + Math.floor((z - z0) / this.cell) * this.cols + Math.floor((x - x0) / this.cell);
     return ((this.bits[i >> 3] >> (i & 7)) & 1) === 1;
   }
 }

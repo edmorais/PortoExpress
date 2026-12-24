@@ -5,7 +5,6 @@ export const CELL = 10;
 /** Level of the river and the sea. The quays are at 0. Also in tools/terrain.py. */
 export const WATER = -2;
 /** Water on higher ground than this is a pond or a stream, which is only painted. */
-export const POND = 0.5;
 const MAGIC = 0x34585050;
 
 export interface MeshData {
@@ -40,8 +39,11 @@ export interface Manifest {
   origin: [number, number]; // latitude, longitude
   classes: string[];
   terrainGrid: number;
-  /** Distant ground uses every n-th grid point. */
+  /** The ground in the distance has its own grid, and uses every n-th point of it. */
+  distantGrid: number;
   terrainFar: number;
+  /** Tiles where the distant ground uses every grid point, because of cliffs. */
+  rough: [number, number][];
   tiles: [number, number, number][];
 }
 
