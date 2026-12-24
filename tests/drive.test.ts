@@ -26,6 +26,18 @@ test('the Douro is water and Aliados is not', () => {
   assert.ok(!water.at(at('aliados').x, at('aliados').z));
 });
 
+test('the sea is there, and no road runs through it', () => {
+  assert.ok(water.at(at('foz').x - 1000, at('foz').z));
+  const { nodes, edges, kinds } = roads;
+  const wet: string[] = [];
+  for (let e = 0; e < kinds.length; e++) {
+    const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3, x = (nodes[a] + nodes[b]) / 2, z = (nodes[a + 1] + nodes[b + 1]) / 2;
+    if (x < -2500 && nodes[a + 2] === 0 && nodes[b + 2] === 0 && water.at(x, z)) wet.push(`${manifest.classes[kinds[e]]} ${x.toFixed(0)},${z.toFixed(0)}`);
+  }
+  console.log(`road stretches in the sea or docks: ${wet.length}`, wet.slice(0, 12).join(' | '));
+  assert.ok(wet.length < 5);
+});
+
 test('car handling: speed, braking, turning', () => {
   const empty = new WallMap(500), car = new Car();
   let t = 0;

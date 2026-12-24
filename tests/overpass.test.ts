@@ -1,36 +1,11 @@
 // Drives over and under every place where a raised road crosses another road.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { manifest, roads, walls } from './city.ts';
+import { follow, manifest, point, roads, terrain, walls } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 
 const { nodes, edges, kinds } = roads, DT = 1 / 120, count = kinds.length;
-const point = (n: number) => [nodes[n * 3], nodes[n * 3 + 1]] as [number, number];
-const links = new Map<number, number[]>();
-for (let e = 0; e < count; e++) for (const n of [edges[e * 2], edges[e * 2 + 1]]) links.set(n, [...(links.get(n) ?? []), e]);
-
-/** Follows the straightest road from an edge, in one direction. */
-function follow(e: number, from: number, length: number) {
-  const path: [number, number][] = [];
-  let edge = e, a = from, b = edges[e * 2] === from ? edges[e * 2 + 1] : edges[e * 2], done = 0;
-  while (done < length) {
-    path.push(point(b));
-    const [ax, az] = point(a), [bx, bz] = point(b), d = Math.hypot(bx - ax, bz - az);
-    done += d;
-    let best = 0.6, next = -1, to = -1;
-    for (const f of links.get(b)!) {
-      if (f === edge) continue;
-      const c = edges[f * 2] === b ? edges[f * 2 + 1] : edges[f * 2], [cx, cz] = point(c);
-      const dot = ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) / d / Math.hypot(cx - bx, cz - bz) + (kinds[f] === kinds[edge] ? 0.05 : 0);
-      if (dot > best) { best = dot; next = f; to = c; }
-    }
-    if (next < 0) break;
-    edge = next; a = b; b = to;
-  }
-  return path;
-}
-
 /** Drives through an edge from both ends. Returns what went wrong, if anything. */
 function through(e: number, x: number, z: number, h: number) {
   const a = edges[e * 2], b = edges[e * 2 + 1];
@@ -54,7 +29,7 @@ function through(e: number, x: number, z: number, h: number) {
   return problems;
 }
 const heights = new Map<string, number>();
-for (let n = 0; n < nodes.length / 3; n++) heights.set(point(n).join(), nodes[n * 3 + 2]);
+for (let n = 0; n < nodes.length / 3; n++) heights.set(point(n).join(), roads.y[n]);
 function heightAt(p: [number, number]) { return heights.get(p.join())!; }
 
 // find the crossings from the exported roads alone
@@ -75,9 +50,11 @@ for (const list of cells.values()) for (const e of list) for (const f of list) {
   if (!det) continue;
   const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / det, s = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / det;
   if (t <= 0 || t >= 1 || s <= 0 || s >= 1) continue;
-  const he = nodes[ids[0] * 3 + 2] * (1 - t) + nodes[ids[1] * 3 + 2] * t, hf = nodes[ids[2] * 3 + 2] * (1 - s) + nodes[ids[3] * 3 + 2] * s;
-  if (Math.abs(he - hf) < 3) continue;
   const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+  const height = (a: number, b: number, k: number) => // streets on the ground follow every bump between their points
+    nodes[a * 3 + 2] || nodes[b * 3 + 2] ? roads.y[a] * (1 - k) + roads.y[b] * k : terrain.at(x, z);
+  const he = height(ids[0], ids[1], t), hf = height(ids[2], ids[3], s);
+  if (Math.abs(he - hf) < 3) continue;
   crossings.set(`${e},${f}`, he > hf ? { upper: e, lower: f, x, z, high: he, low: hf } : { upper: f, lower: e, x, z, high: hf, low: he });
 }
 
@@ -96,7 +73,7 @@ test('all other overpasses', () => {
   const results = check([...crossings.values()]), bad = results.filter((r) => r.over.length || r.under.length);
   console.log(`all: ${results.length} crossings, ${bad.length} with problems (over ${bad.filter((r) => r.over.length).length}, under ${bad.filter((r) => r.under.length).length})`);
   if (process.env.VERBOSE) for (const r of bad) console.log('  ', say(r));
-  assert.ok(bad.length / results.length < 0.05);
+  assert.deepEqual(bad.map(say), []);
 });
 
 for (const [name, from, to] of [['Arrábida to Freixo', [-760, 1000], [4650, 1700]], ['Freixo to Arrábida', [4650, 1700], [-760, 1000]]] as const) {
@@ -107,8 +84,9 @@ for (const [name, from, to] of [['Arrábida to Freixo', [-760, 1000], [4650, 170
     while (!pilot.done && t < 900) {
       car.step(DT, pilot.drive(car, DT), walls, roads);
       if (car.impact > 2) hits++;
-      high = Math.max(high, car.y);
-      if (car.y > 1) up++;
+      const above = car.y - terrain.at(car.x, car.z);
+      high = Math.max(high, above);
+      if (above > 1) up++;
       if (manifest.classes[kinds[roads.nearest(car.x, car.z, 20, false, car.y)?.edge ?? 0]] === 'motorway') motorway++;
       t += DT;
     }

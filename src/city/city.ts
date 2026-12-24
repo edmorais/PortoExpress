@@ -1,13 +1,30 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Scene } from 'three';
-import { buildingMaterial, groundMaterial, structureMaterial } from './materials.ts';
+import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Material, type Scene } from 'three';
+import { buildingMaterial, groundMaterial, landMaterial, structureMaterials, terrainShape } from './materials.ts';
+import { setPoints, type Terrain } from './terrain.ts';
 import { UNIT, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
 import { WallMap } from './walls.ts';
 
 const MAX_REQUESTS = 6;
 /** Tiles closer than this must be ready before the car can reach them. */
 export const SAFE_DISTANCE = 300;
+/** Tiles further away than this share of the view show their ground in larger pieces. */
+const DETAIL = 0.16;
 
-interface Slot { key: string; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; retryAt: number }
+interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; retryAt: number }
+
+/** Sorts triangles: level and sloping ones first, then upright ones. Returns how many index values the first part has. */
+function flatFirst({ position: p, index }: MeshData) {
+  const flat: number[] = [], upright: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 4, b = index[i + 1] * 4, c = index[i + 2] * 4;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    (Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz) ? flat : upright).push(index[i], index[i + 1], index[i + 2]);
+  }
+  index.set(flat);
+  index.set(upright, flat.length);
+  return flat.length;
+}
 
 /** Loads city tiles around the player and drops them again when they are far away. */
 export class City {
@@ -16,15 +33,17 @@ export class City {
   private loading = 0;
   private scene: Scene;
   private manifest: Manifest;
+  private terrain: Terrain;
   viewDistance: number;
 
-  constructor(scene: Scene, manifest: Manifest, viewDistance: number) {
+  constructor(scene: Scene, manifest: Manifest, terrain: Terrain, viewDistance: number) {
+    this.terrain = terrain;
     this.scene = scene;
     this.manifest = manifest;
     this.viewDistance = viewDistance;
     this.walls = new WallMap(manifest.tileSize);
     this.slots = manifest.tiles.map(([ix, iz]) => ({
-      key: `${ix}_${iz}`, x: (ix + 0.5) * manifest.tileSize, z: (iz + 0.5) * manifest.tileSize, state: 'none', retryAt: 0,
+      key: `${ix}_${iz}`, ix, iz, x: (ix + 0.5) * manifest.tileSize, z: (iz + 0.5) * manifest.tileSize, state: 'none', retryAt: 0,
     }));
   }
 
@@ -50,7 +69,10 @@ export class City {
       const d = Math.min(this.distance(s, x, z), this.distance(s, aheadX, aheadZ));
       if (s.state === 'none' && d < nextD && now >= s.retryAt) { next = s; nextD = d; }
       if (s.state === 'ready' && d < readyD) { ready = s; readyD = d; }
-      if (s.state === 'shown' && d > this.viewDistance + 500) this.drop(s);
+      if (s.state === 'shown') {
+        if (d > this.viewDistance + 500) this.drop(s);
+        else s.far!.visible = !(s.near!.visible = d < this.viewDistance * DETAIL);
+      }
     }
     if (next && this.loading < MAX_REQUESTS) this.fetch(next);
     if (ready) {
@@ -77,26 +99,45 @@ export class City {
   }
 
   private show(s: Slot) {
-    const { buildings, ground, structures, buildingSphere, structureSphere } = s.data!;
-    const group = new Group();
-    if (ground.index.length) {
-      const m = new Mesh(geometry(ground, [0, 0, 0, this.manifest.tileSize * 0.71]), groundMaterial);
-      m.renderOrder = 5;
-      m.receiveShadow = true;
-      group.add(m);
-    }
-    for (const [data, sphere, material] of [[buildings, buildingSphere, buildingMaterial], [structures, structureSphere, structureMaterial]] as const) {
+    const { buildings, ground, farGround, structures, buildingSphere, structureSphere } = s.data!;
+    const group = new Group(), size = this.manifest.tileSize;
+    const land = (paint: MeshData, far: boolean) => {
+      const part = new Group(), shape = this.terrain.tile(s.ix, s.iz, size, far, s.data!);
+      shape.computeBoundingSphere();
+      const add = (g: BufferGeometry, material: Material, order: number) => {
+        const m = new Mesh(g, material);
+        g.boundingSphere = shape.boundingSphere;
+        m.renderOrder = order;
+        m.receiveShadow = !far;
+        part.add(m);
+      };
+      add(shape, terrainShape, 4);
+      add(shape, landMaterial, 10);
+      if (paint.index.length) add(geometry(paint, undefined, 'normal'), groundMaterial, 5);
+      part.visible = far;
+      return part;
+    };
+    s.near = land(ground, false);
+    s.far = land(farGround, true);
+    for (const [data, sphere, material] of [[buildings, buildingSphere, buildingMaterial], [structures, structureSphere, structureMaterials]] as const) {
       if (!data.index.length) continue;
-      const m = new Mesh(geometry(data, sphere), material);
+      const flat = data === structures ? flatFirst(data) : 0;
+      const shape = geometry(data, sphere, data === buildings ? 'base' : undefined);
+      if (data === structures) {
+        if (flat) shape.addGroup(0, flat, 0);
+        if (flat < data.index.length) shape.addGroup(flat, data.index.length - flat, 1);
+      }
+      const m = new Mesh(shape, material as Material | Material[]);
       m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
-    for (const m of group.children) {
+    for (const m of [...group.children, ...s.near.children, ...s.far.children]) {
       m.scale.setScalar(UNIT);
       m.position.set(s.x, 0, s.z);
       m.updateMatrixWorld();
       m.matrixAutoUpdate = false;
     }
+    group.add(s.near, s.far);
     this.scene.add(group);
     this.walls.add(s.key, s.data!);
     s.group = group;
@@ -105,19 +146,20 @@ export class City {
   }
 
   private drop(s: Slot) {
-    for (const m of s.group!.children as Mesh[]) m.geometry.dispose();
+    s.group!.traverse((m) => { if (m instanceof Mesh) m.geometry.dispose(); });
     this.scene.remove(s.group!);
     this.walls.remove(s.key);
-    s.group = undefined;
+    s.group = s.near = s.far = undefined;
     s.state = 'none';
   }
 }
 
-function geometry(data: MeshData, [x, y, z, radius]: Bounds) {
+function geometry(data: MeshData, sphere?: Bounds, extra?: string) {
   const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(data.position, 4));
+  if (extra) setPoints(g, data.position, extra);
+  else g.setAttribute('position', new BufferAttribute(data.position, 4));
   g.setAttribute('color', new BufferAttribute(data.color, 4, true));
   g.setIndex(new BufferAttribute(data.index, 1));
-  g.boundingSphere = new Sphere(new Vector3(x, y, z).divideScalar(UNIT), radius / UNIT);
+  if (sphere) g.boundingSphere = new Sphere(new Vector3(sphere[0], sphere[1], sphere[2]).divideScalar(UNIT), sphere[3] / UNIT);
   return g;
 }

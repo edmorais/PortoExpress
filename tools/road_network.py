@@ -1,7 +1,7 @@
 """Builds the road network from data/porto-roads.json and works out the height of every road.
 
 Needs only numpy, so it can be run on its own for a report: python tools/road_network.py
-Game axes: x = east, z = south, height above the ground in metres.
+Game axes: x = east, z = south. h is the height above the ground, y the height above the river.
 """
 import heapq, json, math, os
 from collections import defaultdict
@@ -13,7 +13,31 @@ HALF_WIDTH = {'service': 2.0, 'residential': 3.5, 'unclassified': 3.5, 'tertiary
 PAVED = {'residential', 'unclassified', 'tertiary', 'secondary', 'primary'}
 PAVEMENT = 1.6
 SINK_LENGTH = {'motorway': 130.0, 'trunk': 110.0}   # longer means gentler ramps; 70 m for everything else
-CLEARANCE = 6.0      # road surface to road surface where one passes over another
+CLEARANCE = 5.0      # road surface to road surface where one passes over another
+HEADROOM = 4.6       # at least this much is left after rounding off the ramps
+DEPTH = 5.5          # tunnel road below the surface, or below the road it passes under
+CUT = .3             # an open cutting is this much wider than the asphalt, on each side
+RAMP = {'motorway': .07, 'trunk': .08}   # steepest way down into a tunnel, on level ground; .13 for everything else
+LONG_TUNNEL = 60.0   # shorter tunnels only go underground if a road passes over them at ground level
+PASSAGE = 14.0       # and those shorter than this never do
+ONE_LANE = 2.5       # half width of tunnels with a single lane
+MARGIN = 90.0        # nor those so close to the edge of the map that their ramps would be cut off
+SHOULDER = 1.2       # width of the sloping sides of low ramps without pavements
+# Road level of the high river bridges above the river, in the middle and at the ends. About 60% of the real
+# height, like the hills. Infante is a little lower, or the streets at its ends would float above the houses.
+DECKS = {'Ponte da Arrábida': (41.0, 38.0), 'Ponte Infante Dom Henrique': (34.0, 30.0), 'Ponte do Freixo': (20.0, 18.5),
+         'Ponte Luiz I (tabuleiro superior)': (26.5, 24.5)}
+# Streets that carry on level from a bridge. Elsewhere it is the road of the same class.
+ONWARD = {'Ponte Luiz I (tabuleiro superior)': {'Avenida da República', 'Avenida de Vímara Peres'}}
+# The street data leaves out the upper deck of Luís I and the avenue before it, which only the metro and
+# pedestrians use. Its line comes from the Blender map. The numbers are points of the streets at both ends.
+EXTRA_POINTS = {'v1': (2182, 2200), 'v2': (2190, 2255), 'l1': (2198, 2304), 'l2': (2292, 2703)}
+EXTRA_WAYS = [
+    {'id': 'vimara', 'nodes': [5051610943, 'v1', 'v2', 'l1'], 'tags': {'highway': 'residential', 'name': 'Avenida de Vímara Peres'}},
+    {'id': 'luis', 'nodes': ['l1', 'l2', 3398946034], 'tags': {'highway': 'residential', 'name': 'Ponte Luiz I (tabuleiro superior)', 'bridge': 'yes', 'layer': '2'}},
+]
+VERGE = .4           # raised roads without pavements have this much room between asphalt and barrier
+VIADUCT = 6.0        # roads higher than this stand on pillars, not on a bank
 STEP = 6.0           # spacing of points on roads that may be raised
 FLAT = .05           # lower than this counts as ground level
 CELL = 25.0
@@ -29,39 +53,76 @@ def projector(lat0, lon0):
     return project
 
 
+class Level:
+    """Flat ground, for trying things out without a terrain."""
+    def at(self, x, z): return 0.0
+    def over_river(self, x, z): return False
+    def bottom(self, x, z): return 0.0
+
+
 class Edge:
-    __slots__ = ('a', 'b', 'kind', 'link', 'half', 'full', 'layer', 'bridge', 'way', 'lanes', 'open')
+    __slots__ = ('a', 'b', 'kind', 'link', 'half', 'full', 'layer', 'bridge', 'way', 'lanes', 'open', 'tunnel', 'covered')
 
     def __init__(self, a, b, way, w):
         self.a, self.b, self.way = a, b, w
-        self.kind, self.link, self.half, self.full, self.layer, self.bridge, self.lanes = way
+        self.kind, self.link, self.half, self.full, self.layer, self.bridge, self.lanes, self.tunnel = way
+        self.covered = False      # underground, with the surface intact above it
         self.open = self.bridge   # nothing solid underneath
 
 
 class Network:
-    def __init__(self, origin, bounds):
+    def __init__(self, origin, bounds, terrain=None):
+        self.terrain, self.bounds = terrain or Level(), bounds
         self.pos, self.h, self.added, self.edges, self.ways, self.names = [], [], [], [], [], []
         self.load(origin, bounds)
+        self.even_out()
         self.links = defaultdict(list)
         for i, e in enumerate(self.edges):
             self.links[e.a].append(i); self.links[e.b].append(i)
         self.index()
         self.find_crossings()
+        self.floor = [self.terrain.at(*p) for p in self.pos]
+        self.y = self.floor
         self.solve()
+        self.dig()
+        self.y = [a + b for a, b in zip(self.floor, self.h)]
+        for line, info, first in self.ways:
+            own = self.edges[first:first + len(line) - 1]
+            if info[2] == info[3] and not info[1] and any(map(self.raised, own)):
+                for e in own:
+                    e.full = max(e.full, e.half + VERGE)
         self.index()
         self.open_undersides()
+
+    def even_out(self):
+        """Changes the ground so that roads do not lean sideways."""
+        if not hasattr(self.terrain, 'level'):
+            return
+        left, right, weight = [], [], []
+        for e in self.edges:
+            if e.bridge or e.tunnel:
+                continue
+            (x0, z0), (x1, z1), (dx, dz) = self.pos[e.a], self.pos[e.b], self.direction(e)
+            d = math.dist((x0, z0), (x1, z1))
+            n, w = max(1, round(d / 5)), .4 if e.kind == 'service' else 1
+            for k in range(n):
+                x, z = (p + (q - p) * (k + .5) / n for p, q in ((x0, x1), (z0, z1)))
+                left.append((x - dz * e.half, z + dx * e.half)); right.append((x + dz * e.half, z - dx * e.half))
+                weight.append(w * d / n)
+        self.terrain.level(np.array(left), np.array(right), np.array(weight))
 
     # ------------------------------------------------------------- reading
     def load(self, origin, bounds):
         with open(DATA, encoding='utf8') as f:
             data = json.load(f)
         project = projector(*origin)
-        place = {k: project(*v) for k, v in data['nodes'].items()}
+        place = {k: project(*v) for k, v in data['nodes'].items()} | EXTRA_POINTS
+        data['ways'] += EXTRA_WAYS
         x0, z0, x1, z1 = bounds
         inside = lambda p: x0 < p[0] < x1 and z0 < p[1] < z1
         bridge_cells = set()
         for w in data['ways']:
-            if 'bridge' in w['tags']:
+            if 'bridge' in w['tags'] or 'tunnel' in w['tags']:
                 for a, b in zip(w['nodes'], w['nodes'][1:]):
                     p, q = place[str(a)], place[str(b)]
                     n = max(1, int(math.dist(p, q) / 100))
@@ -85,10 +146,12 @@ class Network:
             lanes = int(t['lanes']) if t.get('lanes', '').isdigit() else 1 if link else 2
             if kind in ('motorway', 'trunk') or link:
                 half = min(7.5, max(3.0, lanes * 1.75 + (1.2 if link else .8)))
+            elif t.get('oneway') == 'yes' and (tunnel or t.get('name', '').startswith('Túnel')) and t.get('lanes', '1') == '1':
+                half = ONE_LANE
             else:
                 half = HALF_WIDTH[kind]
             full = half + (PAVEMENT if kind in PAVED and not link else 0)
-            info = (kind, link, half, full, layer, t.get('bridge') not in (None, 'no') and layer > 0, lanes)
+            info = (kind, link, half, full, layer, t.get('bridge') not in (None, 'no') and layer > 0, lanes, tunnel and layer < 0)
             line, wi = [], len(self.ways)
             for a, b in zip(w['nodes'], w['nodes'][1:]):
                 p, q = place[str(a)], place[str(b)]
@@ -127,18 +190,19 @@ class Network:
         return self.grid.get((x // CELL, z // CELL), ())
 
     def distance(self, e, x, z):
-        """Distance from a point to an edge, and the edge's height there."""
+        """Distance from a point to an edge, and the edge's y there."""
         (x0, z0), (x1, z1) = self.pos[e.a], self.pos[e.b]
         dx, dz = x1 - x0, z1 - z0
         t = max(0.0, min(1.0, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)))
-        return math.hypot(x - x0 - dx * t, z - z0 - dz * t), self.h[e.a] + (self.h[e.b] - self.h[e.a]) * t
+        return math.hypot(x - x0 - dx * t, z - z0 - dz * t), self.y[e.a] + (self.y[e.b] - self.y[e.a]) * t
 
-    def blended(self, x, z, h):
-        """Height of the surface near height h where roads overlap. Same formula as Roads.surface in the game."""
+    def blended(self, x, z, y):
+        """Height y of the surface near height y where roads overlap. Same formula as Roads.surface in the game."""
         total = weight = 0.0
+        g = self.terrain.at(x, z)
         for i in self.near(x, z):
             e = self.edges[i]
-            if not self.raised(e):
+            if not (self.h[e.a] or self.h[e.b]):
                 continue
             (x0, z0), (x1, z1) = self.pos[e.a], self.pos[e.b]
             dx, dz = x1 - x0, z1 - z0
@@ -149,11 +213,19 @@ class Network:
             if d > reach:
                 continue
             close = abs(t - s) * math.sqrt(len2) < 1.2
-            v = self.h[e.a] + (self.h[e.b] - self.h[e.a]) * (t if close else s)
-            if abs(v - h) < 1.5:
+            if close:
+                s = t
+            r = self.h[e.a] + (self.h[e.b] - self.h[e.a]) * s
+            k = min(1.0, abs(r) / 3)            # low ramps lean with the ground, high decks and tunnels are level
+            k *= k * (3 - 2 * k)
+            if r > 0:
+                r *= k + (1 - k) * min(1.0, (reach - d) / (reach - min(e.half, e.full - SHOULDER)))   # and slope down to it at the sides
+            v = g + r + k * (self.y[e.a] + (self.y[e.b] - self.y[e.a]) * s - g - r)
+            v = max(g, v) if r > 0 else min(g, v)
+            if abs(v - y) < 1.5:
                 w = (1 - d / reach) ** 2 * (1 if close else .02) + 1e-5
                 total += v * w; weight += w
-        return max(0.0, total / weight) if weight else h
+        return total / weight if weight else y
 
     def direction(self, e):
         (x0, z0), (x1, z1) = self.pos[e.a], self.pos[e.b]
@@ -162,20 +234,20 @@ class Network:
 
     # ----------------------------------------------------------- crossings
     def find_crossings(self):
-        """Pairs (upper edge, lower edge) that cross without meeting."""
-        found, pos = set(), self.pos
+        """Pairs (upper edge, lower edge) that cross without meeting: at bridges, and over tunnels."""
+        found, tunnels, pos = set(), set(), self.pos
         side = lambda a, b, p: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
         for cell in self.grid.values():
             for i, ei in enumerate(cell):
                 e = self.edges[ei]
                 for fi in cell[i + 1:]:
                     f = self.edges[fi]
-                    if e.layer == f.layer or not (e.bridge or f.bridge) or {e.a, e.b} & {f.a, f.b}:
+                    if e.layer == f.layer or {e.a, e.b} & {f.a, f.b}:
                         continue
                     a, b, c, d = pos[e.a], pos[e.b], pos[f.a], pos[f.b]
                     if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
-                        found.add((ei, fi) if e.layer > f.layer else (fi, ei))
-        self.crossings = sorted(found)
+                        (found if e.bridge or f.bridge else tunnels).add((ei, fi) if e.layer > f.layer else (fi, ei))
+        self.crossings, self.tunnels = sorted(found), sorted(tunnels)
 
     # ------------------------------------------------------------- heights
     def couple(self):
@@ -248,33 +320,326 @@ class Network:
             if w not in levels:
                 levels[w] = max(int(self.ways[w][1][5]), 1 + max(map(level, under[w])) if w in under else 0)
             return levels[w]
-        fixed = {}
+        fixed, atleast = {}, {}
+        river = self.river_bridges()
         for wi, (line, info, first) in enumerate(self.ways):
             if not info[5]:
                 continue
             length = sum(math.dist(self.pos[a], self.pos[b]) for a, b in zip(line, line[1:]))
             if wi in crossing_ways or length > 14:
+                hold = atleast if wi in river else fixed
                 for a in line:
-                    fixed[a] = max(fixed.get(a, 0.0), CLEARANCE * max(1, level(wi)))
+                    hold[a] = max(hold.get(a, 0.0), CLEARANCE * max(1, level(wi)))
             else:
                 for i in range(first, first + len(line) - 1):
                     self.edges[i].open = self.edges[i].bridge = False  # tiny bridge over a stream: keep it flat
         for u, l in self.crossings:
             e, f = self.edges[u], self.edges[l]
+            hold = atleast if e.way in river else fixed
             for a in (e.a, e.b):
-                fixed[a] = max(fixed.get(a, 0.0), CLEARANCE * level(e.way))
+                hold[a] = max(hold.get(a, 0.0), CLEARANCE * level(e.way))
         for u, l in self.crossings:
             f = self.edges[l]
-            if not f.bridge:
+            if not f.bridge and self.names[self.edges[u].way] not in ONWARD:   # that one is high enough for anything
                 for a in (f.a, f.b):
                     fixed[a] = CLEARANCE * level(lower_way[u, l])
         self.pairs = []
+        for _ in range(4):   # river bridges hang freely between their ends, unless that is too low
+            self.h = self.settle(fixed)
+            low = {a: v for a, v in atleast.items() if a not in fixed and self.h[a] < v - .05}
+            if not low:
+                break
+            fixed.update(low)
+        # a road above a tunnel gets proper room if it is well off the ground there. Tunnels under
+        # roads at ground level go underground: see dig()
+        high = []
+        self.sunk = self.underground()
+        for u, l in self.tunnels:
+            if self.edges[l].way in self.sunk:
+                continue
+            e, f = self.edges[u], self.edges[l]
+            up = max(self.h[e.a], self.h[e.b])
+            if max(up, self.h[f.a], self.h[f.b]) <= FLAT:
+                continue
+            for a in (f.a, f.b):
+                fixed[a] = 0.0
+            for a in (e.a, e.b):
+                fixed[a] = max(fixed.get(a, 0), CLEARANCE) if up > 1 else 0.0
+            if up > 1:
+                high.append((u, l))
+        self.crossings = sorted(self.crossings + high)
         self.h = self.settle(fixed)
         self.reach = [v > FLAT for v in self.h]
         self.pairs = [(a, b) for a, b in self.couple() if a not in fixed or b not in fixed]
         h = self.settle(fixed)
         # ease the last few centimetres into the ground
         self.h = [0.0 if v < .12 else v if v > .5 else (v - .12) * .5 / .38 for v in h]
+        self.lift()
+        self.round_off()
+
+    def lift(self):
+        """Raises the high river bridges to their level, and the roads that lead to them. The road that
+        crosses the bridge stays nearly level until it meets the hill. Others climb to it."""
+        y, floor, start = [f + h for f, h in zip(self.floor, self.h)], self.floor, {}
+        same = {}   # road class that carries on from each bridge
+        for name, (middle, end) in DECKS.items():
+            ways = [w for w, n in enumerate(self.names) if n == name and self.ways[w][1][5]]
+            points = [a for w in ways for a in self.ways[w][0]]
+            if not points:
+                continue
+            p = np.array([self.pos[a] for a in points])
+            far = p[np.argmax(((p - p[0]) ** 2).sum(1))]
+            axis = p[np.argmax(((p - far) ** 2).sum(1))] - far
+            t = (p - far) @ axis / (axis @ axis)
+            for a, s in zip(points, t.tolist()):
+                start[a], same[a] = middle - (middle - end) * (2 * s - 1) ** 2, ONWARD.get(name, self.ways[ways[0]][1][0])
+        over = defaultdict(set)
+        for u, l in self.crossings:
+            for a in (self.edges[l].a, self.edges[l].b):
+                over[a] |= {self.edges[u].a, self.edges[u].b}
+        before = list(y)
+        for _ in range(3):   # roads that are lifted may turn out to touch others
+            beside = defaultdict(set)
+            for a, b in self.pairs:
+                beside[a].add(b); beside[b].add(a)
+            y, main, heap = list(before), dict(same), []
+            def reach(b, v, kind):
+                if v > y[b] + .05:
+                    y[b] = v
+                    if kind:
+                        main[b] = kind
+                    heapq.heappush(heap, (-v, b))
+            for a, v in start.items():
+                reach(a, v, same[a])
+            while heap:
+                v, a = heapq.heappop(heap)
+                if -v < y[a]:
+                    continue
+                for i in self.links[a]:
+                    e = self.edges[i]
+                    on = not e.link and (self.names[e.way] in main[a] if isinstance(main.get(a), set) else e.kind == main.get(a))
+                    steep = .02 if on else .07 if e.link or e.kind in ('motorway', 'trunk') else .08 if e.kind == 'primary' else .12
+                    reach(e.b if e.a == a else e.a, -v - steep * math.dist(self.pos[e.a], self.pos[e.b]), main.get(a) if on else None)
+                for b in beside[a]:
+                    reach(b, -v - .05, None)
+                for b in over[a]:
+                    reach(b, -v + CLEARANCE, None)
+            self.h = [v - f if v > b + .05 else h for v, f, b, h in zip(y, floor, before, self.h)]
+            self.reach = [r or v > b + .05 for r, v, b in zip(self.reach, y, before)]
+            self.pairs = self.couple()
+        self.lifted = [v - b for v, b in zip(y, before)]
+
+    def underground(self):
+        """Ways of the tunnels that go below the ground: those with a street above them, and long ones."""
+        ways = [w for w, (_, info, _) in enumerate(self.ways) if info[7]]
+        at, over = defaultdict(list), defaultdict(list)
+        for w in ways:
+            for a in self.ways[w][0]:
+                at[a].append(w)
+        for u, l in self.tunnels:
+            e = self.edges[u]
+            over[self.edges[l].way].append(max(self.h[e.a], self.h[e.b]))
+        sunk, seen, self.groups = set(), set(), []
+        for w in ways:
+            group, todo = [], [w]
+            while todo:
+                v = todo.pop()
+                if v not in seen:
+                    seen.add(v)
+                    group.append(v)
+                    todo += [o for a in self.ways[v][0] for o in at[a]]
+            above = [h for v in group for h in over[v]]
+            x0, z0, x1, z1 = self.bounds
+            if any(min(x - x0, x1 - x, z - z0, z1 - z) < MARGIN for v in group for x, z in (self.pos[a] for a in self.ways[v][0])):
+                continue
+            length = sum(math.dist(self.pos[a], self.pos[b]) for v in group for a, b in zip(self.ways[v][0], self.ways[v][0][1:]))
+            if (length > PASSAGE and any(h <= 1 for h in above)) or (length > LONG_TUNNEL and not above):
+                sunk |= set(group)
+                self.groups.append((group, length))
+        return sunk
+
+    def dig(self):
+        """Lowers tunnels below the ground, and the roads that lead to them into open cuttings."""
+        self.spread()
+        n, p, up = len(self.pos), np.array(self.pos), np.array(self.h)
+        ground = np.array(self.floor) + up
+        cap, within = ground.copy(), np.zeros(n, bool)   # highest allowed level, and points inside tunnels
+        for w in self.sunk:
+            line, _, first = self.ways[w]
+            for i, a in enumerate(line):
+                cap[a], within[a] = self.floor[a] - DEPTH, True
+                if i < len(line) - 1:
+                    self.edges[first + i].covered = True
+        ab = np.array([(e.a, e.b) for e in self.edges])
+        length = np.maximum(.5, np.hypot(*(p[ab[:, 0]] - p[ab[:, 1]]).T))
+        inside = np.array([e.covered for e in self.edges])
+        beside = defaultdict(list)   # roads so close together that they need the same height
+        for a, b in self.beside():
+            beside[a].append(b); beside[b].append(a)
+        def smooth(y, chosen, cap, which, rounds):
+            a, b = ab[chosen].T
+            w = 1 / length[chosen]
+            total = np.maximum(np.bincount(a, w, n) + np.bincount(b, w, n), 1e-9)
+            for _ in range(rounds):
+                mean = (np.bincount(a, w * y[b], n) + np.bincount(b, w * y[a], n)) / total
+                y = np.where(which, np.minimum(cap, (y + mean) / 2), y)
+            return y
+        for _ in range(4):
+            y = smooth(cap, inside, cap, within, 150)   # tunnels do not follow every bump of the hill above
+            depth, heap = {}, []
+            for a in np.flatnonzero(within).tolist():
+                depth[a] = ground[a] - y[a]
+                heap.append((-depth[a], a))
+            heapq.heapify(heap)
+            while heap:   # everything that leads out climbs as steeply as is comfortable
+                d, a = heapq.heappop(heap)
+                if -d < depth[a]:
+                    continue
+                def reach(b, rest):
+                    if rest > .1 and rest > depth.get(b, 0):
+                        depth[b] = rest
+                        heapq.heappush(heap, (-rest, b))
+                for i in self.links[a]:
+                    e = self.edges[i]
+                    b = e.b if e.a == a else e.a
+                    steep = RAMP.get(e.kind, .13) if not e.link else .1
+                    hill = (ground[b] - ground[a]) / length[i]
+                    reach(b, -d - length[i] * max(steep * .5, min(steep * 1.3, steep - .6 * hill)))
+                for b in beside[a]:
+                    reach(b, -d)
+            y = ground.copy()
+            for a, d in depth.items():
+                y[a] = ground[a] - d
+            changed = False   # a tunnel below another one goes deeper still
+            for u, l in self.tunnels:
+                e, f = self.edges[u], self.edges[l]
+                if f.way not in self.sunk or min(y[e.a] - ground[e.a], y[e.b] - ground[e.b]) > -.1:
+                    continue
+                here = self.pos[e.a]
+                for a in self.ways[f.way][0]:   # over the whole width of the upper road, not just its middle
+                    if math.dist(self.pos[a], here) > 60:
+                        continue
+                    for i in self.near(*self.pos[a]):
+                        if self.edges[i].way == e.way and self.distance(self.edges[i], *self.pos[a])[0] < e.half + f.half + 2:
+                            need = min(y[self.edges[i].a], y[self.edges[i].b]) - DEPTH
+                            if need < cap[a] - .1:
+                                cap[a], changed = need, True
+            if not changed:
+                break
+        # round off the corners at the top and bottom of the ramps
+        ties = [(a, b) for a in beside for b in beside[a] if a < b]   # neighbours stay level with each other
+        if ties:
+            ab, length = np.r_[ab, ties], np.r_[length, np.full(len(ties), 1.5)]
+        moving = y < ground
+        for _ in range(2):
+            moving = moving | (np.bincount(ab[:, 0], moving[ab[:, 1]], n) + np.bincount(ab[:, 1], moving[ab[:, 0]], n) > 0)
+        y = smooth(y, np.ones(len(ab), bool), cap, moving, 14)
+        self.h = [round(float(v), 3) if v < u - .02 else float(u) for v, u in zip(y - np.array(self.floor), up)]
+        for _ in range(4):   # shallow cuttings lean with the hillside, so where two overlap they need the same depth
+            for a, b in ties:
+                if -.8 < min(self.h[a], self.h[b]) < 0 and max(self.h[a], self.h[b]) <= 0:
+                    self.h[a] = self.h[b] = round((self.h[a] + self.h[b]) / 2, 3)
+        for e in self.edges:
+            if self.sunken(e):
+                e.full = e.half + CUT
+
+    def within(self, starts, limit):
+        """Points within some distance along the roads, with that distance."""
+        seen, heap = dict.fromkeys(starts, 0.0), [(0.0, a) for a in starts]
+        while heap:
+            d, a = heapq.heappop(heap)
+            for i in self.links[a]:
+                e = self.edges[i]
+                b = e.b if e.a == a else e.a
+                nd = d + math.dist(self.pos[a], self.pos[b])
+                if nd < limit and nd < seen.get(b, 1e9):
+                    seen[b] = nd
+                    heapq.heappush(heap, (nd, b))
+        return seen
+
+    def forks(self):
+        """Junctions inside tunnels."""
+        return {a for w in self.sunk for a in self.ways[w][0] if sum(self.edges[i].way in self.sunk for i in self.links[a]) > 1 and len(self.links[a]) > 2}
+
+    def spread(self):
+        """Moves ramps a little to the side where they run too close to the tunnel they leave."""
+        self.moved = 0
+        for n, away in sorted(self.within(self.forks(), 130).items()):
+            own = {self.edges[i].way for i in self.links[n]}
+            e, (x, z) = self.edges[self.links[n][0]], self.pos[n]
+            if away == 0 or len(self.links[n]) != 2:
+                continue
+            best = 0
+            for i in self.near(x, z):
+                f = self.edges[i]
+                if f.way in own or f.way not in self.sunk or f.layer >= e.layer:
+                    continue
+                d = self.distance(f, x, z)[0]
+                push = min(1, away / 25) * (e.half + f.half + 2 * CUT + .1 - d)
+                if push > best and d > .5:
+                    (x0, z0), (dx, dz) = self.pos[f.a], self.direction(f)
+                    s = 1 if (x - x0) * -dz + (z - z0) * dx > 0 else -1
+                    best, to = push, (x - dz * s * push, z + dx * s * push)
+            if best:
+                self.pos[n] = to
+                self.floor[n] = self.terrain.at(*to)
+                self.moved += 1
+        self.index()
+
+    def beside(self):
+        """Neighbouring points of roads on the same layer whose asphalt overlaps, and of ramps
+        that branch off inside a tunnel."""
+        ends = {a for w in self.sunk for a in (self.ways[w][0][0], self.ways[w][0][-1])}
+        branches = {a for a in self.within(self.forks(), 130) if not any(self.edges[i].covered for i in self.links[a])}
+        for n in self.within(ends, 220):
+            x, z = self.pos[n]
+            own = {self.edges[i].way for i in self.links[n]}
+            e = self.edges[self.links[n][0]]
+            for i in self.near(x, z):
+                f = self.edges[i]
+                branch = n in branches and f.covered
+                if f.way in own or not (branch or (f.layer == e.layer and not e.tunnel and not f.tunnel)):
+                    continue
+                if self.distance(f, x, z)[0] < e.half + f.half + (2 * CUT if branch else -1) and self.joined(n, f, 220.0 if branch else 80.0):
+                    yield n, min((f.a, f.b), key=lambda k: math.dist(self.pos[k], (x, z)))
+
+    def sunken(self, e):
+        return min(self.h[e.a], self.h[e.b]) < 0
+
+    def round_off(self, rounds=14):
+        """Rounds the corners where ramps meet bridges, so cars do not jump there."""
+        n, p, g, h = len(self.pos), np.array(self.pos), np.array(self.floor), np.array(self.h)
+        ab = np.array([(e.a, e.b) for e in self.edges] + self.pairs)
+        w = np.r_[1 / np.maximum(.5, np.hypot(*(p[ab[:len(self.edges), 0]] - p[ab[:len(self.edges), 1]]).T)), np.full(len(self.pairs), .05)]
+        a, b = ab.T
+        total, up, y = np.bincount(a, w, n) + np.bincount(b, w, n), h > 0, g + h
+        top, low = (np.array([(self.edges[c[k]].a, self.edges[c[k]].b) for c in self.crossings]) for k in (0, 1))
+        gap = lambda: y[top].mean(1) - y[low].mean(1)
+        room = np.minimum(gap(), HEADROOM)
+        for _ in range(3):   # the foot of a ramp may rise a little too
+            up = up | (np.bincount(a, up[b], n) + np.bincount(b, up[a], n) > 0)
+        for _ in range(rounds):
+            mean = (np.bincount(a, w * y[b], n) + np.bincount(b, w * y[a], n)) / np.maximum(total, 1e-9)
+            y = np.where(up, np.maximum(g, (y + mean) / 2), y)
+            missing = np.maximum(0, room - gap())[:, None] * .6   # keep enough height where roads cross
+            np.maximum.at(y, top, y[top] + missing)
+            np.minimum.at(y, low, np.maximum(g[low], y[low] - missing))
+        self.h = np.where(y - g > .02, y - g, 0).tolist()
+
+    def river_bridges(self):
+        """Ways that belong to a bridge over the river."""
+        ways = [w for w, (_, info, _) in enumerate(self.ways) if info[5]]
+        at = defaultdict(list)
+        for w in ways:
+            for a in self.ways[w][0]:
+                at[a].append(w)
+        found, todo = set(), [w for w in ways if any(self.terrain.over_river(*self.pos[a]) for a in self.ways[w][0])]
+        while todo:
+            w = todo.pop()
+            if w not in found:
+                found.add(w)
+                todo += [v for a in self.ways[w][0] for v in at[a]]
+        return found
 
     def bridge_nearby(self, i, below, limit=50.0):
         """The bridge that a road leads onto within a short distance, if its layer is low enough."""
@@ -302,11 +667,18 @@ class Network:
         length = np.maximum(.5, np.hypot(*(p[ab[:, 0]] - p[ab[:, 1]]).T))
         pull = 1 / length
         sink = np.array([SINK_LENGTH.get(e.kind if not e.link else '', 70.0) for e in self.edges]) ** -2.0 * length / 2
+        # bridges run straight whatever the ground does; other roads keep their height above it
+        level = np.array([e.bridge for e in self.edges], float)
+        sink *= 1 - level
         mass = np.bincount(ab[:, 0], sink, n) + np.bincount(ab[:, 1], sink, n)
         if self.pairs:
             pq = np.array(self.pairs)
             ab, pull = np.concatenate([ab, pq]), np.concatenate([pull, np.full(len(pq), 1.5)])
+            level = np.concatenate([level, [float(max(self.h[p], self.h[q]) > 3) for p, q in self.pairs]])
         a, b = ab.T
+        g = np.array(self.floor)
+        lean = (g[a] - g[b]) * pull * level
+        push = np.bincount(b, lean, n) - np.bincount(a, lean, n)
         free = np.ones(n, bool)
         h = np.zeros(n)
         for k, v in fixed.items():
@@ -316,7 +688,7 @@ class Network:
             return np.bincount(a, d, n) - np.bincount(b, d, n) + mass * v
         # conjugate gradients on the free points
         diag = np.bincount(a, pull, n) + np.bincount(b, pull, n) + mass
-        r = -force(h) * free
+        r = (push - force(h)) * free
         z = r / diag
         q, rz = z.copy(), r @ z
         for self.rounds in range(3000):
@@ -347,13 +719,16 @@ class Network:
         return [(*self.pos[a], self.h[a]) for a in ids], edges
 
     def raised(self, e):
-        return self.h[e.a] > 0 or self.h[e.b] > 0
+        return max(self.h[e.a], self.h[e.b]) > 0 and not self.sunken(e)
 
     def open_undersides(self):
         """Raised roads are solid banks unless they are bridges or another road runs beneath them."""
         self.blocked = 0
         for u, _ in self.crossings:
             self.edges[u].open = True
+        for e in self.edges:
+            if min(self.h[e.a], self.h[e.b]) > VIADUCT:
+                e.open = True
         for e in self.edges:
             for n in (e.a, e.b):
                 x, z = self.pos[n]
@@ -362,20 +737,27 @@ class Network:
                     if f.open or not self.raised(f):
                         continue
                     d, hf = self.distance(f, x, z)
-                    if d < f.full + e.full and hf - self.h[n] > 1.5:
+                    if d < f.full + e.full and hf - self.y[n] > 1.5:
                         f.open = True
                         self.blocked += 1
 
     def report(self):
+        down = [e for e in self.edges if self.sunken(e)]
+        km = lambda es: sum(math.dist(self.pos[e.a], self.pos[e.b]) for e in es) / 1000
+        print(f'tunnels {len(self.groups)}, points moved {self.moved}, covered {km([e for e in down if e.covered]):.1f} km, open cuttings {km([e for e in down if not e.covered]):.1f} km, deepest {-min(self.h):.1f} m')
         up = [e for e in self.edges if self.raised(e)]
         length = lambda es: sum(math.dist(self.pos[e.a], self.pos[e.b]) for e in es) / 1000
-        grades = sorted((abs(self.h[e.a] - self.h[e.b]) / max(1, math.dist(self.pos[e.a], self.pos[e.b])), i) for i, e in enumerate(self.edges))
-        gaps = sorted((min(self.h[self.edges[u].a], self.h[self.edges[u].b]) - max(self.h[self.edges[l].a], self.h[self.edges[l].b]), u, l) for u, l in self.crossings)
+        grades = sorted((abs(self.y[e.a] - self.y[e.b]) / max(1, math.dist(self.pos[e.a], self.pos[e.b])), i) for i, e in enumerate(self.edges))
+        gaps = sorted(((self.y[self.edges[u].a] + self.y[self.edges[u].b] - self.y[self.edges[l].a] - self.y[self.edges[l].b]) / 2, u, l) for u, l in self.crossings)
         print(f'points {len(self.pos)}, edges {len(self.edges)}, {length(self.edges):.0f} km, raised {length(up):.1f} km, highest {max(self.h):.1f} m')
-        print(f'crossings {len(self.crossings)}, rounds {self.rounds}, tied pairs {len(self.pairs)}, banks opened {self.blocked}')
+        print(f'crossings {len(self.crossings)} ({sum((c in set(self.tunnels)) for c in self.crossings)} over tunnels), rounds {self.rounds}, tied pairs {len(self.pairs)}, banks opened {self.blocked}')
         print('steepest %', [round(100 * g) for g, _ in grades[-8:]], 'over 12%:', sum(g > .12 for g, _ in grades))
-        for g, i in grades[-3:]:
+        for g, i in grades[-6:]:
             print('   steep', self.names[self.edges[i].way], [round(v) for v in self.pos[self.edges[i].a]])
+        for name in DECKS:
+            deck = [self.y[a] for w, n in enumerate(self.names) if n == name and self.ways[w][1][5] for a in self.ways[w][0]]
+            if deck:
+                print(f'{name}: {min(deck):.1f} to {max(deck):.1f} m above the river')
         print('smallest gaps', [round(g[0], 1) for g in gaps[:8]])
         high = sorted(range(len(self.h)), key=lambda i: -self.h[i])[:1]
         print('highest at', [[round(v) for v in self.pos[i]] + [self.names[self.edges[self.links[i][0]].way]] for i in high])

@@ -64,11 +64,13 @@ export class CarModel {
     this.blob.visible = low;
   }
 
-  update(dt: number, s: { speed: number; slope: number; steer: number; forward: number; side: number; braking: boolean }) {
+  update(dt: number, s: { speed: number; slope: number; bank: number; lift: number; steer: number; forward: number; side: number; braking: boolean }) {
     const ease = 1 - Math.exp(-9 * dt);
     this.roll += (Math.max(-0.075, Math.min(0.075, s.side * 0.007)) - this.roll) * ease;
     this.pitch += (Math.max(-0.045, Math.min(0.045, s.forward * 0.004)) - this.pitch) * ease;
     this.root.rotation.x = Math.atan(s.slope);
+    this.root.rotation.z = Math.atan(s.bank);
+    this.body.position.y = s.lift;
     this.body.rotation.set(this.pitch, 0, this.roll);
     for (const w of this.wheels) {
       w.spin.rotation.x -= (s.speed / 0.29) * dt;

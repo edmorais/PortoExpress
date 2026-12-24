@@ -1,7 +1,9 @@
 node_modules/
 dist/
 public/city/
+public/city.new/
 *.blend[0-9]*
 .vite/
 *.log
 __pycache__/
+data/dgt/

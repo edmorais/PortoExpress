@@ -52,10 +52,10 @@ export class Autopilot {
       this.reversing -= dt;
       return { throttle: 0, brake: 1, steer: -Math.sign(steer), handbrake: false };
     }
-    const target = this.limit[this.at] * (Math.abs(turn) > 1 ? 0.4 : 1);
+    const target = Math.min(this.limit[this.at], this.limit[Math.min(p.length - 1, this.at + 1)] + 1) * (Math.abs(turn) > 1 ? 0.4 : 1);
     return {
       throttle: speed < target ? Math.min(1, (target - speed) * 0.6 + 0.1) : 0,
-      brake: speed > target + 0.5 ? Math.min(1, (speed - target) * 0.4) : 0,
+      brake: speed > target + 0.5 ? Math.min(1, (speed - target) * 0.8) : 0,
       steer, handbrake: false,
     };
   }

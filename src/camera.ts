@@ -16,8 +16,8 @@ export class CameraRig {
   snap(yaw: number) { this.yaw = yaw; this.distance = 6; }
 
   /** look: -1 to 1, turns the view to the side for as long as it is held. */
-  update(dt: number, x: number, y: number, z: number, slope: number, yaw: number, speed: number, look: number, walls: WallMap) {
-    this.height += (y - this.height) * (Math.abs(y - this.height) > 4 ? 1 : 1 - Math.exp(-12 * dt));
+  update(dt: number, x: number, y: number, z: number, slope: number, yaw: number, speed: number, look: number, walls: WallMap, ground: (x: number, z: number) => number) {
+    this.height += (y - this.height) * (Math.abs(y - this.height) > 4 ? 1 : 1 - Math.exp(-9 * dt));
     const cam = this.camera, h = this.height, fast = Math.min(1, Math.abs(speed) / 40);
     const fov = (this.view === 'chase' ? 58 : 66) + 14 * fast;
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, 4 * dt); cam.updateProjectionMatrix(); }
@@ -41,6 +41,7 @@ export class CameraRig {
     this.distance += (room - this.distance) * (1 - Math.exp(-(room < this.distance ? 18 : 3) * dt));
     const near = 1 - (this.distance - 1.6) / (full - 1.6);
     cam.position.set(x + sx * this.distance, h + 2.35 + 0.9 * Math.max(0, near) - slope * this.distance * 0.7, z + sz * this.distance);
+    cam.position.y = Math.max(cam.position.y, ground(cam.position.x, cam.position.z) + 0.9);
     cam.lookAt(x - sx * 3, h + 1.0 + slope * 2, z - sz * 3);
   }
 }

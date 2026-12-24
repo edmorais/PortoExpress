@@ -1,12 +1,13 @@
-import { ACESFilmicToneMapping, BackSide, BasicShadowMap, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, MeshLambertMaterial } from 'three';
+import { ACESFilmicToneMapping, BackSide, BasicShadowMap, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer } from 'three';
 import { CameraRig } from './camera.ts';
 import { Autopilot } from './car/autopilot.ts';
 import { CarModel } from './car/model.ts';
 import { Car } from './car/physics.ts';
 import { City, SAFE_DISTANCE } from './city/city.ts';
-import { FILL_GAPS, setLowDetail } from './city/materials.ts';
+import { FILL_GAPS, farLandMaterial, setLowDetail } from './city/materials.ts';
 import { Roads, Water } from './city/roads.ts';
-import type { Manifest } from './city/tileFormat.ts';
+import { Terrain } from './city/terrain.ts';
+import { POND, WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
 import { HINTS, Input } from './input.ts';
 import { LEVELS, QualityPicker } from './quality.ts';
@@ -50,7 +51,7 @@ scene.add(sun, sun.target, new HemisphereLight(0xb9cfe6, 0x9c7f62, 1.9));
 const sky = new Mesh(new SphereGeometry(1000, 24, 12), new ShaderMaterial({
   side: BackSide, fog: false, ...FILL_GAPS,
   uniforms: { haze: { value: HAZE }, high: { value: new Color(0x5f93bd) }, sun: { value: SUN } },
-  vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
   fragmentShader: `varying vec3 d; uniform vec3 haze, high, sun;
     void main() {
       vec3 n = normalize(d);
@@ -63,10 +64,7 @@ const sky = new Mesh(new SphereGeometry(1000, 24, 12), new ShaderMaterial({
 }));
 sky.renderOrder = 20;
 sky.frustumCulled = false;
-const land = new Mesh(new PlaneGeometry(8000, 8000).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: 0xb09c80, ...FILL_GAPS }));
-land.renderOrder = 10;
-land.receiveShadow = true;
-scene.add(sky, land);
+scene.add(sky);
 
 const file = async (name: string) => {
   const r = await fetch(`./city/${name}`);
@@ -75,13 +73,18 @@ const file = async (name: string) => {
 };
 
 async function start() {
-  const [manifest, roadData, waterData] = await Promise.all([
+  const [manifest, roadData, waterData, terrainData] = await Promise.all([
     file('manifest.json').then((r) => r.json() as Promise<Manifest>),
     file('roads.bin').then((r) => r.arrayBuffer()),
     file('water.bin').then((r) => r.arrayBuffer()),
+    file('terrain.bin').then((r) => r.arrayBuffer()),
   ]);
-  const roads = new Roads(roadData, manifest.classes), water = new Water(waterData, manifest);
-  const city = new City(scene, manifest, VIEW_DISTANCE);
+  const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, manifest, water), roads = new Roads(roadData, manifest.classes, terrain, water);
+  const city = new City(scene, manifest, terrain, VIEW_DISTANCE);
+  const land = new Mesh(terrain.far(), farLandMaterial);
+  land.renderOrder = 11;
+  land.frustumCulled = false;
+  scene.add(land);
   const car = new Car(), model = new CarModel(), rig = new CameraRig(camera), input = new Input(), log = new FrameLog();
   scene.add(model.root);
 
@@ -185,14 +188,13 @@ async function start() {
     model.root.position.set(x, y, z);
     model.root.rotation.y = yaw;
     model.root.visible = rig.view === 'chase';
-    model.update(dt, { speed: car.speed, slope: car.slope, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3 });
-    rig.update(dt, x, y, z, car.slope, yaw, car.speed, input.look, city.walls);
+    model.update(dt, { speed: car.speed, slope: car.bodySlope, bank: car.bodyBank, lift: car.lift, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3 });
+    rig.update(dt, x, y + car.lift, z, car.bodySlope, yaw, car.speed, input.look, city.walls, (a, b) => roads.surface(a, b, y + 1.5));
     sky.position.copy(camera.position);
-    land.position.set(x, 0, z);
     // move the shadow area in whole texels, so shadow edges do not shimmer
     const texel = 180 / 2048, fx = x - Math.sin(yaw) * 45, fz = z - Math.cos(yaw) * 45;
     if (!low || shadowTiles !== city.shown || Math.hypot(sun.target.position.x - fx, sun.target.position.z - fz) > 20) {
-      sun.target.position.set(Math.round(fx / texel) * texel, 0, Math.round(fz / texel) * texel);
+      sun.target.position.set(Math.round(fx / texel) * texel, Math.round(y / 8) * 8, Math.round(fz / texel) * texel);
       sun.position.copy(sun.target.position).addScaledVector(SUN, 200);
       shadowTiles = city.shown;
       renderer.shadowMap.needsUpdate = true;
@@ -236,10 +238,12 @@ async function start() {
         if (car.impact > 2) input.rumble(car.impact / 15);
         left -= STEP;
       }
+      car.suspend(dt, roads);
     } else log.stalls++;
 
     const [x0, z0, x1, z1] = manifest.bounds;
-    if (car.y < 0.5 && water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 3)) { notice('Splash! Back to the road'); toRoad(car.x, car.z); }
+    const ground = terrain.at(car.x, car.z);
+    if (car.y < (ground < POND ? WATER + 1.2 : ground + 0.5) && water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 3)) { notice('Splash! Back to the road'); toRoad(car.x, car.z); }
     else if (car.x < x0 || car.z < z0 || car.x > x1 || car.z > z1) { notice('That is the edge of the map'); toRoad(car.x, car.z); }
     if (now > noticeUntil) $('notice').textContent = '';
 
@@ -273,12 +277,12 @@ async function start() {
     pilot = new Autopilot(route, Number(params.get('cruise') ?? 25));
     $('stats').hidden = false;
     await travel(() => { car.place(...pilot!.start, pilot!.startYaw, roads.nearest(...pilot!.start, 20)?.y); rig.snap(car.yaw); });
-  } else if (/^-?\d/.test(params.get('at') ?? '')) { // ?at=x,z,height,degrees: a spot on the map, for checking
+  } else if (/^-?\d/.test(params.get('at') ?? '')) { // ?at=x,z,height above ground,degrees: a spot on the map, for checking
     const [x, z, y = 0, degrees = 0] = params.get('at')!.split(',').map(Number);
-    await travel(() => { car.y = y; toRoad(x, z, (degrees * Math.PI) / 180); });
+    await travel(() => { car.y = y + terrain.at(x, z); toRoad(x, z, (degrees * Math.PI) / 180); });
   } else await goTo(params.get('at') ?? 'aliados');
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, tick } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, tick } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

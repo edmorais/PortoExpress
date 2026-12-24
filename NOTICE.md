@@ -1,6 +1,6 @@
 # Licences in this repository
 
-The MIT License in [LICENSE](LICENSE) covers the code and original artwork. It does **not** cover the map data.
+The MIT License in [LICENSE](LICENSE) covers the code and original artwork. It does **not** cover the map and height data.
 
 ## Map data
 
@@ -12,6 +12,16 @@ The MIT License in [LICENSE](LICENSE) covers the code and original artwork. It d
 
 The scripts in `tools/` turn the first two into the third. Anyone who shares the map data, or data made from it,
 must keep this credit and follow the ODbL.
+
+## Height data
+
+`data/porto-heights.npz`, and the ground heights in `public/city/` made from it, come from the 2 m ground model (LiDAR) of the
+Direção-Geral do Território (DGT), Portugal, available under the Creative Commons Attribution 4.0 licence (CC BY 4.0).
+
+- Source: https://www.dgterritorio.gov.pt
+- Licence text: https://creativecommons.org/licenses/by/4.0/
+- Changes made: reduced to a 10 m grid and converted to the map's own coordinates. For the game, the heights are also smoothed, lowered to 60% and
+  limited in steepness, so they are not suitable for measuring anything. The coastline in the game is also worked out from these heights.
 
 ## Libraries
 

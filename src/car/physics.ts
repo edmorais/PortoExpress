@@ -39,6 +39,10 @@ export class Car {
   x = 0; y = 0; z = 0; yaw = 0;
   /** Slope of the road along the car, positive uphill. */
   slope = 0;
+  /** Slope across the car, positive when its right side is higher. */
+  bank = 0;
+  /** What the suspension does with all that: body height above the wheels, slope and bank. Only for show. */
+  lift = 0; bodySlope = 0; bodyBank = 0;
   vy = 0;
   vx = 0; vz = 0; yawRate = 0;
   steer = 0; // front wheel angle, positive to the right
@@ -53,7 +57,7 @@ export class Car {
   get speed() { return -this.vx * Math.sin(this.yaw) - this.vz * Math.cos(this.yaw); }
 
   place(x: number, z: number, yaw: number, y = 0) {
-    Object.assign(this, { x, y, z, yaw, vy: 0, slope: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, impact: 0 });
+    Object.assign(this, { x, y, z, yaw, vy: 0, slope: 0, bank: 0, lift: 0, bodySlope: 0, bodyBank: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, impact: 0 });
   }
 
   step(dt: number, input: Controls, walls: WallMap, road: Surface = FLAT) {
@@ -115,6 +119,29 @@ export class Car {
     const front = road.surface(this.x + fx, this.z + fz, reach), back = road.surface(this.x - fx, this.z - fz, reach);
     const slope = this.vy === 0 && Math.abs(front - back) < 1.2 ? (front - back) / 2.6 : 0;
     this.slope += (slope - this.slope) * Math.min(1, 12 * dt);
+    const right = road.surface(this.x - fz * 0.55, this.z + fx * 0.55, reach), left = road.surface(this.x + fz * 0.55, this.z - fx * 0.55, reach);
+    const bank = this.vy === 0 && Math.abs(right - left) < 0.7 ? (right - left) / 1.43 : 0;
+    this.bank += (bank - this.bank) * Math.min(1, 12 * dt);
+  }
+
+  /**
+   * Suspension, once per frame. The body follows the average road under and just ahead of and behind
+   * the car, so it glides over small kinks while the wheels stay on the road.
+   */
+  suspend(dt: number, road: Surface) {
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    let lift = 0, slope = 0, n = 0;
+    if (this.vy === 0) {
+      for (const d of [1.3, 2.6, 4]) {
+        const reach = this.y + 0.5 + 0.3 * d, a = road.surface(this.x + fx * d, this.z + fz * d, reach), b = road.surface(this.x - fx * d, this.z - fz * d, reach);
+        if (Math.max(Math.abs(a - this.y), Math.abs(b - this.y)) > 0.4 * d) break; // another road, or the edge of one
+        lift += (a + b) / 2 - this.y; slope += (a - b) / (2 * d); n++;
+      }
+    }
+    const ease = 1 - Math.exp(-10 * dt);
+    this.lift += (Math.max(-0.1, Math.min(0.15, n ? lift / (n + 1) : 0)) - this.lift) * ease;
+    this.bodySlope += ((n ? slope / n : this.slope) - this.bodySlope) * ease;
+    this.bodyBank += (this.bank - this.bodyBank) * (1 - Math.exp(-6 * dt));
   }
 
   private collide(walls: WallMap) {

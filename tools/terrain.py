@@ -1,0 +1,362 @@
+"""The ground: heights from the DGT laser survey, softened into gentle hills.
+
+data/dgt holds the original 2 m files (EPSG:3763, not in the repository). `python tools/terrain.py`
+turns them into data/porto-heights.npz, the small grid that the map export uses.
+Heights: © Direção-Geral do Território, CC BY 4.0.
+"""
+import glob, math, os, struct, sys, zlib
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FILES = os.path.join(HERE, '..', 'data', 'dgt', '*.tif')
+GRID_FILE = os.path.join(HERE, '..', 'data', 'porto-heights.npz')
+
+
+# -------------------------------------------------------------- reading GeoTIFF
+def lzw(data):
+    """TIFF flavour of LZW: codes stored high bit first, growing one code early."""
+    out, table, prev = bytearray(), None, None
+    bits = held = 0
+    width = 9
+    for byte in data:
+        bits = (bits << 8) | byte
+        held += 8
+        if held < width:
+            continue
+        held -= width
+        code = bits >> held
+        bits &= (1 << held) - 1
+        if code == 257:
+            break
+        if code == 256:
+            table, width, prev = [bytes([i]) for i in range(256)] + [b'', b''], 9, None
+            continue
+        if prev is None:
+            entry = table[code]
+        else:
+            entry = table[code] if code < len(table) else prev + prev[:1]
+            table.append(prev + entry[:1])
+            n = len(table)
+            width = 9 if n < 511 else 10 if n < 1023 else 11 if n < 2047 else 12
+        out += entry
+        prev = entry
+    return bytes(out)
+
+
+def read_tiff(path):
+    """Heights as float32 with NaN where there is no data, and the outer corner (west, north)."""
+    with open(path, 'rb') as f:
+        b = f.read()
+    size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 12: 8, 16: 8}
+    code = {1: 'B', 3: 'H', 4: 'I', 12: 'd', 16: 'Q'}
+    at = struct.unpack_from('<I', b, 4)[0]
+    t = {}
+    for i in range(struct.unpack_from('<H', b, at)[0]):
+        tag, kind, n, v = struct.unpack_from('<HHII', b, at + 2 + 12 * i)
+        o = v if size.get(kind, 1) * n > 4 else at + 10 + 12 * i
+        t[tag] = b[o:o + n] if kind == 2 else struct.unpack_from(f'<{n}{code[kind]}', b, o) if kind in code else None
+    w, h, packing, predictor = t[256][0], t[257][0], t[259][0], t.get(317, (1,))[0]
+    assert t[258] == (32,) and t[339] == (3,) and packing in (1, 5, 8) and predictor == 1 and t[33550][:2] == (2.0, 2.0), path
+    tiled = 324 in t
+    bw, bh = (t[322][0], t[323][0]) if tiled else (w, t[278][0])
+    starts, sizes = (t[324], t[325]) if tiled else (t[273], t[279])
+    out = np.full((h, w), np.nan, np.float32)
+    across = math.ceil(w / bw)
+    for i, (o, n) in enumerate(zip(starts, sizes)):
+        x, y = i % across * bw, i // across * bh
+        rows = bh if tiled else min(bh, h - y)
+        raw = b[o:o + n]
+        raw = lzw(raw) if packing == 5 else zlib.decompress(raw) if packing == 8 else raw
+        block = np.frombuffer(raw, '<f4', bw * rows).reshape(rows, bw)
+        out[y:y + rows, x:x + bw] = block[:h - y, :w - x]
+    out[out < -100] = np.nan
+    i, j, _, west, north, _ = t[33922]
+    return out, west - 2 * i, north + 2 * j
+
+
+# --------------------------------------------------------- the survey in map axes
+ORIGIN = (41.16262626647949, -8.636284828186035)
+BOUNDS = (-6500.0, -4000.0, 6500.0, 4000.0)   # as in export_map.py
+RAW = 10.0           # spacing of the stored survey heights
+
+
+def to_survey(x, z):
+    """Map position to ETRS89 / Portugal TM06 (EPSG:3763), the survey's coordinates."""
+    radius, lat0, lon0 = 6378137.0, math.radians(ORIGIN[0]), math.radians(ORIGIN[1])
+    d = -z / radius + lat0
+    lat = np.arcsin(np.sin(d) / np.cosh(x / radius))
+    lon = lon0 + np.arctan2(np.sinh(x / radius), np.cos(d))
+    # transverse Mercator on the GRS80 ellipsoid
+    a, f = 6378137.0, 1 / 298.257222101
+    p0, l0 = math.radians(39.6682583333333), math.radians(-8.13310833333333)
+    e2 = f * (2 - f); ep = e2 / (1 - e2)
+    def arc(p):
+        return a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * p - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * np.sin(2 * p)
+                    + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * np.sin(4 * p) - 35 * e2 ** 3 / 3072 * np.sin(6 * p))
+    n = a / np.sqrt(1 - e2 * np.sin(lat) ** 2)
+    t, c, k = np.tan(lat) ** 2, ep * np.cos(lat) ** 2, (lon - l0) * np.cos(lat)
+    east = n * (k + (1 - t + c) * k ** 3 / 6 + (5 - 18 * t + t * t + 72 * c - 58 * ep) * k ** 5 / 120)
+    north = arc(lat) - arc(p0) + n * np.tan(lat) * (k * k / 2 + (5 - t + 9 * c + 4 * c * c) * k ** 4 / 24)
+    return east, north
+
+
+def convert():
+    """Original files to one 10 m grid in map axes, in decimetres. Empty places (the sea) become 0."""
+    from concurrent.futures import ProcessPoolExecutor
+    files = sorted(glob.glob(FILES))
+    assert files, 'no survey files in data/dgt: see README.md'
+    with ProcessPoolExecutor(6) as pool:
+        tiles = list(pool.map(read_tiff, files, chunksize=4))
+    west, north = min(t[1] for t in tiles), max(t[2] for t in tiles)
+    east, south = max(t[1] + 2 * t[0].shape[1] for t in tiles), min(t[2] - 2 * t[0].shape[0] for t in tiles)
+    whole = np.full((round((north - south) / 2), round((east - west) / 2)), np.nan, np.float32)
+    for v, w, n in tiles:
+        r, c = round((north - n) / 2), round((w - west) / 2)
+        part = whole[r:r + v.shape[0], c:c + v.shape[1]]
+        np.copyto(part, v, where=~np.isnan(v))
+    print(len(files), 'files, empty', round(float(np.isnan(whole).mean()), 3))
+    x0, z0, x1, z1 = BOUNDS
+    nx, nz, k = int((x1 - x0) / RAW) + 1, int((z1 - z0) / RAW) + 1, 4
+    total, count = np.zeros((nz, nx)), np.zeros((nz, nx))
+    for i in range(k):
+        for j in range(k):   # average of 16 samples around every point
+            gx, gz = np.meshgrid(x0 + (np.arange(nx) + (i + .5) / k - .5) * RAW, z0 + (np.arange(nz) + (j + .5) / k - .5) * RAW)
+            e, n = to_survey(gx, gz)
+            c, r = ((e - west) / 2).astype(int), ((north - n) / 2).astype(int)
+            ok = (c >= 0) & (r >= 0) & (c < whole.shape[1]) & (r < whole.shape[0])
+            v = np.full(gx.shape, np.nan)
+            v[ok] = whole[r[ok], c[ok]]
+            good = ~np.isnan(v)
+            total[good] += v[good]; count[good] += 1
+    heights = np.where(count > 0, total / np.maximum(count, 1), 0)
+    np.savez_compressed(GRID_FILE, heights=(heights * 10).round().astype(np.int16))
+    print('saved', heights.shape, round(os.path.getsize(GRID_FILE) / 1e6, 2), 'MB, range', heights.min().round(1), heights.max().round(1))
+
+
+# ------------------------------------------------------------------ gentle hills
+GRID = 20.0          # spacing of the ground in the game
+SCALE = 0.6          # share of the real height that is kept
+BLUR = 50.0          # metres over which steep places are smoothed
+SHORE = (10.0, 120.0)  # the ground rises from river level between these distances from the river
+STEEPEST = 0.14       # slopes are kept to about this
+ROUND = 50.0          # metres over which creases are rounded off
+FAR = 5               # distant tiles use every fifth point
+UNIT = 0.02           # heights are stored in 2 cm steps, as in the tiles
+WATER = -2.0          # level of the river and the sea. The quays are at 0. Also in src/city/tileFormat.ts
+POND = .5             # water on higher ground than this is a pond or a stream, and is only painted. Also there
+EVEN = 10.0           # how much roads being level from side to side counts, against ...
+SMOOTH = .01          # ... the ground keeping its shape
+
+
+def blur(v, sigma):
+    r = int(3 * sigma)
+    k = np.exp(-.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    for axis in (0, 1):
+        pad = [(0, 0), (0, 0)]; pad[axis] = (r, r)
+        w = np.pad(v, pad, mode='edge')
+        v = sum(k[i] * (w[i:i + v.shape[0]] if axis == 0 else w[:, i:i + v.shape[1]]) for i in range(2 * r + 1))
+    return v
+
+
+def distance_from(mask, limit):
+    """Distance in cells to the nearest True cell, up to a limit."""
+    d = np.where(mask, 0.0, float(limit))
+    for _ in range(int(limit) + 1):
+        p = np.pad(d, 1, mode='edge')
+        for i in (0, 1, 2):
+            for j in (0, 1, 2):
+                if i != 1 or j != 1:
+                    d = np.minimum(d, p[i:i + d.shape[0], j:j + d.shape[1]] + math.hypot(i - 1, j - 1))
+    return d
+
+
+def limit_slope(h, step):
+    """Lowers points until no neighbour is more than one step lower (measured per grid spacing)."""
+    while True:
+        p = np.pad(h, 1, mode='edge')
+        low = h
+        for i in (0, 1, 2):
+            for j in (0, 1, 2):
+                if i != 1 or j != 1:
+                    low = np.minimum(low, p[i:i + h.shape[0], j:j + h.shape[1]] + step * math.hypot(i - 1, j - 1))
+        if np.abs(low - h).max() < .01:
+            return low
+        h = low
+
+
+def survey():
+    """The stored heights in metres. The survey stops just short of the northern edge, so its last row is repeated."""
+    raw = np.load(GRID_FILE)['heights'] / 10.0
+    first = int(np.argmax((raw != 0).mean(1) > .5))
+    raw[:first] = raw[first]
+    return raw
+
+
+SEA = 1.3            # the coastline is where the ground is this high, in real metres
+SOLID = 2.5          # low ground is only a beach if ground this high is near. Otherwise it is a wave
+BEACH = 15           # how near, in survey points
+
+
+def sea(water):
+    """Triangles ((x, z) * 3) covering the sea: low ground that is connected to the western edge of the map.
+    water: True where the map already has water, one value per survey point."""
+    f = blur(survey(), 1) - SEA
+    def grow(m):
+        p = np.pad(m, 1)
+        return m | p[2:, 1:-1] | p[:-2, 1:-1] | p[1:-1, 2:] | p[1:-1, :-2]
+    land = f >= SOLID - SEA
+    for _ in range(BEACH):
+        land = grow(land) & (f >= 0)
+    f = np.where(land, f, np.minimum(f, -.5))
+    open_, found = (f < 0) & ~water, np.zeros(f.shape, bool)
+    found[:, 0] = open_[:, 0]
+    while True:
+        more = grow(found) & open_
+        if (more == found).all():
+            break
+        found = more
+    near = grow(grow(found))
+    f = np.where(near & water, -1.0, np.where(grow(found), f, 1.0))   # overlaps the river and docks a little
+    out = []
+    def place(r, c):
+        return (BOUNDS[0] + c * RAW, BOUNDS[1] + r * RAW)
+    def fill(r, c, sizes):
+        n = sizes[0]
+        part = f[r:r + n + 1, c:c + n + 1]
+        if (part >= 0).all():
+            return
+        if (part < 0).all():
+            ring = [(r, c), (r, c + n), (r + n, c + n), (r + n, c)]
+        elif n > 1:
+            for i in range(r, r + n, sizes[1]):
+                for j in range(c, c + n, sizes[1]):
+                    fill(i, j, sizes[1:])
+            return
+        else:   # the coastline crosses this square
+            ring, corners = [], [(r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c)]
+            for a, b in zip(corners, corners[1:] + corners[:1]):
+                if f[a] < 0:
+                    ring.append(a)
+                if (f[a] < 0) != (f[b] < 0):
+                    t = f[a] / (f[a] - f[b])
+                    ring.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        p = [place(*q) for q in ring]
+        out.extend((p[0], p[i], p[i + 1]) for i in range(1, len(p) - 1))
+    for r in range(0, f.shape[0] - 1, 50):   # blocks as large as a tile where possible
+        for c in range(0, f.shape[1] - 1, 50):
+            fill(r, c, (50, 25, 5, 1))
+    return out
+
+
+class Terrain:
+    """Height of the ground. Between grid points it is made of flat triangles, exactly as in src/city/terrain.ts."""
+
+    def __init__(self, water):
+        """water: True where there is water, one value per survey point."""
+        raw = survey()
+        river = water & (raw < 4)
+        step = int(GRID / RAW)
+        h = blur(np.where(river, 0, np.maximum(raw, 0)), BLUR / RAW)[::step, ::step] * SCALE
+        self.river = river[::step, ::step]
+        d = distance_from(self.river, math.ceil(SHORE[1] / GRID)) * GRID
+        t = np.clip((d - SHORE[0]) / (SHORE[1] - SHORE[0]), 0, 1)
+        rise = t * t * (3 - 2 * t)
+        # limiting the slope leaves sharp creases, which feel like bumps: round them off and check again
+        for _ in range(3):
+            h = blur(limit_slope(h * rise, STEEPEST * GRID), ROUND / GRID)
+        self.use((h * rise / UNIT).round() * UNIT, GRID)
+
+    def corners(self, x, z):
+        """The three grid points around each place, and how much each counts."""
+        u, v = np.clip((x - self.x0) / self.grid, 0, self.cols - 1.001), np.clip((z - self.z0) / self.grid, 0, self.rows - 1.001)
+        i, j = u.astype(int), v.astype(int)
+        u, v, k, up = u - i, v - j, j * self.cols + i, (u - i > v - j)
+        return (np.stack([k, np.where(up, k + 1, k + self.cols), k + self.cols + 1], 1),
+                np.where(up[:, None], np.stack([1 - u, u - v, v], 1), np.stack([1 - v, v - u, u], 1)))
+
+    def level(self, left, right, weight):
+        """Changes the ground as little as possible so that roads are level from side to side.
+        left, right: points (n,2) on the two edges of a road, weight: how much each pair counts."""
+        h, n, wide = self.h.ravel(), self.h.size, np.hypot(*(left - right).T)
+        (a, wa), (b, wb) = self.corners(*left.T), self.corners(*right.T)
+        points, share = np.hstack([a, b]), np.hstack([wa, -wb]) / wide[:, None]
+        free, weight = h > 0, weight * EVEN
+        def bend(v):
+            p = np.pad(v.reshape(self.h.shape), 1, mode='edge')
+            return (4 * p[1:-1, 1:-1] - p[2:, 1:-1] - p[:-2, 1:-1] - p[1:-1, 2:] - p[1:-1, :-2]).ravel()
+        def across(v):
+            return np.bincount(points.ravel(), (share * (weight * (share * v[points]).sum(1))[:, None]).ravel(), n)
+        size = np.bincount(points.ravel(), (share ** 2 * weight[:, None]).ravel(), n) + .01 + 20 * SMOOTH
+        move, rest = np.zeros(n), -across(h) * free   # least squares, solved with conjugate gradients
+        z = rest / size
+        q, was = z.copy(), rest @ z
+        for _ in range(250):
+            f = (across(q) + .01 * q + SMOOTH * bend(bend(q))) * free
+            k = was / (q @ f)
+            move += k * q; rest -= k * f
+            z = rest / size
+            now = rest @ z
+            q, was = z + now / was * q, now
+        self.use((np.maximum(h + move, 0).reshape(self.h.shape) / UNIT).round() * UNIT, self.grid)
+
+    def use(self, h, grid):
+        self.h, self.grid = h, grid
+        self.x0, self.z0 = BOUNDS[:2]
+        self.rows, self.cols = h.shape
+        self.list = self.h.tolist()
+        self.slope_z, self.slope_x = np.gradient(self.h, grid)
+
+    def coarse(self):
+        """The same ground with fewer points, for tiles in the distance."""
+        t = Terrain.__new__(Terrain)
+        h = self.h[::FAR, ::FAR].copy()
+        if self.water is not None:   # as in Terrain.height in the game
+            r, c = (np.minimum((np.arange(n) * self.grid * FAR / self.water_cell).astype(int), m - 1) for n, m in zip(h.shape, self.water.shape))
+            h[self.water[np.ix_(r, c)] & (h < POND)] = WATER
+        t.use(h, self.grid * FAR)
+        return t
+
+    def at(self, x, z):
+        u, v = (x - self.x0) / self.grid, (z - self.z0) / self.grid
+        i, j = min(max(int(u), 0), self.cols - 2), min(max(int(v), 0), self.rows - 2)
+        u -= i; v -= j
+        a, b = self.list[j], self.list[j + 1]
+        if u > v:
+            return a[i] + u * (a[i + 1] - a[i]) + v * (b[i + 1] - a[i + 1])
+        return a[i] + v * (b[i] - a[i]) + u * (b[i + 1] - b[i])
+
+    water, water_cell = None, 1.0   # True where there is water, set by export_map.py
+
+    def wet(self, x, z):
+        if self.water is None:
+            return self.over_river(x, z)
+        i, j = int((z - self.z0) / self.water_cell), int((x - self.x0) / self.water_cell)
+        return 0 <= i < self.water.shape[0] and 0 <= j < self.water.shape[1] and bool(self.water[i, j]) and self.at(x, z) < POND
+
+    def bottom(self, x, z):
+        """Where something that stands here has to reach down to: the ground, or below the water."""
+        return WATER - .5 if self.wet(x, z) else self.at(x, z)
+
+    def over_river(self, x, z):
+        return bool(self.river[min(max(round((z - self.z0) / self.grid), 0), self.rows - 1), min(max(round((x - self.x0) / self.grid), 0), self.cols - 1)])
+
+    def many(self, x, z):
+        u, v = (np.asarray(x) - self.x0) / self.grid, (np.asarray(z) - self.z0) / self.grid
+        i, j = np.clip(u.astype(int), 0, self.cols - 2), np.clip(v.astype(int), 0, self.rows - 2)
+        u, v = u - i, v - j
+        a, b, c, d = self.h[j, i], self.h[j, i + 1], self.h[j + 1, i], self.h[j + 1, i + 1]
+        return np.where(u > v, a + u * (b - a) + v * (d - b), a + v * (c - a) + u * (d - c))
+
+
+    def leaning(self, x, z):
+        """Smoothed slope at each point, packed into one int16 for the lighting. Unpacked in materials.ts."""
+        u, v = np.clip((x - self.x0) / self.grid, 0, self.cols - 1.001), np.clip((z - self.z0) / self.grid, 0, self.rows - 1.001)
+        i, j = u.astype(int), v.astype(int)
+        u, v = u - i, v - j
+        a, b = ((s[j, i] * (1 - u) + s[j, i + 1] * u) * (1 - v) + (s[j + 1, i] * (1 - u) + s[j + 1, i + 1] * u) * v for s in (self.slope_x, self.slope_z))
+        return ((a * 200).round().clip(-127, 127) * 256 + (b * 200).round().clip(-127, 127)).astype(np.int16)
+
+
+if __name__ == '__main__':
+    convert()
