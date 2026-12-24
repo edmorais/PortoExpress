@@ -1,0 +1,119 @@
+import type { Roads, Water } from './roads.ts';
+import type { Terrain } from './terrain.ts';
+import { UNIT, WATER, isMarking, type TileData } from './tileFormat.ts';
+
+/** Surfaces that lean less than this can be driven on, others are walls. Also in tools/export_map.py. */
+export const LEVEL = 0.35;
+/** Triangles are looked up in squares of this size, in the units of the tile. */
+const CELL = 4 / UNIT;
+/** Triangles belong to the tile of their middle, and can reach this far into the next one. */
+const MARGIN = 16;
+/** Cracks up to about this wide between triangles do not matter. */
+const CRACK = 0.02 / UNIT;
+
+interface Drawn { corners: Int16Array; start: Uint32Array; items: Uint32Array; gone: Uint8Array }
+type Shape = Pick<TileData, 'structures' | 'rim' | 'cut'>;
+
+/**
+ * The surface you see is the surface you drive on: heights come from the drawn triangles of roads, ramps,
+ * tunnels and land in the tiles that are loaded.
+ */
+export class Ground {
+  private tiles = new Map<string, { shape: Shape; sorted?: Drawn }>();
+  private size: number;
+  private squares: number;
+  private side: number;
+  private terrain: Terrain;
+  private water: Water;
+  private roads: Roads;
+
+  constructor(tileSize: number, terrain: Terrain, water: Water, roads: Roads) {
+    this.size = tileSize;
+    this.squares = Math.round(tileSize / terrain.grid);
+    this.side = Math.ceil((tileSize + 2 * MARGIN) / UNIT / CELL);
+    this.terrain = terrain;
+    this.water = water;
+    this.roads = roads;
+  }
+
+  add(key: string, { structures, rim, cut }: TileData) { this.tiles.set(key, { shape: { structures, rim, cut } }); }
+  remove(key: string) { this.tiles.delete(key); }
+
+  /** Height of the highest surface under a point, looking down from height y. */
+  surface(x: number, z: number, y: number): number {
+    let h = this.drawn(x, z, y);
+    if (h > -Infinity) return h;
+    if (this.water.at(x, z)) return WATER;
+    for (const [dx, dz] of [[0.08, 0], [-0.08, 0], [0, 0.08], [0, -0.08]]) h = Math.max(h, this.drawn(x + dx, z + dz, y));
+    return h > -Infinity ? h : this.roads.surface(x, z, y);
+  }
+
+  /** The same, but -Infinity where nothing is drawn. */
+  drawn(x: number, z: number, y: number): number {
+    const { size } = this, ix = Math.floor(x / size), iz = Math.floor(z / size), u = x - ix * size, v = z - iz * size;
+    let best = -Infinity;
+    for (let i = u < MARGIN ? -1 : 0; i <= (u > size - MARGIN ? 1 : 0); i++) {
+      for (let j = v < MARGIN ? -1 : 0; j <= (v > size - MARGIN ? 1 : 0); j++) {
+        const tile = this.tiles.get(`${ix + i}_${iz + j}`);
+        if (!tile) continue;
+        tile.sorted ??= this.sort(tile.shape);
+        best = Math.max(best, highest(tile.sorted, this.side, (u - (i + 0.5) * size) / UNIT, (v - (j + 0.5) * size) / UNIT, y / UNIT) * UNIT);
+      }
+    }
+    const land = this.terrain.at(x, z);
+    if (land > best && land <= y) {
+      const { grid } = this.terrain, c = Math.floor(u / grid), r = Math.floor(v / grid), gone = this.tiles.get(`${ix}_${iz}`)?.sorted?.gone;
+      if (!gone?.[(r * this.squares + c) * 2 + (u - c * grid > v - r * grid ? 0 : 1)]) best = land;
+    }
+    return best;
+  }
+
+  /** Sorts the level triangles of a tile into squares. */
+  private sort({ structures: { position: p, color, index }, rim, cut }: Shape): Drawn {
+    const { side } = this, corners: number[] = [], half = this.size / 2 / UNIT + MARGIN / UNIT;
+    const take = (q: Int16Array, a: number, b: number, c: number) => {
+      const ux = q[b] - q[a], uy = q[b + 1] - q[a + 1], uz = q[b + 2] - q[a + 2], vx = q[c] - q[a], vy = q[c + 1] - q[a + 1], vz = q[c + 2] - q[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (Math.abs(ny) < 4 || Math.abs(ny) < LEVEL * Math.hypot(nx, ny, nz)) return;
+      if (ny > 0) corners.push(q[a], q[a + 1], q[a + 2], q[b], q[b + 1], q[b + 2], q[c], q[c + 1], q[c + 2]);
+      else corners.push(q[a], q[a + 1], q[a + 2], q[c], q[c + 1], q[c + 2], q[b], q[b + 1], q[b + 2]);
+    };
+    for (let i = 0; i < index.length; i += 3) if (!isMarking(color[index[i] * 4 + 3])) take(p, index[i] * 4, index[i + 1] * 4, index[i + 2] * 4);
+    for (let i = 0; i < rim.length; i += 12) take(rim, i, i + 4, i + 8);
+    const cell = (v: number) => Math.max(0, Math.min(side - 1, Math.floor((v + half) / CELL)));
+    const each = (visit: (cell: number, triangle: number) => void) => {
+      for (let t = 0; t < corners.length; t += 9) {
+        const x0 = cell(Math.min(corners[t], corners[t + 3], corners[t + 6]) - CRACK), x1 = cell(Math.max(corners[t], corners[t + 3], corners[t + 6]) + CRACK);
+        const z0 = cell(Math.min(corners[t + 2], corners[t + 5], corners[t + 8]) - CRACK), z1 = cell(Math.max(corners[t + 2], corners[t + 5], corners[t + 8]) + CRACK);
+        for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) visit(j * side + i, t);
+      }
+    };
+    const start = new Uint32Array(side * side + 1);
+    each((c) => { start[c + 1]++; });
+    for (let c = 0; c < side * side; c++) start[c + 1] += start[c];
+    const items = new Uint32Array(start[side * side]), fill = start.slice();
+    each((c, t) => { items[fill[c]++] = t; });
+    const gone = new Uint8Array(this.squares * this.squares * 2);
+    for (const t of cut) gone[t] = 1;
+    return { corners: Int16Array.from(corners), start, items, gone };
+  }
+}
+
+/** Height of the highest triangle at a point that is not above y, all in the units and position of the tile. */
+function highest({ corners: c, start, items }: Drawn, side: number, x: number, z: number, y: number): number {
+  const half = (side * CELL) / 2, cell = Math.floor((z + half) / CELL) * side + Math.floor((x + half) / CELL);
+  let best = -Infinity;
+  for (let k = start[cell]; k < start[cell + 1]; k++) {
+    const t = items[k];
+    const ax = c[t], az = c[t + 2], bx = c[t + 3], bz = c[t + 5], cx = c[t + 6], cz = c[t + 8];
+    // twice the areas of the three triangles that the point makes with the edges
+    const wc = (bz - az) * (x - ax) - (bx - ax) * (z - az), wa = (cz - bz) * (x - bx) - (cx - bx) * (z - bz), wb = (az - cz) * (x - cx) - (ax - cx) * (z - cz);
+    if (wa < 0 && wa < -CRACK * Math.hypot(cx - bx, cz - bz)) continue;
+    if (wb < 0 && wb < -CRACK * Math.hypot(ax - cx, az - cz)) continue;
+    if (wc < 0 && wc < -CRACK * Math.hypot(bx - ax, bz - az)) continue;
+    const ay = c[t + 1], by = c[t + 4], cy = c[t + 7];
+    const h = Math.max(Math.min(ay, by, cy), Math.min(Math.max(ay, by, cy), (wa * ay + wb * by + wc * cy) / (wa + wb + wc)));
+    if (h > best && h <= y) best = h;
+  }
+  return best;
+}

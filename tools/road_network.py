@@ -40,6 +40,8 @@ EXTRA_WAYS = [
 ]
 VERGE = .4           # raised roads without pavements have this much room between asphalt and barrier
 VIADUCT = 6.0        # roads higher than this stand on pillars, not on a bank
+APART = .25          # roads side by side that differ more in height than this are kept apart by a wall
+NARROWEST = 2.05     # room that is always left between the middle of a road and that wall
 STEP = 6.0           # spacing of points on roads that may be raised
 FLAT = .05           # lower than this counts as ground level
 CELL = 25.0
@@ -63,7 +65,7 @@ class Level:
 
 
 class Edge:
-    __slots__ = ('a', 'b', 'kind', 'link', 'half', 'full', 'layer', 'bridge', 'way', 'lanes', 'open', 'tunnel', 'covered', 'filled')
+    __slots__ = ('a', 'b', 'kind', 'link', 'half', 'full', 'layer', 'bridge', 'way', 'lanes', 'open', 'tunnel', 'covered', 'filled', 'limit')
 
     def __init__(self, a, b, way, w):
         self.a, self.b, self.way = a, b, w
@@ -71,6 +73,7 @@ class Edge:
         self.covered = False      # underground, with the surface intact above it
         self.open = self.bridge   # nothing solid underneath
         self.filled = False       # was a bridge, now ordinary ground
+        self.limit = None         # narrowed beside another road: widths at a (left, right) and at b (left, right)
 
 
 class Network:
@@ -103,7 +106,58 @@ class Network:
                 for e in own:
                     e.full = max(e.full, e.half + VERGE)
         self.index()
+        self.keep_apart()
         self.open_undersides()
+
+    def keep_apart(self):
+        """Where two roads run side by side at different heights, and their asphalt would overlap, each one ends
+        at a line between them. self.beside_wall: (way, point on it, side) -> (width, height of the other road, whether
+        that one is in a cutting). Side 0 is left, 1 is right, seen along the way."""
+        self.beside_wall, self.tight = {}, 0
+        for w, (line, info, first) in enumerate(self.ways):
+            if not any(self.h[a] for a in line):
+                continue
+            found, close = {}, {}
+            for i, a in enumerate(line):
+                around = [self.edges[first + j] for j in (i - 1, i) if 0 <= j < len(line) - 1]
+                if not any(self.h[e.a] or self.h[e.b] for e in around):
+                    continue
+                e = around[-1]
+                own, (x, z), (dx, dz) = {self.edges[j].way for j in self.links[a]}, self.pos[a], self.direction(e)
+                r = max(o.full for o in around)
+                for j in {j for k in (-1, 0, 1) for j in self.near(x - dz * r * k, z + dx * r * k)}:
+                    f = self.edges[j]
+                    if f.way in own or f.covered != e.covered:
+                        continue
+                    (x0, z0), (x1, z1), (fx, fz) = self.pos[f.a], self.pos[f.b], self.direction(f)
+                    t = ((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2)
+                    d, y = self.distance(f, x, z)
+                    if not -.02 <= t <= 1.02 or abs(dx * fx + dz * fz) < .85 or d >= r + f.full or abs(y - self.y[a]) >= CLEARANCE - .8:
+                        continue
+                    apart = abs(y - self.y[a]) > APART
+                    if d < 2 * NARROWEST:
+                        self.tight += apart
+                        continue
+                    split = min(max(d * e.half / (e.half + f.half), NARROWEST), d - NARROWEST) - .15
+                    side = int(-dz * (x0 + (x1 - x0) * t - x) + dx * (z0 + (z1 - z0) * t - z) > 0)
+                    into = found if apart else close
+                    if split < min(r, into.get((i, side), (99,))[0]):
+                        into[i, side] = (split, y, self.sunken(f))
+            for i in range(1, len(line) - 1):   # no single gaps
+                for s in (0, 1):
+                    p, q = found.get((i - 1, s)), found.get((i + 1, s))
+                    if p and q and (i, s) not in found:
+                        found[i, s] = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, p[2])
+            for i, s in list(found):   # the wall starts gently, one point earlier
+                for k in (i - 1, i + 1):
+                    if (k, s) in close:
+                        found.setdefault((k, s), close[k, s])
+            for (i, s), v in found.items():
+                self.beside_wall[w, i, s] = v
+            for i in range(len(line) - 1):
+                e = self.edges[first + i]
+                if any((k, s) in found for k in (i, i + 1) for s in (0, 1)):
+                    e.limit = tuple(tuple(min(e.full, found.get((k, s), (99,))[0]) for s in (0, 1)) for k in (i, i + 1))
 
     def drop_idle_bridges(self):
         """The game has no railways. Bridges with only tracks, a path or a stream below them become ordinary
@@ -333,6 +387,11 @@ class Network:
             close = abs(t - s) * math.sqrt(len2) < 1.2
             if close:
                 s = t
+            if e.limit:
+                off = ((z - z0) * dx - (x - x0) * dz) / math.sqrt(len2)
+                p, q = (v[off > 0] for v in e.limit)
+                if abs(off) > p + (q - p) * max(0.0, min(1.0, t)) + .02:
+                    continue
             r, low, high = self.h[e.a] + (self.h[e.b] - self.h[e.a]) * s, min(self.h[e.a], self.h[e.b]), max(self.h[e.a], self.h[e.b])
             if r < 0 if low >= 0 else high <= 0 < r:
                 r = 0.0   # just past its end, a ramp does not go on through the ground
@@ -350,6 +409,47 @@ class Network:
                 w = (1 - d / reach) ** 2 * (1 if close else .02) + 1e-5
                 total += v * w; weight += w
         return total / weight if weight else y
+
+    def surfaces(self, points, y):
+        """The same as blended, for many points at once: an array of x, z and one of heights."""
+        if not hasattr(self, 'near_raised'):
+            self.near_raised = {k: np.array([i for i in v if self.h[self.edges[i].a] or self.h[self.edges[i].b]], int) for k, v in self.grid.items()}
+            es, pick = self.edges, lambda f: np.array([f(e) for e in self.edges], float)
+            self.flat = {'a': np.array([self.pos[e.a] for e in es]), 'b': np.array([self.pos[e.b] for e in es]), 'full': pick(lambda e: e.full), 'half': pick(lambda e: e.half),
+                         'ha': pick(lambda e: self.h[e.a]), 'hb': pick(lambda e: self.h[e.b]), 'ya': pick(lambda e: self.y[e.a]), 'yb': pick(lambda e: self.y[e.b]),
+                         'fa': pick(lambda e: self.firm[e.a]), 'fb': pick(lambda e: self.firm[e.b]),
+                         'limit': np.array([[v for p in e.limit for v in p] if e.limit else [99.0] * 4 for e in es])}
+        none = np.zeros(0, int)
+        near = [self.near_raised.get(k, none) for k in zip((points[:, 0] // CELL).tolist(), (points[:, 1] // CELL).tolist())]
+        n = np.array([len(v) for v in near])
+        at, e = np.repeat(np.arange(len(points)), n), np.concatenate(near) if len(near) else none
+        f, p, g = self.flat, points[at], self.terrain.many(points[:, 0], points[:, 1])[at]
+        d = f['b'][e] - f['a'][e]
+        length = np.hypot(d[:, 0], d[:, 1])
+        rel = p - f['a'][e]
+        t = (rel * d).sum(1) / length ** 2
+        s = t.clip(0, 1)
+        dist, reach = np.hypot(*(rel - d * s[:, None]).T), f['full'][e] + .2
+        close = np.abs(t - s) * length < 1.2
+        off = (rel[:, 1] * d[:, 0] - rel[:, 0] * d[:, 1]) / length
+        side, w = (off > 0).astype(int), f['limit'][e]
+        i = np.arange(len(e))
+        lp, lq = w[i, side], w[i, 2 + side]
+        ok = (dist <= reach) & (np.abs(off) <= lp + (lq - lp) * s + .02)
+        s = np.where(close, t, s)
+        ha, hb = f['ha'][e], f['hb'][e]
+        low, high, r = np.minimum(ha, hb), np.maximum(ha, hb), ha + (hb - ha) * s
+        r = np.where(np.where(low >= 0, r < 0, (high <= 0) & (r > 0)), 0, r)
+        k = np.where(r > 0, (f['fa'][e] + (f['fb'][e] - f['fa'][e]) * s).clip(0, 1), (-r / 3).clip(0, 1))
+        k = np.where(r > 0, k, k * k * (3 - 2 * k))
+        up = r * (k + (1 - k) * np.minimum(1, (reach - dist) / (reach - np.minimum(f['half'][e], f['full'][e] - SHOULDER))))
+        r = np.where(r > 0, up, r)
+        v = g + r + k * (f['ya'][e] + (f['yb'][e] - f['ya'][e]) * s - g - r)
+        v = np.where(r > 0, np.maximum(g, v), np.minimum(g, v))
+        ok &= np.abs(v - y[at]) < 1.5
+        weight = np.where(ok, (1 - dist / reach) ** 2 * np.where(close, 1, .02) + 1e-5, 0)
+        total = np.bincount(at, weight, len(points))
+        return np.where(total > 0, np.bincount(at, weight * v, len(points)) / np.maximum(total, 1e-12), y)
 
     def direction(self, e):
         (x0, z0), (x1, z1) = self.pos[e.a], self.pos[e.b]
@@ -940,7 +1040,7 @@ class Network:
         grades = sorted((abs(self.y[e.a] - self.y[e.b]) / max(1, math.dist(self.pos[e.a], self.pos[e.b])), i) for i, e in enumerate(self.edges))
         gaps = sorted(((self.y[self.edges[u].a] + self.y[self.edges[u].b] - self.y[self.edges[l].a] - self.y[self.edges[l].b]) / 2, u, l) for u, l in self.crossings)
         print(f'points {len(self.pos)}, edges {len(self.edges)}, {length(self.edges):.0f} km, raised {length(up):.1f} km, highest {max(self.h):.1f} m')
-        print(f'crossings {len(self.crossings)} ({sum((c in set(self.tunnels)) for c in self.crossings)} over tunnels), rounds {self.rounds}, tied pairs {len(self.pairs)}, banks opened {self.blocked}')
+        print(f'crossings {len(self.crossings)} ({sum((c in set(self.tunnels)) for c in self.crossings)} over tunnels), rounds {self.rounds}, tied pairs {len(self.pairs)}, banks opened {self.blocked}, points kept apart {len(self.beside_wall)}, too tight for that {self.tight}')
         print('steepest %', [round(100 * g) for g, _ in grades[-8:]], 'over 12%:', sum(g > .12 for g, _ in grades))
         for g, i in grades[-6:]:
             print('   steep', self.names[self.edges[i].way], [round(v) for v in self.pos[self.edges[i].a]])

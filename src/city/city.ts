@@ -1,7 +1,9 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Material, type Scene } from 'three';
+import type { Ground } from './ground.ts';
 import { buildingMaterial, groundMaterial, landMaterial, structureMaterials, terrainShape } from './materials.ts';
 import { setPoints, type Terrain } from './terrain.ts';
-import { UNIT, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
+import { treeMesh, treeReach } from './trees.ts';
+import { FENCE, TUNNEL_WALL, UNIT, isMarking, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
 import { WallMap } from './walls.ts';
 
 const MAX_REQUESTS = 6;
@@ -9,21 +11,25 @@ const MAX_REQUESTS = 6;
 export const SAFE_DISTANCE = 300;
 /** Tiles further away than this share of the view show their ground in larger pieces. */
 const DETAIL = 0.16;
+/** Trees in tiles closer than this have more corners, and shadows. */
+const CLOSE_TREES = 120;
 
-interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; retryAt: number }
+interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; trees?: Mesh; shrubs?: Mesh; retryAt: number }
 
-/** Sorts triangles: level and sloping ones first, then upright ones. Returns how many index values the first part has. */
-function flatFirst({ position: p, index }: MeshData) {
-  const flat: number[] = [], upright: number[] = [];
+/** Sorts triangles: level and sloping ones first, then upright ones, fences, painted lines and tunnel walls. Returns how many index values each part has. */
+function flatFirst({ position: p, color, index }: MeshData) {
+  const flat: number[] = [], upright: number[] = [], fences: number[] = [], lines: number[] = [], tunnels: number[] = [];
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i] * 4, b = index[i + 1] * 4, c = index[i + 2] * 4;
     const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    (Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz) ? flat : upright).push(index[i], index[i + 1], index[i + 2]);
+    if (color[a + 3] === FENCE) fences.push(index[i], index[i + 1], index[i + 2]);
+    else if (isMarking(color[a + 3])) lines.push(index[i], index[i + 1], index[i + 2]);
+    else if (color[a + 3] === TUNNEL_WALL) tunnels.push(index[i], index[i + 1], index[i + 2]);
+    else (Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz) ? flat : upright).push(index[i], index[i + 1], index[i + 2]);
   }
-  index.set(flat);
-  index.set(upright, flat.length);
-  return flat.length;
+  let at = 0;
+  return [flat, upright, fences, lines, tunnels].map((part) => { index.set(part, at); at += part.length; return part.length; });
 }
 
 /** Loads city tiles around the player and drops them again when they are far away. */
@@ -34,9 +40,13 @@ export class City {
   private scene: Scene;
   private manifest: Manifest;
   private terrain: Terrain;
+  private ground: Ground;
   viewDistance: number;
+  /** Plainer trees without shadows, for weak computers. */
+  simpleTrees = false;
 
-  constructor(scene: Scene, manifest: Manifest, terrain: Terrain, viewDistance: number) {
+  constructor(scene: Scene, manifest: Manifest, terrain: Terrain, ground: Ground, viewDistance: number) {
+    this.ground = ground;
     this.terrain = terrain;
     this.scene = scene;
     this.manifest = manifest;
@@ -71,7 +81,13 @@ export class City {
       if (s.state === 'ready' && d < readyD) { ready = s; readyD = d; }
       if (s.state === 'shown') {
         if (d > this.viewDistance + 500) this.drop(s);
-        else s.far!.visible = !(s.near!.visible = d < this.viewDistance * DETAIL);
+        else {
+          s.far!.visible = !(s.near!.visible = d < this.viewDistance * DETAIL);
+          if (s.trees) {
+            s.trees.visible = !this.simpleTrees && d < CLOSE_TREES;
+            s.shrubs!.visible = !s.trees.visible && d < treeReach();
+          }
+        }
       }
     }
     if (next && this.loading < MAX_REQUESTS) this.fetch(next);
@@ -99,7 +115,7 @@ export class City {
   }
 
   private show(s: Slot) {
-    const { buildings, ground, farGround, structures, buildingSphere, structureSphere } = s.data!;
+    const { buildings, ground, farGround, structures, buildingSphere, structureSphere, trees } = s.data!;
     const group = new Group(), size = this.manifest.tileSize;
     const land = (paint: MeshData, far: boolean) => {
       const part = new Group(), shape = this.terrain.tile(s.ix, s.iz, size, far, s.data!);
@@ -121,15 +137,19 @@ export class City {
     s.far = land(farGround, true);
     for (const [data, sphere, material] of [[buildings, buildingSphere, buildingMaterial], [structures, structureSphere, structureMaterials]] as const) {
       if (!data.index.length) continue;
-      const flat = data === structures ? flatFirst(data) : 0;
+      const parts = data === structures ? flatFirst(data) : [];
       const shape = geometry(data, sphere, data === buildings ? 'base' : undefined);
-      if (data === structures) {
-        if (flat) shape.addGroup(0, flat, 0);
-        if (flat < data.index.length) shape.addGroup(flat, data.index.length - flat, 1);
-      }
+      let from = 0;
+      parts.forEach((n, k) => { if (n) shape.addGroup(from, n, k); from += n; });
       const m = new Mesh(shape, material as Material | Material[]);
       m.castShadow = m.receiveShadow = true;
       group.add(m);
+    }
+    if (trees.length) {
+      s.trees = treeMesh(trees, false);
+      s.shrubs = treeMesh(trees, true);
+      s.trees.castShadow = true;
+      group.add(s.trees, s.shrubs);
     }
     for (const m of [...group.children, ...s.near.children, ...s.far.children]) {
       m.scale.setScalar(UNIT);
@@ -140,6 +160,7 @@ export class City {
     group.add(s.near, s.far);
     this.scene.add(group);
     this.walls.add(s.key, s.data!);
+    this.ground.add(s.key, s.data!);
     s.group = group;
     s.data = undefined;
     s.state = 'shown';
@@ -149,7 +170,8 @@ export class City {
     s.group!.traverse((m) => { if (m instanceof Mesh) m.geometry.dispose(); });
     this.scene.remove(s.group!);
     this.walls.remove(s.key);
-    s.group = s.near = s.far = undefined;
+    this.ground.remove(s.key);
+    s.group = s.near = s.far = s.trees = s.shrubs = undefined;
     s.state = 'none';
   }
 }

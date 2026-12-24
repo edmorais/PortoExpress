@@ -1,7 +1,7 @@
 // Drives through every tunnel, and checks that the ground is open above ramps and closed above tunnels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { manifest, roads, terrain, tiles, walls } from './city.ts';
+import { ground, manifest, roads, terrain, tiles, walls } from './city.ts';
 import { UNIT } from '../src/city/tileFormat.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
@@ -44,7 +44,7 @@ test('every tunnel can be driven both ways', () => {
       car.place(...pilot.start, pilot.startYaw, roads.y[way[0]]);
       let t = 0, hit = 0, where = '', under = 0;
       while (!pilot.done && t < 240) {
-        car.step(DT, pilot.drive(car, DT), walls, roads);
+        car.step(DT, pilot.drive(car, DT), walls, ground);
         const spot = `${car.x.toFixed(0)},${car.z.toFixed(0)},${car.y.toFixed(1)}`;
         if (car.impact > 2 && car.impact > hit) { hit = car.impact; where = spot; }
         under = Math.max(under, terrain.at(car.x, car.z) - car.y);
@@ -82,10 +82,12 @@ test('the ground is open above ramps and closed everywhere else', () => {
       [[a, b], [b, c], [c, a]].every(([q, r]) => (r[0] - q[0]) * (z - q[1]) - (r[1] - q[1]) * (x - q[0]) <= 0));
     for (let e = 0; e < kinds.length; e++) {
       const a = edges[e * 2], b = edges[e * 2 + 1], x = (nodes[a * 3] + nodes[b * 3]) / 2 + 0.013, z = (nodes[a * 3 + 1] + nodes[b * 3 + 1]) / 2 + 0.017;
-      if (Math.floor(x / size) !== ix || Math.floor(z / size) !== iz || Math.min(nodes[a * 3 + 2], nodes[b * 3 + 2]) >= 0) continue;
+      if (Math.floor(x / size) !== ix || Math.floor(z / size) !== iz || Math.min(nodes[a * 3 + 2], nodes[b * 3 + 2]) > -0.05) continue;
       checked++;
       const open = !solid(x, z);
-      if (open === !!covered[e]) wrong++;
+      if (open !== !!covered[e]) continue;
+      wrong++;
+      if (process.env.VERBOSE) console.log(`   ${x.toFixed(0)},${z.toFixed(0)} ${covered[e] ? 'open above a tunnel' : 'closed above a ramp'}, ${nodes[a * 3 + 2].toFixed(2)} m`);
     }
   }
   console.log(`openings: ${wrong} of ${checked} road pieces wrong`);

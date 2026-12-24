@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { parseTile, type Manifest } from '../src/city/tileFormat.ts';
 import { WallMap } from '../src/city/walls.ts';
+import { Ground } from '../src/city/ground.ts';
 import { Roads, Water } from '../src/city/roads.ts';
 import { Terrain } from '../src/city/terrain.ts';
 
@@ -14,8 +15,10 @@ export const water = new Water(read('water.bin'), manifest);
 export const terrain = new Terrain(read('terrain.bin'), read('distant.bin'), manifest, water);
 export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water);
 export const walls = new WallMap(manifest.tileSize);
+/** What the car drives on. */
+export const ground = new Ground(manifest.tileSize, terrain, water, roads);
 export const tiles = manifest.tiles.map(([ix, iz]) => [ix, iz, parseTile(read(`${ix}_${iz}.bin`), manifest.tileSize)] as const);
-for (const [ix, iz, tile] of tiles) walls.add(`${ix}_${iz}`, tile);
+for (const [ix, iz, tile] of tiles) { walls.add(`${ix}_${iz}`, tile); ground.add(`${ix}_${iz}`, tile); }
 
 const { nodes, edges, kinds } = roads, count = kinds.length;
 export const point = (n: number) => [nodes[n * 3], nodes[n * 3 + 1]] as [number, number];

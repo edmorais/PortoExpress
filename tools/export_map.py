@@ -15,11 +15,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import streets
+from greenery import BUSH, Greenery, Mask
 from passages import Passages
-from raised_roads import RaisedRoads
 from road_network import CLASSES, Network
+from road_sheets import RoadSheets
 from shore import Shore
-from sunken_roads import SunkenRoads
 from terrain import DISTANT, FAR, GRID, RAW, WATER, Terrain, sea
 
 FINAL = sys.argv[-1]
@@ -29,9 +29,11 @@ TILE = 500.0
 UNIT = 0.02
 CELL = 10.0
 CELLS = int(TILE / CELL)
-MAGIC = 0x34585050  # "PPX4"
+MAGIC = 0x35585050  # "PPX5"
 BOUNDS = (-6500.0, -4000.0, 6500.0, 4000.0)  # min x, min z, max x, max z
 WATER_CELL = 2.0
+SET_BACK = .08        # distance between walls that would otherwise be in the same plane
+LEVEL = .35           # surfaces that lean less than this can be driven on, others are walls. Also in src/city/ground.ts
 PREFIX = 'portugal.osm.pbf_'
 
 ROAD_AREA = (-6300.0, -3700.0, 6450.0, 3700.0)  # part of the map that has buildings
@@ -110,6 +112,73 @@ def load_buildings():
     return pos, tri, rgba, cx[label[tri[:, 0]]], cz[label[tri[:, 0]]], top[label], label
 
 
+def all_apart(pos, tri, label):
+    """Stepping back can bring a wall in line with another one, and a few buildings cannot step back, because of
+    walls inside them. So this repeats a few times, with the other one of the two moving every second time."""
+    for n in range(7):
+        pos, found = apart(pos, tri, label, -1 if n % 2 else 1)
+        if not found:
+            break
+    return pos
+
+
+def apart(pos, tri, label, order=1):
+    """Buildings that overlap often have walls in the same plane, which would flicker. The smaller one steps back,
+    or with order -1 the larger one. Returns the new positions and how many buildings had such walls."""
+    f, own, count = pos[tri].astype(np.float64), label[tri[:, 0]], label.max() + 1
+    normal = np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0])
+    size = np.linalg.norm(normal, axis=1)
+    wall = (size > 1e-3) & (np.abs(normal[:, 1]) < .05 * size)
+    f, own, normal, size = f[wall], own[wall], normal[wall] / size[wall][:, None], size[wall]
+    angle = np.arctan2(normal[:, 2], normal[:, 0])
+    nx, nz, mid = np.cos(angle), np.sin(angle), f.mean(1)
+    along = (f[:, :, 2] - mid[:, 2:]) * nx[:, None] - (f[:, :, 0] - mid[:, :1]) * nz[:, None]
+    low, high = along.min(1), along.max(1)
+    ends = np.stack([mid[:, 0] - nz * low, mid[:, 2] + nx * low, mid[:, 0] - nz * high, mid[:, 2] + nx * high], 1).tolist()
+    cells = defaultdict(list)
+    keys = (np.round(np.degrees(angle) / 2).astype(int) % 180, *((mid[:, k] // 12).astype(int) for k in (0, 2)))
+    for i, k in enumerate(zip(*(v.tolist() for v in keys))):
+        cells[k].append(i)
+    who, nx_, nz_, beside = own.tolist(), nx.tolist(), nz.tolist(), defaultdict(set)
+    def together(i, j):
+        """True if two walls face the same way in the same plane and cover each other."""
+        c, d, (ax, az, bx, bz), (px, pz, qx, qz) = nx_[i], nz_[i], ends[i], ends[j]
+        if c * nx_[j] + d * nz_[j] < .999:
+            return False
+        s, t = (pz - az) * c - (px - ax) * d, (qz - az) * c - (qx - ax) * d
+        low, high = max(0, min(s, t)), min((bz - az) * c - (bx - ax) * d, max(s, t))
+        if high - low < .2:
+            return False
+        p, q = (px - ax) * c + (pz - az) * d, (qx - ax) * c + (qz - az) * d
+        return min(abs(p + (q - p) * (m - s) / (t - s)) for m in (low, high)) < SET_BACK * .8
+    steps = [(a, x, z) for a in (0, 1) for x in (-1, 0, 1) for z in (-1, 0, 1) if (a, x, z) >= (0, 0, 0)]
+    for (a, x, z), mine in cells.items():
+        for da, dx, dz in steps:
+            for i in mine:
+                for j in cells.get(((a + da) % 180, x + dx, z + dz), ()):
+                    if who[i] != who[j] and together(i, j):
+                        beside[who[i]].add(who[j]); beside[who[j]].add(who[i])
+    area, back = np.bincount(own, size, count), {}
+    for n in sorted(beside, key=lambda n: -area[n] * order):   # the largest stays, its neighbours get other distances
+        taken = {back[m] for m in beside[n] if m in back}
+        back[n] = next(k for k in range(len(taken) + 1) if k not in taken)
+    step = np.zeros(count)
+    for n, k in back.items():
+        step[n] = min(k, 5) * SET_BACK
+    # corners move along the walls that meet there
+    _, spot = np.unique(np.c_[pos[:, [0, 2]].round(2), label], axis=0, return_inverse=True)
+    spot = spot.ravel()
+    corner, facing = spot[tri[wall]].ravel(), np.repeat(np.c_[nx, nz].round(2), 3, 0)
+    corner, facing = (lambda u: (u[:, 0].astype(int), u[:, 1:]))(np.unique(np.c_[corner, facing], axis=0))
+    total = np.stack([np.bincount(corner, facing[:, k], spot.max() + 1) for k in (0, 1)], 1)
+    reach = np.bincount(corner, (facing * total[corner]).sum(1), spot.max() + 1) / np.maximum(1, np.bincount(corner, minlength=spot.max() + 1))
+    move = total * np.minimum(1 / np.maximum(reach, 1e-6), 3 / np.maximum(np.hypot(*total.T), 1e-6))[:, None]
+    out = pos.copy()
+    out[:, [0, 2]] -= (move[spot] * step[label][:, None]).astype(pos.dtype)
+    log('buildings with walls in the same plane', len(beside), 'set back', int((step > 0).sum()))
+    return out, len(beside)
+
+
 def mend_roofs(pos, tri, mat, label):
     """A few buildings with courtyards have holes in their roofs. They get a new, flat one."""
     _, spot = np.unique(np.c_[pos.round(2), label], axis=0, return_inverse=True)
@@ -182,7 +251,8 @@ def stand_on(terrain, pos, label, tunnels):
     above = np.zeros(n, bool)
     for x, z, r in tunnels:
         above |= (x0 < x + r) & (x1 > x - r) & (z0 < z + r) & (z1 > z - r)
-    low = np.where(above[label], np.minimum(base, g - .5), low)
+    above = above[label]
+    low = np.where(above, np.minimum(g - .5, base + tall[label] - .3), low)
     shore = np.zeros(n, bool)
     for i in np.flatnonzero(g < 1).tolist():   # buildings on the edge of a quay go down into the water
         shore[label[i]] = shore[label[i]] or terrain.wet(float(pos[i, 0]), float(pos[i, 2]))
@@ -190,7 +260,7 @@ def stand_on(terrain, pos, label, tunnels):
     out = pos.astype(np.float64)
     out[:, 1] += base
     foot = pos[:, 1] < 1.0
-    out[foot, 1] = np.minimum(out[foot, 1], low[foot])
+    out[foot, 1] = np.where(above[foot], low[foot], np.minimum(out[foot, 1], low[foot]))
     return out, base, low
 
 
@@ -299,6 +369,24 @@ def settle_parts(pos, tri, label, base, terrain, net):
     return out, lowered
 
 
+def undersides(faces, own, use, terrain):
+    """Closes parts of buildings that hang over a street or against another building from below. Returns the
+    triangles, and for each of them a wall of the same part, whose colour it gets."""
+    n = own.max() + 1
+    floor = np.full(n, 1e9); np.minimum.at(floor, own, faces[:, :, 1].min(1))
+    normal = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
+    size = np.linalg.norm(normal, axis=1)
+    wall = np.abs(normal[:, 1]) < .3 * size
+    at_wall = np.full(n, -1); at_wall[own[wall & use]] = np.flatnonzero(wall & use)
+    mid = faces.mean(1)
+    lowest = np.full(n, 1e9); np.minimum.at(lowest, own, terrain.many(mid[:, 0], mid[:, 2]))
+    hangs = (floor > lowest + 1.5) & (floor < 1e8) & (at_wall >= 0)
+    rows = np.flatnonzero(use & hangs[own] & (normal[:, 1] > .3 * size) & (size > 1e-3))
+    below = faces[rows][:, [0, 2, 1]].copy()
+    below[:, :, 1] = floor[own[rows]][:, None]
+    return [tuple(map(tuple, t)) for t in below.tolist()], at_wall[own[rows]].tolist()
+
+
 def point_to_line(x, z, x0, z0, x1, z1):
     dx, dz = x1 - x0, z1 - z0
     t = max(0.0, min(1.0, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)))
@@ -340,6 +428,57 @@ def wall_segments(pos, tri, low, top):
     swap = (s[:, 0] > s[:, 2]) | ((s[:, 0] == s[:, 2]) & (s[:, 1] > s[:, 3]))
     s[swap] = s[swap][:, [2, 3, 0, 1, 4, 5]]
     return np.unique(s, axis=0)
+
+
+def upright(tris, piece=3.0):
+    """The walls that cars can hit, taken from the drawn triangles (n,3,3), so that everything that looks solid is
+    solid: x0, z0, x1, z1, bottom, top. Faces that touch become one wall, in pieces that follow its slope."""
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    size = np.linalg.norm(n, axis=1)
+    steep = (size > 1e-3) & (np.abs(n[:, 1]) < LEVEL * size)
+    t, n = tris[steep], n[steep]
+    d = np.stack([-n[:, 2], n[:, 0]], 1) / np.hypot(n[:, 0], n[:, 2])[:, None]
+    d[(d[:, 0] < -1e-6) | ((np.abs(d[:, 0]) <= 1e-6) & (d[:, 1] < 0))] *= -1
+    flat = t[:, :, [0, 2]]
+    mid = flat.mean(1)
+    s = ((flat - mid[:, None]) * d[:, None]).sum(2)
+    order = np.argsort(s, 1)
+    s, y = np.take_along_axis(s, order, 1), np.take_along_axis(t[:, :, 1], order, 1)
+    ok = s[:, 2] - s[:, 0] > .04
+    s, y, mid, d = s[ok], y[ok], mid[ok], d[ok]
+    a, b = mid + d * s[:, :1], mid + d * s[:, 2:]
+    key = np.round(np.c_[a, b] * 20).astype(np.int64)   # the two halves of a rectangle have the same ends
+    _, group = np.unique(key, axis=0, return_inverse=True)
+    group = group.ravel()
+    parts = np.maximum(1, np.ceil(np.round(np.hypot(*(key[:, 2:] - key[:, :2]).T) / 20, 2) / piece)).astype(int)
+    who = np.repeat(np.arange(len(s)), parts)
+    k = np.arange(len(who)) - np.repeat(np.cumsum(parts) - parts, parts)
+    m = parts[who]
+    at = s[who, 0] + (s[who, 2] - s[who, 0]) * (k + .5) / m   # heights of the triangle in the middle of each piece
+    s, y = s[who], y[who]
+    long = y[:, 0] + (y[:, 2] - y[:, 0]) * (at - s[:, 0]) / (s[:, 2] - s[:, 0])
+    first = at < s[:, 1]
+    u = np.where(first, (at - s[:, 0]) / np.maximum(s[:, 1] - s[:, 0], 1e-9), (at - s[:, 1]) / np.maximum(s[:, 2] - s[:, 1], 1e-9))
+    short = np.where(first, y[:, 0] + (y[:, 1] - y[:, 0]) * u, y[:, 1] + (y[:, 2] - y[:, 1]) * u)
+    low, high = np.minimum(long, short), np.maximum(long, short)
+    order = np.lexsort((low, k, group[who]))
+    who, k, m, low, high = who[order], k[order], m[order], low[order], high[order]
+    g = group[who]
+    # one interval per run of faces that touch above each other
+    code = np.cumsum(np.r_[0, (g[1:] != g[:-1]) | (k[1:] != k[:-1])]) * 1000.0
+    reach = np.maximum.accumulate(high + code)
+    new = np.r_[True, low[1:] + code[1:] > reach[:-1] + .25]
+    start = np.flatnonzero(new)
+    who, k, m, g, low, high = who[start], k[start], m[start], g[start], np.minimum.reduceat(low, start), np.maximum.reduceat(high, start)
+    keep = high - low > .3
+    who, k, m, g, low, high = (v[keep] for v in (who, k, m, g, low, high))
+    # neighbouring pieces of about the same height become one again
+    alone = np.r_[True, (g[1:] != g[:-1]) | (k[1:] != k[:-1] + 1) | (np.round(low[1:] * 4) != np.round(low[:-1] * 4)) | (np.round(high[1:] * 4) != np.round(high[:-1] * 4))]
+    start = np.flatnonzero(alone)
+    last = np.r_[start[1:], len(who)] - 1
+    p, q = a[who[start]], b[who[start]]
+    return np.c_[p + (q - p) * (k[start] / m[start])[:, None], p + (q - p) * ((k[last] + 1) / m[last])[:, None],
+                 np.minimum.reduceat(low, start), np.maximum.reduceat(high, start)]
 
 
 # -------------------------------------------------------------------- roads
@@ -480,18 +619,19 @@ def cut(tris, owner, holes):
     """Removes holes (n,3,2) from triangles (n,3,2)."""
     if not len(holes):
         return tris, owner
-    size = 20.0
+    size = 5.0
     lo, hi = holes.min(1), holes.max(1)
     cells = defaultdict(list)
     for i, (a, b) in enumerate(zip(np.floor(lo / size).astype(int).tolist(), np.floor(hi / size).astype(int).tolist())):
         for cx in range(a[0], b[0] + 1):
             for cz in range(a[1], b[1] + 1):
                 cells[cx, cz].append(i)
-    seen = np.zeros([int((BOUNDS[k + 2] - BOUNDS[k]) / size) + 3 for k in (0, 1)], bool)
-    for cx, cz in cells:
-        seen[int(cx - BOUNDS[0] / size) + 1, int(cz - BOUNDS[1] / size) + 1] = True
-    c0, c1 = ((np.floor(f / size) - np.array(BOUNDS[:2]) / size + 1).astype(int) for f in (tris.min(1), tris.max(1)))
-    near = seen[c0[:, 0], c0[:, 1]] | seen[c1[:, 0], c1[:, 1]] | seen[c0[:, 0], c1[:, 1]] | seen[c1[:, 0], c0[:, 1]]
+    x, z = (np.array(v) - int(b / size) + 1 for v, b in zip(zip(*cells), BOUNDS))
+    seen = np.zeros([int((BOUNDS[k + 2] - BOUNDS[k]) / size) + 4 for k in (0, 1)], int)
+    seen[x, z] = 1
+    seen = seen.cumsum(0).cumsum(1)   # how many cells with holes there are up to each one
+    (ax, az), (bx, bz) = ((np.floor(f / size) - np.array(BOUNDS[:2]) / size + 1).astype(int).clip(1, np.array(seen.shape) - 1).T for f in (tris.min(1), tris.max(1)))
+    near = seen[bx, bz] - seen[ax - 1, bz] - seen[bx, az - 1] + seen[ax - 1, az - 1] > 0
     whole, new, whose = ~near, [], []
     turn = lambda a, b, p: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
     facing = [t if turn(*t) > 0 else t[::-1] for t in holes.tolist()]
@@ -520,7 +660,7 @@ def cut(tris, owner, holes):
         t = tris[i].tolist()
         x0, z0, x1, z1 = min(p[0] for p in t), min(p[1] for p in t), max(p[0] for p in t), max(p[1] for p in t)
         pieces, changed = [t], False
-        for h in {h for cx in range(math.floor(x0 / size), math.floor(x1 / size) + 1) for cz in range(math.floor(z0 / size), math.floor(z1 / size) + 1) for h in cells.get((cx, cz), ())}:
+        for h in sorted({h for cx in range(math.floor(x0 / size), math.floor(x1 / size) + 1) for cz in range(math.floor(z0 / size), math.floor(z1 / size) + 1) for h in cells.get((cx, cz), ())}):
             if lo[h, 0] >= x1 or hi[h, 0] <= x0 or lo[h, 1] >= z1 or hi[h, 1] <= z0:
                 continue
             f, left = facing[h], []
@@ -693,7 +833,7 @@ def solid(points, colours, ox, oz, base=0):
     return pack_mesh(rel.round().astype(np.int16), colours, np.arange(len(points)), base), (hi + lo) / 2 - np.array([ox, 0, oz]), float(np.linalg.norm(hi - lo) / 2)
 
 
-def write_tile(key, bpts, bcol, bbase, spts, scol, ground, far, segs, terrain, opened):
+def write_tile(key, bpts, bcol, bbase, spts, scol, ground, far, segs, terrain, opened, trees):
     ox, oz = (key[0] + .5) * TILE, (key[1] + .5) * TILE
     b, bctr, brad = solid(bpts, bcol, ox, oz, (bbase / UNIT).round().astype(np.int16))
     s, sctr, srad = solid(spts, scol, ox, oz)
@@ -709,6 +849,10 @@ def write_tile(key, bpts, bcol, bbase, spts, scol, ground, far, segs, terrain, o
     if len(left):
         rim[:, :3] = ((np.stack([left[:, 0], terrain.many(left[:, 0], left[:, 1]), left[:, 1]], 1) - [ox, 0, oz]) / UNIT).round()
         rim[:, 3] = terrain.leaning(left[:, 0], left[:, 1])
+    plants = np.zeros((len(trees), 4), np.int16)   # x, y, z and a code for kind, size and colour: see greenery.py
+    if trees:
+        t = np.array(trees)
+        plants[:, :3], plants[:, 3] = ((t[:, :3] - [ox, 0, oz]) / UNIT).round(), t[:, 3]
     grid = [[] for _ in range(CELLS * CELLS)]
     for (cx, cz), i in cells_touched(segs, CELL):
         cx -= key[0] * CELLS; cz -= key[1] * CELLS
@@ -718,8 +862,8 @@ def write_tile(key, bpts, bcol, bbase, spts, scol, ground, far, segs, terrain, o
     start = np.cumsum([0] + [len(c) for c in grid]).astype(np.uint32)
     items = np.array([i for c in grid for i in c], np.uint16).tobytes()
     sg = ((np.array(segs, np.float64).reshape(-1, 6) - [ox, oz, ox, oz, 0, 0]) / UNIT).round().clip(-32767, 32767).astype(np.int16)
-    head = struct.pack('<12I8f8I', MAGIC, *b[3:], *g[3:], *s[3:], len(segs), int(start[-1]), *map(float, bctr), brad, *map(float, sctr), srad, *f[3:], len(rim), len(gone), 0, 0, 0)
-    data = head + b[0] + b[1] + g[0] + g[1] + s[0] + s[1] + f[0] + f[1] + rim.tobytes() + sg.tobytes() + start.tobytes() + b[2] + g[2] + s[2] + f[2] + items + np.array(gone, np.uint16).tobytes()
+    head = struct.pack('<12I8f8I', MAGIC, *b[3:], *g[3:], *s[3:], len(segs), int(start[-1]), *map(float, bctr), brad, *map(float, sctr), srad, *f[3:], len(rim), len(gone), len(plants), 0, 0)
+    data = head + b[0] + b[1] + g[0] + g[1] + s[0] + s[1] + f[0] + f[1] + rim.tobytes() + plants.tobytes() + sg.tobytes() + start.tobytes() + b[2] + g[2] + s[2] + f[2] + items + np.array(gone, np.uint16).tobytes()
     with open(os.path.join(OUT, f'{key[0]}_{key[1]}.bin'), 'wb') as out:
         out.write(data)
     return len(data)
@@ -764,11 +908,10 @@ def main():
     (terrain.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'terrain.bin'))
     log('ground up to', terrain.h.max().round(1), 'm')
     net.report()
-    raised = RaisedRoads(net, ROADS)
-    log('raised road triangles', len(raised.triangles), 'walls', len(raised.walls), 'pillars', raised.pillars)
-    sunken = SunkenRoads(net, ROADS)
-    holes = np.array(sunken.holes, np.float64)
-    log('sunken road triangles', len(sunken.triangles), 'walls', len(sunken.walls), 'portals', sunken.portals, 'openings', len(holes))
+    sheets = RoadSheets(net, ROADS)
+    sheets.furnish()
+    holes = np.array(sheets.holes, np.float64)
+    log('raised and sunken road triangles', len(sheets.triangles), 'pillars', sheets.pillars, 'openings', len(holes))
     nodes, edges = net.simplified()
     # stretches of road that stay on the ground: (points, half width, full width)
     # They carry on under the foot of a ramp, where the ground may show through, and to the start of
@@ -793,8 +936,17 @@ def main():
             layers.append((np.array(tris, np.float64), linear(colour) + (255,)))
     areas = [(area_triangles(name), colour) for name, colour in AREAS if name != 'water']
     paths = [(ribbon(l, w), colour) for name, w, colour in PATHS for line in lines(name) for l in on_land(line, mask)]
-    def paint_all(flat):
-        for tris, colour in areas:
+    green = Greenery((float(scene['lat']), float(scene['lon'])), BOUNDS, ROAD_AREA)
+    wild = [t for tris, _ in areas[:2] for t in tris]
+    parks, skipped = green.painted(wild)
+    log('parks, gardens and pitches', len(parks), 'already green', skipped)
+    def paint_all(flat, least=0):
+        for tris, colour in areas[:2]:
+            paint(tris, colour)
+        for tris, colour in parks:
+            if np.ptp(tris.reshape(-1, 2), axis=0).max() > least:
+                paint(tris, colour)
+        for tris, colour in areas[2:]:
             paint(tris, colour)
         for c in CLASSES:
             for l, half, full in flat[c]:
@@ -826,7 +978,7 @@ def main():
     log('water triangles', len(water), 'shoreline', round(shore.length / 1000, 1), 'km')
     deep = shrink(terrain.water, 8)
     layers = []
-    paint_all(flat_far)
+    paint_all(flat_far, 40)   # without small gardens
     paint(np.concatenate([ponds, water]), dict(AREAS)['water'])
     distant = terrain.coarse()
     (distant.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'distant.bin'))
@@ -849,11 +1001,13 @@ def main():
 
     # building walls, opened where a road passes through them
     flat_pos, tri, rgba, tcx, tcz, top, label = load_buildings()
+    flat_pos = all_apart(flat_pos, tri, label)
     tunnels = [(*net.pos[a], e.half) for e in net.edges if e.covered for a in (e.a, e.b)]
     pos, base, low = stand_on(terrain, flat_pos, label, tunnels)
     shaped, corners = make_way(net, flat_pos, label, base)
     spoiled = turned_over(tri, flat_pos, shaped, label)   # these keep their shape, and get an opening instead
     flat_pos = np.where(np.isin(label, spoiled)[:, None], flat_pos, shaped)
+    flat_pos = all_apart(flat_pos, tri, label)   # buildings moved to the side of a road are in line with each other
     s = wall_segments(flat_pos, tri, base, label)   # building number in place of the height, to find the owner
     tall = np.zeros(label.max() + 1); np.maximum.at(tall, label, flat_pos[:, 1])
     high = np.zeros(label.max() + 1); high[label] = base
@@ -900,6 +1054,8 @@ def main():
         f.write(np.array([round(e[2].half * 10) for e in edges], np.uint8).tobytes())
         f.write(np.array([round(e[2].full * 10) for e in edges], np.uint8).tobytes())
         f.write(np.array([e[2].covered for e in edges], np.uint8).tobytes())
+        # width left and right at both ends, in 5 cm steps, where another road is right beside it. 255 elsewhere
+        f.write(np.array([[round(v * 20) if v < e[2].full else 255 for p in e[2].limit for v in p] if e[2].limit else [255] * 4 for e in edges], np.uint8).tobytes())
     log('road nodes', len(nodes), 'edges', len(edges))
     log('street names and addresses', *streets.write(os.path.join(OUT, 'streets.json'), net, nodes, edges, segs, buckets, terrain))
 
@@ -914,6 +1070,10 @@ def main():
     solid_faces &= ~gone[label[tri[:, 0]]]
     passages = Passages(terrain, faces, label[tri[:, 0]], [tuple(w) for w in marked.tolist()], own.tolist(), nodes, edges, spoiled.tolist())
     solid_faces &= passages.kept
+    below, under = undersides(faces, label[tri[:, 0]], solid_faces, terrain)
+    log('parts of buildings with an underside', len(set(under)), 'triangles', len(below))
+    passages.new += below
+    passages.source += under
     source = np.array(passages.source, int)
     faces = np.concatenate([faces[solid_faces], np.array(passages.new, np.float64).reshape(-1, 3, 3)])
     floors = np.concatenate([floors[solid_faces], floors[source]])
@@ -924,13 +1084,47 @@ def main():
             passages.quad((p[0], low_, p[1]), (q[0], low_, q[1]), (q[0], high_, q[1]), (p[0], high_, p[1]), '#8f8d8a')
     log('buildings with passages', passages.count, 'of which open gaps', passages.gaps, 'kept their shape', len(spoiled), 'removed', int(gone.sum()), 'canopy posts', len(posts))
 
+    # trees, fences and garden walls, where they leave room for everything else
+    blocked, built, near_roads, wet = Mask(BOUNDS, 1.0), Mask(BOUNDS, 1.0), Mask(BOUNDS, 1.0), Mask(BOUNDS, WATER_CELL)
+    built.fill(faces[:, :, [0, 2]])
+    def strips(room):
+        p = [(net.pos[e.a], net.pos[e.b], net.direction(e), e.full + room) for e in net.edges if not e.covered]
+        a, b, d, w = (np.array(v, np.float64) for v in zip(*p))
+        o, s = np.stack([-d[:, 1], d[:, 0]], 1) * w[:, None], d * np.minimum(w, 2)[:, None]
+        c = [a - s - o, a - s + o, b + s + o, b + s - o]
+        return np.concatenate([np.stack([c[0], c[1], c[2]], 1), np.stack([c[0], c[2], c[3]], 1)])
+    near_roads.fill(strips(1.2))
+    blocked.fill(strips(.9))
+    blocked.v |= built.v
+    for tris, _ in paths:
+        blocked.fill(tris)
+    wet.v = terrain.water | water_mask(ponds.tolist())
+    trees = green.trees(terrain, blocked, wet)
+    free = lambda x, z: all(e.covered or net.distance(e, x, z)[0] > e.full + .3 for e in (net.edges[i] for i in net.near(x, z)))
+    trees = trees[[free(x, z) for x, z in trees[:, [0, 2]].tolist()]]   # the strips leave gaps on the outside of bends
+    fences, fence_walls = green.fences(net, terrain, near_roads, built, [l for n, _, _ in PATHS for l in lines(n)], wet)
+    log('trees', len(trees), 'fence triangles', len(fences), 'km', {k: round(v / 1000, 1) for k, v in green.length.items()})
+    trunks = [(x - .15, z, x + .15, z, y - .5, y + 2.5) for x, y, z, code in trees.tolist() if int(code) % 4 != BUSH]
+    trees_in = defaultdict(list)
+    for x, y, z, code in trees.tolist():
+        trees_in[tile_of(x), tile_of(z)].append((x, y, z, code))
+
     walls = defaultdict(list)
-    segs = [tuple(w) for i, w in enumerate(marked.tolist()) if i not in passages.dropped and not gone[own[i]]] + passages.walls
-    segs += raised.walls + sunken.walls
+    built_walls = upright(np.array([t for t, *_ in sheets.triangles + passages.triangles], np.float64)).tolist()
+    # walls of buildings, but not those high above everything that a car can drive on
+    house_walls, high_roads = upright(faces), Mask(BOUNDS, 8.0)
+    raised = np.array([t for t, *_ in sheets.triangles], np.float64)
+    ground_at = terrain.many(*raised.mean(1)[:, [0, 2]].T)
+    high_roads.fill(raised[raised[:, :, 1].max(1) > ground_at + 1][:, :, [0, 2]])
+    high_roads.v = ~shrink(~high_roads.v, 1)
+    x, z = (house_walls[:, 0] + house_walls[:, 2]) / 2, (house_walls[:, 1] + house_walls[:, 3]) / 2
+    house_walls = house_walls[(house_walls[:, 4] < terrain.many(x, z) + 3) | high_roads.at(x, z)]
+    log('walls of roads and passages', len(built_walls), 'of buildings', len(house_walls), 'of fences', len(fence_walls))
+    segs = [tuple(w) for w in built_walls + house_walls.tolist()] + fence_walls + trunks
     for i, k in sorted({(i, (cx // CELLS, cz // CELLS)) for (cx, cz), i in cells_touched(segs, CELL)}):
         walls[k].append(segs[i])
     structure = defaultdict(list)
-    for t, colour, *light in raised.triangles + sunken.triangles + shore.triangles + passages.triangles:
+    for t, colour, *light in sheets.triangles + shore.triangles + passages.triangles + fences:
         structure[tile_of(sum(p[0] for p in t) / 3), tile_of(sum(p[2] for p in t) / 3)].append((t, linear(colour) + (light[0] if light else 255,)))
 
     # tiles
@@ -947,7 +1141,7 @@ def main():
         size = write_tile(k, faces[t].reshape(-1, 3), np.repeat(rgba[t], 3, 0), floors[t].reshape(-1),
                           np.array([p for q, _ in structure.get(k, []) for p in q], np.float64).reshape(-1, 3),
                           np.array([c for _, c in structure.get(k, []) for _ in range(3)], np.uint8).reshape(-1, 4),
-                          ground.get(k), far.get(k), walls.get(k, []), terrain, opened.get(k, ([], [])))
+                          ground.get(k), far.get(k), walls.get(k, []), terrain, opened.get(k, ([], [])), trees_in.get(k, []))
         tiles.append([k[0], k[1], size]); total += size
     with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
         json.dump({'tileSize': TILE, 'bounds': BOUNDS, 'waterCell': WATER_CELL, 'origin': [float(scene['lat']), float(scene['lon'])],

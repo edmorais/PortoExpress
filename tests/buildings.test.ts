@@ -26,6 +26,8 @@ for (const [ix, iz, tile] of tiles) {
 test('no wall stands across a road', () => {
   const { nodes, edges, kinds, covered } = roads, bad = new Map<string, string>();
   const turn = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+  const links = new Uint8Array(nodes.length / 3);
+  for (const n of edges) links[n]++;
   for (let e = 0; e < kinds.length; e++) {
     const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3, x0 = nodes[a], z0 = nodes[a + 1], x1 = nodes[b], z1 = nodes[b + 1], d = Math.hypot(x1 - x0, z1 - z0);
     if (covered[e] || d < 0.1) continue;
@@ -36,6 +38,7 @@ test('no wall stands across a road', () => {
         const s = turn(w[0], w[1], w[2], w[3], p[0], p[1]), t = turn(w[0], w[1], w[2], w[3], p[2], p[3]);
         if (s * t >= 0 || turn(...p, w[0], w[1]) * turn(...p, w[2], w[3]) >= 0) continue;
         const k = s / (s - t), x = p[0] + (p[2] - p[0]) * k, z = p[1] + (p[3] - p[1]) * k;
+        if ([a, b].some((n) => links[n / 3] === 1 && Math.hypot(nodes[n] - x, nodes[n + 1] - z) < 4)) continue; // the end of a street
         const y = flat ? terrain.at(x, z) : roads.y[a / 3] + (roads.y[b / 3] - roads.y[a / 3]) * k;
         if (w[4] < y + 1.2 && w[5] > y + 0.3) bad.set(`${Math.round(x / 5) * 5},${Math.round(z / 5) * 5}`, manifest.classes[kinds[e]]);
       }

@@ -28,7 +28,7 @@ export const TUNING = {
   stepUp: 0.5, // highest edge the car can climb
   gravity: 16,
   hillPull: 6,
-  bodyLow: 0.35, // walls between these heights above the road stop the car
+  bodyLow: 0.45, // walls between these heights above the road stop the car
   bodyHigh: 1.3,
 };
 

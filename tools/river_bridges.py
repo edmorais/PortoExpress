@@ -2,7 +2,8 @@
 import math
 import numpy as np
 
-DECK = 1.0            # thickness of a road deck, as in raised_roads.py
+DECK = 1.0            # thickness of a road deck, as in road_sheets.py
+OUTSIDE, MARKING = 255, 250   # light codes, also in road_sheets.py
 CONCRETE, SHADE, IRON, STONE, RAIL = '#b5aea2', '#8a847a', '#77828c', '#b3a48a', '#77767a'
 
 
@@ -51,17 +52,14 @@ class Bridge:
         for k in (-1, 1):
             self.quad((s0, side + k * w0, low0), (s1, side + k * w1, low1), (s1, side + k * w1, high1), (s0, side + k * w0, high0), colour)
 
-    def column(self, s, side, low, high, long, wide, colour=CONCRETE, spread=0.0, solid=False):
-        """An upright block. spread: how much wider it is at the bottom. solid: cars can hit it."""
+    def column(self, s, side, low, high, long, wide, colour=CONCRETE, spread=0.0):
+        """An upright block. spread: how much wider it is at the bottom."""
         ring = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
         top = [(s + a * long, side + b * wide, high) for a, b in ring]
         foot = [(s + a * (long + spread), side + b * (wide + spread), low) for a, b in ring]
         for i in range(4):
             j = (i + 1) % 4
             self.quad(foot[i], foot[j], top[j], top[i], colour)
-            if solid:
-                p, q = self.at(*foot[i]), self.at(*foot[j])
-                self.roads.walls.append((p[0], p[2], q[0], q[2], low, high))
         self.quad(*top, colour)
 
     def bar(self, p, q, thick, colour=IRON):
@@ -76,15 +74,15 @@ class Bridge:
             c, d = ring[i], ring[(i + 1) % 4]
             self.roads.quad(tuple(a + c), tuple(b + c), tuple(b + d), tuple(a + d), colour)
 
-    def free(self, s, side, long, wide, height):
-        """True if a block here is clear of all roads that pass lower than a height."""
+    def free(self, s, side, long, wide, height, above=-math.inf):
+        """True if a block here is clear of all roads that pass lower than a height, and above another one."""
         net = self.net
         for a in np.linspace(-long, long, 5):
             for b in np.linspace(-wide, wide, max(3, round(wide))):
                 x, _, z = self.at(s + a, side + b, 0)
                 for i in net.near(x, z):
                     d, y = net.distance(net.edges[i], x, z)
-                    if y < height and d < net.edges[i].full + .8:
+                    if above < y < height and d < net.edges[i].full + .8:
                         return False
         return True
 
@@ -123,9 +121,16 @@ def infante(b):
     deep, thick, rise = 4.5, 1.5, 20.0
     crown = b.deck(0) - deep - thick
     arch = lambda s: crown - rise * max(0, s * s - 35 ** 2) / (140 ** 2 - 35 ** 2)
-    for k in range(-9, 9):   # the box below the road: narrower at the bottom
+    def room(k):   # no road passes close below this piece of the box
+        s, low = (k + .5) * 20.5, b.deck((k + .5) * 20.5) - deep
+        return b.free(s, side, 10.25, wide, low + deep - 2, low - 4.5)
+    box = [k for k in range(-9, 9) if room(k)]
+    for k in box:   # the box below the road: narrower at the bottom
         s, t = k * 20.5, (k + 1) * 20.5
         a, c = (b.deck(v) for v in (s, t))
+        for end, y, beyond in ((s, a, k - 1), (t, c, k + 1)):
+            if beyond not in box:
+                b.quad((end, side - wide, y - DECK), (end, side + wide, y - DECK), (end, side + wide - 2, y - deep), (end, side - wide + 2, y - deep), CONCRETE)
         b.quad((s, side - wide + 2, a - deep), (t, side - wide + 2, c - deep), (t, side + wide - 2, c - deep), (s, side + wide - 2, a - deep), SHADE)
         for m in (-1, 1):
             b.quad((s, side + m * wide, a - DECK), (t, side + m * wide, c - DECK), (t, side + m * (wide - 2), c - deep), (s, side + m * (wide - 2), a - deep), CONCRETE)
@@ -140,7 +145,7 @@ def infante(b):
         if s is None:
             s = m * 143
             print('no room for the foot of', b.name, 'at', [round(v) for v in b.at(s, side, 0)])
-        b.column(s, side, b.ground(s, side), arch(140) + thick + .8, 5, 9, STONE, 1.5, True)
+        b.column(s, side, b.ground(s, side), arch(140) + thick + .8, 5, 9, STONE, 1.5)
     b.low, b.high = -147, 147
 
 
@@ -192,7 +197,7 @@ def luis(b):
             if s is None:
                 print('no room for a pier of', b.name, 'at', [round(v) for v in b.at(m * 91, side, 0)])
             else:
-                b.column(s, side, b.ground(s, side), 11.0, 1.8, 1.4, STONE, .3, True)
+                b.column(s, side, b.ground(s, side), 11.0, 1.8, 1.4, STONE, .3)
         if None not in found:
             s, top = sum(found) / 2, b.deck(m * 91) - DECK
             leg = lambda k, a, y: ((found[k > 0] + a * 1.3) + (s + a * 1.4 - found[k > 0] - a * 1.3) * (y - 11) / (top - 11), k * (8.2 - 4 * (y - 11) / (top - 11)), y)
@@ -204,10 +209,12 @@ def luis(b):
                         b.bar(leg(k, a, y0), leg(-k, a, y1), .3)
                 for y in floors[1:-1]:
                     b.bar(leg(-1, a, y), leg(1, a, y), .4)
-    for s in range(-190, 200, 15):   # metro rails
+    b.roads.light = MARKING
+    for s in range(-190, 200, 15):   # metro rails, drawn like the lines on a road
         for o in (-2.45, -1.0, 1.0, 2.45):
             y0, y1 = b.deck(s) + .03, b.deck(s + 15) + .03
             b.quad((s, o - .04, y0), (s + 15, o - .04, y1), (s + 15, o + .04, y1), (s, o + .04, y0), RAIL)
+    b.roads.light = OUTSIDE
     b.low, b.high = -96, 96
 
 

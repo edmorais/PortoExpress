@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WallMap } from '../src/city/walls.ts';
-import { manifest, roads, walls, water } from './city.ts';
+import { ground, manifest, roads, walls, water } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 import { PLACES, position } from '../src/places.ts';
@@ -69,7 +69,7 @@ for (const [from, to] of [['foz', 'campanha'], ['aliados', 'matosinhos'], ['ribe
     car.place(...pilot.start, pilot.startYaw, roads.nearest(...pilot.start, 20)!.y);
     let t = 0, hits = 0, hardest = 0, wet = 0, quiet = 0;
     while (!pilot.done && t < 1800) {
-      car.step(DT, pilot.drive(car, DT), walls, roads);
+      car.step(DT, pilot.drive(car, DT), walls, ground);
       quiet -= DT;
       if (car.impact > 2 && quiet <= 0) { hits++; quiet = 1; hardest = Math.max(hardest, car.impact); if (process.env.VERBOSE) console.log('hit', car.x.toFixed(0), car.z.toFixed(0), car.impact.toFixed(1)); }
       if (car.y < 0.5 && water.at(car.x, car.z) && !roads.onRoad(car.x, car.z, 2)) wet++;

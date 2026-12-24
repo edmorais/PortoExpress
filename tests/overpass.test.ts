@@ -1,7 +1,7 @@
 // Drives over and under every place where a raised road crosses another road.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { follow, manifest, point, roads, terrain, walls } from './city.ts';
+import { follow, ground, manifest, point, roads, terrain, walls } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 
@@ -10,13 +10,18 @@ const { nodes, edges, kinds } = roads, DT = 1 / 120, count = kinds.length;
 function through(e: number, x: number, z: number, h: number) {
   const a = edges[e * 2], b = edges[e * 2 + 1];
   const path = [...follow(e, b, 90).reverse(), ...follow(e, a, 90)];
+  for (let k = 0; k < 2; k++) { // a raised road that ends has a barrier there: stop before it
+    const end = path[0];
+    if (ends.has(end.join())) while (path.length > 3 && Math.hypot(path[0][0] - end[0], path[0][1] - end[1]) < 7) path.shift();
+    path.reverse();
+  }
   const problems: string[] = [];
   for (const route of [path, [...path].reverse()]) {
     const pilot = new Autopilot(route, 14), car = new Car();
     car.place(...pilot.start, pilot.startYaw, heightAt(route[0]));
     let t = 0, near = 99, height = 0, hit = 0, where = '';
     while (!pilot.done && t < 60) {
-      car.step(DT, pilot.drive(car, DT), walls, roads);
+      car.step(DT, pilot.drive(car, DT), walls, ground);
       if (car.impact > 2 && car.impact > hit) { hit = car.impact; where = `${car.x.toFixed(0)},${car.z.toFixed(0)},${car.y.toFixed(1)}`; }
       const d = Math.hypot(car.x - x, car.z - z);
       if (d < near) { near = d; height = car.y; }
@@ -29,6 +34,9 @@ function through(e: number, x: number, z: number, h: number) {
   return problems;
 }
 const heights = new Map<string, number>();
+const links = new Uint8Array(nodes.length / 3), ends = new Set<string>();
+for (const n of edges) links[n]++;
+links.forEach((l, n) => { if (l === 1) ends.add(point(n).join()); });
 for (let n = 0; n < nodes.length / 3; n++) heights.set(point(n).join(), roads.y[n]);
 function heightAt(p: [number, number]) { return heights.get(p.join())!; }
 
@@ -83,7 +91,7 @@ for (const [name, from, to] of [['Arrábida to Freixo', [-760, 1000], [4650, 170
     car.place(...pilot.start, pilot.startYaw, roads.nearest(from[0], from[1], 400, true)!.y);
     let t = 0, hits = 0, high = 0, up = 0, motorway = 0;
     while (!pilot.done && t < 900) {
-      car.step(DT, pilot.drive(car, DT), walls, roads);
+      car.step(DT, pilot.drive(car, DT), walls, ground);
       if (car.impact > 2) hits++;
       const above = car.y - terrain.at(car.x, car.z);
       high = Math.max(high, above);

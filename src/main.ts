@@ -4,7 +4,9 @@ import { Autopilot } from './car/autopilot.ts';
 import { CarModel } from './car/model.ts';
 import { Car } from './car/physics.ts';
 import { City, SAFE_DISTANCE } from './city/city.ts';
-import { FILL_GAPS, farLandMaterial, setLowDetail } from './city/materials.ts';
+import { Ground } from './city/ground.ts';
+import { FILL_GAPS, farLandMaterial, setLowDetail, smoothFences } from './city/materials.ts';
+import { FULL_REACH, LOW_REACH, setTreeReach, treesSeenFrom } from './city/trees.ts';
 import { Roads, Water } from './city/roads.ts';
 import { Terrain } from './city/terrain.ts';
 import { WATER, type Manifest } from './city/tileFormat.ts';
@@ -37,6 +39,7 @@ fillWords(language(), 'keyboard');
 $('loading-text').textContent = text().loading;
 const canvas = $<HTMLCanvasElement>('view');
 const renderer = new WebGLRenderer({ canvas, antialias: !LEVELS[quality.level].low, stencil: true, powerPreference: params.has('lowpower') ? 'low-power' : 'high-performance' });
+smoothFences(renderer.getContextAttributes().antialias === true);
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
@@ -92,7 +95,7 @@ async function start() {
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), roads = new Roads(roadData, manifest.classes, terrain, water);
   const streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes), marker = new Marker();
-  const city = new City(scene, manifest, terrain, VIEW_DISTANCE);
+  const surfaces = new Ground(manifest.tileSize, terrain, water, roads), city = new City(scene, manifest, terrain, surfaces, VIEW_DISTANCE);
   const land = new Mesh(terrain.far(), farLandMaterial);
   land.renderOrder = 11;
   land.frustumCulled = false;
@@ -152,6 +155,8 @@ async function start() {
       low = level.low;
       setLowDetail(low);
       model.setLowDetail(low);
+      city.simpleTrees = low;
+      setTreeReach(low ? LOW_REACH : FULL_REACH);
       city.viewDistance = fog.far = low ? LOW_VIEW_DISTANCE : VIEW_DISTANCE;
       // at low quality, building shadows are redrawn only when the car has moved on a little
       renderer.shadowMap.autoUpdate = !low;
@@ -207,7 +212,7 @@ async function start() {
     car.load = shift?.load ?? 0;
     marker.root.visible = !!target;
     if (!target) return;
-    marker.place(target.x, target.z, (x, z) => roads.surface(x, z, terrain.at(x, z) + 1.5), shift!.phase === 'deliver');
+    marker.place(target.x, target.z, (x, z) => surfaces.surface(x, z, terrain.at(x, z) + 1.5), shift!.phase === 'deliver');
     if (auto) pilot = new Autopilot(roads.route(car, target)!, 15);
   }
 
@@ -261,8 +266,9 @@ async function start() {
     model.root.rotation.y = yaw;
     model.root.visible = rig.view === 'chase';
     model.update(dt, { speed: car.speed, slope: car.bodySlope, bank: car.bodyBank, lift: car.lift, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3 });
-    rig.update(dt, x, y + car.lift, z, car.bodySlope, yaw, car.speed, input.look, city.walls, (a, b) => roads.surface(a, b, y + 1.5));
+    rig.update(dt, x, y + car.lift, z, car.bodySlope, yaw, car.speed, input.look, city.walls, (a, b) => surfaces.surface(a, b, y + 1.5));
     sky.position.copy(camera.position);
+    treesSeenFrom(camera.position);
     // move the shadow area in whole texels, so shadow edges do not shimmer
     const texel = 180 / 2048, fx = x - Math.sin(yaw) * 45, fz = z - Math.cos(yaw) * 45;
     if (!low || shadowTiles !== city.shown || Math.hypot(sun.target.position.x - fx, sun.target.position.z - fz) > 20) {
@@ -308,12 +314,12 @@ async function start() {
       left += dt;
       while (left >= STEP) {
         Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
-        car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, roads);
+        car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, surfaces);
         if (car.impact > 2) { input.rumble(car.impact / 15); shift?.hit(car.impact); }
         shift?.update(STEP, car);
         left -= STEP;
       }
-      car.suspend(dt, roads);
+      car.suspend(dt, surfaces);
     } else log.stalls++;
 
     const [x0, z0, x1, z1] = manifest.bounds;
@@ -371,7 +377,7 @@ async function start() {
     open('start');
   }
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, marker, map, startShift, tick } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, marker, map, startShift, tick } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

@@ -1,7 +1,7 @@
 // Drives over every road bridge across the Douro, and the ones at Leça and Cais das Pedras, both ways.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { follow, roads, walls } from './city.ts';
+import { follow, ground, roads, walls } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 
@@ -33,7 +33,7 @@ for (const [name, x, z, length, low, high, twoWay] of bridges) {
       let t = 0, worst = 0, where = '', near = 99, level = 0, jolt = 0, bump = '', before = 0;
       while (!pilot.done && t < 400) {
         const y = car.y;
-        car.step(DT, pilot.drive(car, DT), walls, roads);
+        car.step(DT, pilot.drive(car, DT), walls, ground);
         const climb = (car.y - y) / DT, at = `${car.x.toFixed(0)},${car.z.toFixed(0)},${car.y.toFixed(1)}`;
         if (t > 1 && Math.abs(climb - before) > jolt) { jolt = Math.abs(climb - before); bump = at; }
         before = climb;

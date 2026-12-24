@@ -38,7 +38,8 @@ export class CameraRig {
       clear = Math.min(clear, walls.firstHit(x, z, x + sx * (full + 0.5) + sz * side, z + sz * (full + 0.5) - sx * side, h + 2.2));
     }
     const room = Math.max(1.6, clear * (full + 0.5) - 0.5);
-    this.distance += (room - this.distance) * (1 - Math.exp(-(room < this.distance ? 18 : 3) * dt));
+    // at once when a wall is in between, because walls cannot be seen from inside
+    this.distance = room < full - 0.01 && room < this.distance ? room : this.distance + (room - this.distance) * (1 - Math.exp(-3 * dt));
     const near = 1 - (this.distance - 1.6) / (full - 1.6);
     cam.position.set(x + sx * this.distance, h + 2.35 + 0.9 * Math.max(0, near) - slope * this.distance * 0.7, z + sz * this.distance);
     cam.position.y = Math.max(cam.position.y, ground(cam.position.x, cam.position.z) + 0.9);

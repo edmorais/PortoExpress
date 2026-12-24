@@ -13,7 +13,7 @@ npm run map     # exports blender/Porto.blend to public/city (about three minute
 npm run dev     # then open http://localhost:5173
 ```
 
-`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings. `npm run build` makes the version to upload, in `dist/`.
+`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, and that everything that looks like a wall stops the car. `npm run build` makes the version to upload, in `dist/`.
 
 If Blender is not found, set the `BLENDER` environment variable to the full path of the program.
 
@@ -49,6 +49,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 ## Road data
 
 `data/porto-roads.json` holds the streets from OpenStreetMap. `node tools/fetch-osm.mjs` downloads a newer copy.
+`data/porto-green.json` holds the trees, parks, walls and fences, also from OpenStreetMap. `node tools/fetch-green.mjs` downloads a newer copy.
 `tools/streets.py` exports the street names and makes up the addresses.
 `python tools/road_network.py` reports on road heights and crossings without running Blender.
 

@@ -31,6 +31,8 @@ export class Roads {
   readonly full: Uint8Array;
   /** 1 for tunnels, which have the street surface above them. */
   readonly covered: Uint8Array;
+  /** Width left and right at both ends of an edge that has another road right beside it, in 5 cm steps. 255: full width. */
+  private limit: Uint8Array;
   private raised = new Map<number, number[]>();
   /** How level the road is at each node: 0 leans with the ground, 1 is as level as a bridge. */
   private firm: Float32Array;
@@ -52,6 +54,7 @@ export class Roads {
     this.half = new Uint8Array(buffer, at + nEdges, nEdges);
     this.full = new Uint8Array(buffer, at + nEdges * 2, nEdges);
     this.covered = new Uint8Array(buffer, at + nEdges * 3, nEdges);
+    this.limit = new Uint8Array(buffer, at + nEdges * 4, nEdges * 4);
     this.speed = classes.map((c) => SPEED[c] ?? 5);
 
     const { nodes, edges } = this;
@@ -95,6 +98,12 @@ export class Roads {
   /** Whether a piece of road belongs to the main network, from which you can get everywhere. */
   connected(edge: number) { return !!this.main[this.edges[edge * 2]]; }
 
+  /** Whether a ramp, bridge or tunnel begins at a node. */
+  ramp(node: number): boolean {
+    for (let i = this.firstLink[node]; i < this.firstLink[node + 1]; i++) if (this.nodes[this.other(this.links[i], node) * 3 + 2]) return true;
+    return false;
+  }
+
   private other(edge: number, node: number) {
     const a = this.edges[edge * 2];
     return a === node ? this.edges[edge * 2 + 1] : a;
@@ -137,6 +146,7 @@ export class Roads {
       const t = ((x - n[a]) * ex + (z - n[a + 1]) * ez) / len2, inside = Math.max(0, Math.min(1, t));
       const d = Math.hypot(x - n[a] - ex * inside, z - n[a + 1] - ez * inside), reach = this.full[e] / 10 + 0.2;
       if (d > reach) continue;
+      if (this.beyondLimit(e, t, ((z - n[a + 1]) * ex - (x - n[a]) * ez) / Math.sqrt(len2))) continue;
       const beyond = Math.abs(t - inside) * Math.sqrt(len2);
       const s = beyond < 1.2 ? t : inside, flat = Math.min(this.half[e], this.full[e] - 12) / 10; // SHOULDER
       const low = Math.min(n[a + 2], n[b + 2]), high = Math.max(n[a + 2], n[b + 2]);
@@ -160,6 +170,20 @@ export class Roads {
       weight += found[i + 1];
     }
     return weight ? sum / weight : g;
+  }
+
+  /** Whether a point near an edge belongs to it, and not to a road right beside it. */
+  owns(e: number, x: number, z: number): boolean {
+    const a = this.edges[e * 2] * 3, b = this.edges[e * 2 + 1] * 3, n = this.nodes, ex = n[b] - n[a], ez = n[b + 1] - n[a + 1], len2 = ex * ex + ez * ez;
+    return !this.beyondLimit(e, ((x - n[a]) * ex + (z - n[a + 1]) * ez) / len2, ((z - n[a + 1]) * ex - (x - n[a]) * ez) / Math.sqrt(len2));
+  }
+
+  /** Whether a point beside an edge, off metres to its right, belongs to the road next to it. */
+  private beyondLimit(e: number, t: number, off: number): boolean {
+    const side = off > 0 ? 1 : 0, a = this.limit[e * 4 + side], b = this.limit[e * 4 + 2 + side];
+    if (a === 255 && b === 255) return false;
+    const full = this.full[e] / 10, p = a === 255 ? full : a / 20, q = b === 255 ? full : b / 20;
+    return Math.abs(off) > p + (q - p) * Math.max(0, Math.min(1, t)) + 0.02;
   }
 
   /** Closest point on a road, preferring roads near height y. With connected set, only roads

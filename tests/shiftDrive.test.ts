@@ -8,7 +8,7 @@ import { Shift, seeded, type World } from '../src/game/shift.ts';
 import { Streets } from '../src/game/streets.ts';
 import { DEPOT, LANDMARKS, position } from '../src/places.ts';
 import { address } from '../src/text/index.ts';
-import { manifest, roads, walls } from './city.ts';
+import { ground, manifest, roads, walls } from './city.ts';
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
 const world = (seed: number): World => ({ stops: streets.stops, landmarks: streets.landmarks, plan: (a, b) => roads.plan(a, b), random: seeded(seed) });
@@ -36,7 +36,7 @@ test('the computer can work a shift', () => {
         slowest = Math.max(slowest, performance.now() - began);
         pilot = new Autopilot(route, cruise); since = t;
       }
-      car.step(1 / 120, pilot!.drive(car, 1 / 120), walls, roads);
+      car.step(1 / 120, pilot!.drive(car, 1 / 120), walls, ground);
       if (car.impact > 2) shift.hit(car.impact);
       const began = performance.now();
       shift.update(1 / 120, car);

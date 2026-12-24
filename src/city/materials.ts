@@ -1,4 +1,4 @@
-import { DoubleSide, IncrementStencilOp, EqualStencilFunc, MeshBasicMaterial, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { DoubleSide, FrontSide, IncrementStencilOp, EqualStencilFunc, MeshBasicMaterial, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
 
 const NOISE = /* glsl */ `
 varying vec3 vLocal;
@@ -8,6 +8,10 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }`;
 
+/** Direction a surface faces. Measured from the camera, because places far from the middle of a tile are too rough for it. */
+const FACING = /* glsl */ `
+vec3 facing() { return inverseTransformDirection(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix); }`;
+
 function patch(material: MeshLambertMaterial, colour: string, local = 'position') {
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     shader.vertexShader = shader.vertexShader
@@ -15,6 +19,7 @@ function patch(material: MeshLambertMaterial, colour: string, local = 'position'
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLocal = ${local} * 0.02;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${NOISE}`)
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${FACING}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${colour}`);
   };
   return material;
@@ -35,10 +40,11 @@ function leaning(shader: WebGLProgramParametersWithUniforms) {
 /** Painted walls with simple windows, which give the streets a sense of scale and speed.
  *  Floors are counted from the ground each building stands on (the attribute base). */
 export const buildingMaterial = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true }), /* glsl */ `
-  vec3 wn = normalize(cross(dFdx(vLocal), dFdy(vLocal)));
-  float seed = vColor.a;
+  vec3 wn = facing();
+  float seed = floor(vColor.a * 255.0 + 0.5) / 255.0; // exact: the tiniest difference between pixels would change the random colours
   // worked out for every pixel, because fwidth is unreliable inside an if
-  vec2 uv = vec2(abs(wn.x) > abs(wn.z) ? vLocal.z : vLocal.x, vLocal.y);
+  // the odd factor is for walls at exactly 45 degrees, where neighbouring pixels would disagree
+  vec2 uv = vec2(abs(wn.x) > abs(wn.z) * 1.013 ? vLocal.z : vLocal.x, vLocal.y);
   vec2 cell = uv / vec2(2.1 + seed, 3.1) + vec2(seed * 7.0, 0.0);
   vec2 blur = fwidth(cell), f = fract(cell);
   if (abs(wn.y) < 0.35 && vLocal.y > 0.0) {
@@ -94,7 +100,7 @@ farLandMaterial.customProgramCacheKey = () => 'far';
 
 /**
  * Concrete and asphalt of raised roads and tunnels. The fourth colour value says how a surface is lit:
- * 1 by the sun and sky, 0.5 by the lamps of a tunnel, 0 for a lamp itself. See tools/sunken_roads.py.
+ * 1 by the sun and sky, 0.5 by the lamps of a tunnel, 0 for a lamp itself. See tools/road_sheets.py.
  */
 const structure = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), /* glsl */ `
   float near = 1.0 - smoothstep(0.05, 0.5, length(fwidth(vLocal.xz)));
@@ -113,8 +119,37 @@ structure.onBeforeCompile = (shader, renderer) => {
 const upright = structure.clone();
 upright.onBeforeCompile = structure.onBeforeCompile;
 upright.polygonOffsetFactor = 0;
-/** For the two parts that flatFirst() in city.ts makes. */
-export const structureMaterials = [structure, upright];
+/** Fences: upright bars with gaps between them, which blur into a thin veil further away. */
+const bars = upright.clone();
+bars.onBeforeCompile = (shader, renderer) => {
+  structure.onBeforeCompile(shader, renderer);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+  vec3 side = facing();
+  float along = (abs(side.x) > abs(side.z) * 1.013 ? vLocal.z : vLocal.x) * 6.0, wide = min(fwidth(along), 1.0);
+  float bar = 1.0 - smoothstep(0.17 - wide * 0.5, 0.17 + wide * 0.5, abs(fract(along) - 0.5));
+  diffuseColor.a = mix(bar, 0.32, smoothstep(0.35, 0.9, wide));
+  #ifndef ALPHA_TO_COVERAGE
+    if (diffuseColor.a < 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 2.0, 4.0) > 0.5) discard;
+  #endif
+  outgoingLight = reflectedLight.indirectDiffuse * 2.2; // no shadows on it: a fence would stand in its own
+  if (diffuseColor.a < 0.05) discard; // last, because the lighting compares neighbouring pixels
+  #include <opaque_fragment>`);
+};
+bars.customProgramCacheKey = () => 'bars';
+/** Lines painted on the roads, always just in front of the asphalt. */
+const lines = structure.clone();
+lines.onBeforeCompile = structure.onBeforeCompile;
+lines.polygonOffsetFactor = -2;
+lines.polygonOffsetUnits = -16;
+/** The walls of tunnels. */
+const inside = upright.clone();
+inside.onBeforeCompile = structure.onBeforeCompile;
+inside.side = FrontSide;
+/** For the five parts that flatFirst() in city.ts makes. */
+export const structureMaterials = [structure, upright, bars, lines, inside];
+
+/** With anti-aliasing, bars narrower than a pixel become see-through instead of speckled. */
+export function smoothFences(antialias: boolean) { bars.alphaToCoverage = antialias; }
 
 export function setLowDetail(low: boolean) {
   for (const m of [buildingMaterial, groundMaterial]) {
