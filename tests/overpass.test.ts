@@ -1,7 +1,7 @@
 // Drives over and under every place where a raised road crosses another road.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { follow, ground, manifest, point, roads, terrain, walls } from './city.ts';
+import { clear, follow, ground, limit, manifest, point, roads, terrain, walls } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 
@@ -15,6 +15,7 @@ function through(e: number, x: number, z: number, h: number) {
     if (ends.has(end.join())) while (path.length > 3 && Math.hypot(path[0][0] - end[0], path[0][1] - end[1]) < 7) path.shift();
     path.reverse();
   }
+  clear(path);
   const problems: string[] = [];
   for (const route of [path, [...path].reverse()]) {
     const pilot = new Autopilot(route, 14), car = new Car();
@@ -58,6 +59,7 @@ for (const list of cells.values()) for (const e of list) for (const f of list) {
   if (!det) continue;
   const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / det, s = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / det;
   if (t <= 0 || t >= 1 || s <= 0 || s >= 1) continue;
+  if (!limit.inside(ax, az)) continue;
   const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
   const height = (a: number, b: number, k: number) => // streets on the ground follow every bump between their points
     nodes[a * 3 + 2] || nodes[b * 3 + 2] ? roads.y[a] * (1 - k) + roads.y[b] * k : terrain.at(x, z);
@@ -77,6 +79,15 @@ test('VCI junction at Amial: over and under', () => {
   assert.deepEqual(bad.map(say), []);
 });
 
+test('Avenida de Sidónio Pais is level where Rua de Pedro Hispano passes over it', () => {
+  for (const line of [[[75, -146], [99, -136], [120, -126], [140, -119], [165, -108], [175, -104], [206, -90], [214, -84], [222, -77], [234, -68]], [[125, -135], [107, -141], [76, -152]]]) for (const [x, z] of line) {
+    const p = roads.nearest(x, z, 4)!;
+    assert.ok(Math.abs(p.y - terrain.at(p.x, p.z)) < 0.35, `${(p.y - terrain.at(p.x, p.z)).toFixed(1)} m above the ground at ${x},${z}`);
+  }
+  const over = [...crossings.values()].filter((c) => Math.hypot(c.x - 188, c.z + 99) < 12);
+  assert.ok(over.length && over.every((c) => c.high - c.low > 4.3));
+});
+
 test('all other overpasses', () => {
   const results = check([...crossings.values()]), bad = results.filter((r) => r.over.length || r.under.length);
   console.log(`all: ${results.length} crossings, ${bad.length} with problems (over ${bad.filter((r) => r.over.length).length}, under ${bad.filter((r) => r.under.length).length})`);
@@ -84,7 +95,7 @@ test('all other overpasses', () => {
   assert.deepEqual(bad.map(say), []);
 });
 
-for (const [name, from, to] of [['Arrábida to Freixo', [-760, 1000], [4650, 1700]], ['Freixo to Arrábida', [4650, 1700], [-760, 1000]]] as const) {
+for (const [name, from, to] of [['Arrábida to Freixo', [-701, 989], [4661, 1719]], ['Freixo to Arrábida', [4674, 1731], [-708, 1004]]] as const) {
   test(`along the VCI, ${name}`, () => {
     const route = roads.route({ x: from[0], z: from[1] }, { x: to[0], z: to[1] })!;
     const pilot = new Autopilot(route), car = new Car();

@@ -10,6 +10,8 @@ export const RULES = {
   /** Straight-line distances. */
   collect: [80, 330], deliver: [400, 1600],
   longest: 2600,
+  /** Seconds at typical speeds: anything further takes too much of the shift. */
+  slowest: 240,
   /** Time for a delivery: the route at typical speeds times this, plus a little to set off. */
   slack: 1.3, setOff: 15,
   basePay: 3, perKm: 4,
@@ -155,7 +157,7 @@ export class Shift {
       for (let tries = 0; tries < 12 && ordinary.length + known.length; tries++) {
         const list = known.length && (random() < RULES.landmarks || !ordinary.length) ? known : ordinary;
         const stop = list[Math.floor(random() * list.length)], route = plan(near, stop);
-        if (!route || route.metres > longest * wide || route.metres > 2.4 * Math.hypot(stop.x - near.x, stop.z - near.z) + 200) continue;
+        if (!route || route.metres > longest * wide || route.seconds > RULES.slowest * (wide < 10 ? Math.min(wide, 1.25) : wide) || route.metres > 2.4 * Math.hypot(stop.x - near.x, stop.z - near.z) + 200) continue;
         this.recent = [...this.recent.slice(-8), stop];
         return { stop, plan: route };
       }

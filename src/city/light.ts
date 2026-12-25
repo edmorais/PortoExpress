@@ -49,6 +49,8 @@ export const light = {
   /** Light of street lamps and headlights, seen from above: a picture of the area around the car. See lamps.ts. */
   pools: { value: null as Texture | null }, poolsAt: { value: new Vector3() }, lamp: { value: new Color() },
   room: { value: new Color() }, windows: { value: 0 },
+  /** 1 while there are ink lines. */
+  inked: { value: 0 },
   /** The sky as rivers and the sea show it. */
   mirror: { value: new Color() },
 };
@@ -102,6 +104,7 @@ export function setLight(time: Time, reach: number) {
 const DECLARE = /* glsl */ `#include <shadowmap_pars_fragment>
 uniform sampler2D bands;
 uniform vec3 haze, hazeReach;
+uniform float inked;
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && !defined(NO_SHADOW)
 /** Share of the sunlight that gets to a point. The usual pattern changes from pixel to pixel, which frays clear edges. */
 float sunlit() {
@@ -140,8 +143,11 @@ export function vivid(c: Color) {
   return c.setRGB(more(c.r), more(c.g), more(c.b));
 }
 
-/** Gives a Lambert material this light. reach: how much light of street lamps and of headlights gets to a point (GLSL). */
-export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true) {
+/**
+ * Gives a Lambert material this light. reach: how much light of street lamps and of headlights gets to a point (GLSL).
+ * ground: whether it tells the ink lines, with alpha 0, which of its surfaces one can drive on.
+ */
+export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true, ground = false) {
   const before = material.onBeforeCompile, own = Object.hasOwn(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null, name = own ? '' : before.toString();
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
     before.call(material, shader, renderer);
@@ -151,7 +157,7 @@ export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true)
     shader.vertexShader = top + shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\n  #ifdef USE_COLOR_ALPHA\n  vColor.rgb = ${VIVID('vColor.rgb')};\n  #endif`);
     if (lit) shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec3 poolsAt;\nvarying vec2 vPool;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  vPool = ((modelMatrix * vec4(transformed, 1.0)).xz - poolsAt.xy) * poolsAt.z + 0.5;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vec4 inCity = vec4(transformed, 1.0);\n  #ifdef USE_INSTANCING\n  inCity = instanceMatrix * inCity;\n  #endif\n  vPool = ((modelMatrix * inCity).xz - poolsAt.xy) * poolsAt.z + 0.5;');
     shader.fragmentShader = top + shader.fragmentShader
       .replace('#include <shadowmap_pars_fragment>', DECLARE)
       .replace('#include <lights_fragment_begin>', /* glsl */ `
@@ -164,9 +170,9 @@ export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true)
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = sqrt(gl_FragColor.rgb);')
       .replace('#include <fog_fragment>', /* glsl */ `
   float away = clamp((vFogDepth - hazeReach.x) * hazeReach.y, 0.0, 1.0);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, away * (2.0 - away) * hazeReach.z);`);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, away * (2.0 - away) * hazeReach.z);${ground ? '\n  gl_FragColor.a = 1.0 - inked * step(0.8, dot(normal, hemisphereLights[0].direction));' : ''}`);
   };
-  material.customProgramCacheKey = () => `cartoon ${night} ${reach} ${own?.call(material) ?? name}`;
+  material.customProgramCacheKey = () => `cartoon ${night} ${ground} ${reach} ${own?.call(material) ?? name}`;
   dressed.push(material);
   material.needsUpdate = true;
   return material;

@@ -1,7 +1,7 @@
 // Drives through every tunnel, and checks that the ground is open above ramps and closed above tunnels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ground, manifest, roads, terrain, tiles, walls } from './city.ts';
+import { ground, limit, manifest, roads, terrain, tiles, walls } from './city.ts';
 import { UNIT } from '../src/city/tileFormat.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
@@ -32,12 +32,14 @@ test('every tunnel can be driven both ways', () => {
   const seen = new Set<number>(), bad: string[] = [];
   let count = 0, deepest = 0;
   for (let e = 0; e < kinds.length; e++) {
-    if (!covered[e] || seen.has(e)) continue;
+    if (!covered[e] || seen.has(e) || !limit.inside(...point(edges[e * 2]))) continue;
     const back = [edges[e * 2 + 1], edges[e * 2]];
     onward(back, 90);
     const path = back.reverse();
     onward(path, 90);
     for (let i = 1; i < path.length; i++) for (const f of links.get(path[i])!) if (edges[f * 2] === path[i - 1] || edges[f * 2 + 1] === path[i - 1]) seen.add(f);
+    while (path.length > 3 && limit.distance(...point(path[0])) < 7) path.shift(); // not from inside a barrier
+    while (path.length > 3 && limit.distance(...point(path[path.length - 1])) < 7) path.pop();
     count++;
     for (const way of [path, [...path].reverse()]) {
       const pilot = new Autopilot(way.map(point), 16), car = new Car();

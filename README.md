@@ -1,7 +1,7 @@
 # Porto Express
 
 A browser game about delivering packages by car through the real streets of Porto.
-See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you collect packages and deliver them to real streets before time runs out. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills. The river and the sea lie two metres below the quays.
+See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you collect packages and deliver them to real streets before time runs out. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills, among traffic and parked cars. The river and the sea lie two metres below the quays.
 
 ## Run it
 
@@ -9,11 +9,11 @@ You need Node.js 24 or later, and Blender 5.3 to build the map.
 
 ```
 npm install
-npm run map     # exports blender/Porto.blend to public/city (about twelve minutes)
+npm run map     # exports blender/Porto.blend to public/city (about fifteen minutes)
 npm run dev     # then open http://localhost:5173
 ```
 
-`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, that doors stand on the ground and addresses have one, and that everything that looks like a wall stops the car. `npm run build` makes the version to upload, in `dist/`.
+`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, that doors stand on the ground and addresses have one, that everything that looks like a wall stops the car, that motorways are even and have a barrier in the middle, that traffic flows, keeps to its lanes and stops for the player, that lamp posts are solid and block no street, that people keep to the pavements and are never hit, that every sound is clean and belongs where it is heard, and that no car can get past the edge of the map. `npm run build` makes the version to upload, in `dist/`.
 
 If Blender is not found, set the `BLENDER` environment variable to the full path of the program.
 
@@ -24,6 +24,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 | Steer | A / D or arrows | left stick |
 | Accelerate, brake and reverse | W / S or arrows | RT, LT |
 | Handbrake | Space | A |
+| Horn | H | press the left stick |
 | City map | M | X |
 | Change camera | C | Y |
 | Back to the road | R | View |
@@ -38,6 +39,9 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `?lang=pt` or `?lang=en` sets the language.
 - `?seed=3` always gives the same packages, and `?auto` lets the computer drive the shift.
 - `?time=morning`, `noon`, `dusk` or `night` sets the time of day. While driving, T switches to the next one.
+- `?traffic=0` drives without other cars, and `?traffic=100`, the most there can be, puts more of them around the player. `?auto` and `?drive` have none unless you ask.
+- `?people=0` empties the pavements, and `?people=130` is the most there can be. `?auto` and `?drive` have none unless you ask.
+- `?quiet` starts without sound.
 - `?quality=0` (best) to `?quality=3` (lightest) sets the graphics level.
 - `?drive=foz,campanha&bench` prepares the benchmark in `tools/bench.js`.
 
@@ -51,10 +55,16 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 
 `data/porto-roads.json` holds the streets from OpenStreetMap. `node tools/fetch-osm.mjs` downloads a newer copy.
 `data/porto-green.json` holds the trees, parks, walls and fences, also from OpenStreetMap. `node tools/fetch-green.mjs` downloads a newer copy.
+`data/porto-buildings.json` holds buildings that the Blender map lacks, also from OpenStreetMap. `node tools/fetch-buildings.mjs` downloads a newer copy, and adds buildings whose numbers you give it, such as `way/123`.
 `tools/streets.py` exports the street names and makes up the addresses.
 `tools/facades.py` decides where every building gets its doors, windows, shops, balconies and roof. The game paints them in `src/city/facades.ts`.
-`tools/old_town.py` gives Ribeira and the streets around Aliados their look of around 1900: stone fronts, glazed tiles, iron balconies, and roofs with dormers and domes.
+`tools/old_town.py` gives Ribeira and the streets around Aliados their look of around 1900: stone fronts, glazed tiles, iron balconies, and roofs with dormers and domes. Around them, fewer and fewer buildings have it.
 `src/city/light.ts` holds the cartoon light and its colours for each time of day, and `src/ink.ts` draws the ink lines.
+`data/map-limit.json` is the line where the player has to stop, and the places where motorways turn back. `tools/limits.py` builds the barriers, fences and walls along it, so you can move the line and run `npm run map` again.
+`src/traffic/` holds the other cars: `lanes.ts` works out where they may drive, `traffic.ts` how they drive, and `parked.ts` where they park. `src/quality.ts` sets how many there are.
+`src/people/` holds the people on the pavements: `walks.ts` works out where they can walk, `people.ts` what they do and how they dodge, and `figures.ts` draws them.
+`src/sound/` makes all the sounds: `recipes.ts` says how each is made, `gearbox.ts` what the engine does, `surroundings.ts` what there is to hear at a place, and `sound.ts` mixes them. `LOUD` in `sound.ts` sets how loud each one is.
+`tools/motorways.py` straightens the motorways and shapes their slip roads, and `tools/lane_lines.py` makes their lines, the barrier in the middle and the grass beside them.
 `tools/pavements.py` paints a strip of sidewalk wherever a building stands right beside the road.
 `python tools/road_network.py` reports on road heights and crossings without running Blender.
 

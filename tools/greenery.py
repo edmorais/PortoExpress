@@ -270,8 +270,8 @@ class Greenery:
                 return True
         return False
 
-    def build(self, out, solid, terrain, line, kind, high, thick, colour):
-        if len(line) < 2 or sum(math.dist(a, b) for a, b in zip(line, line[1:])) < 1.5:
+    def build(self, out, solid, terrain, line, kind, high, thick, colour, least=1.5):
+        if len(line) < 2 or sum(math.dist(a, b) for a, b in zip(line, line[1:])) < least:
             return
         points = [line[0]]
         for a, b in zip(line, line[1:]):   # short enough to follow the ground

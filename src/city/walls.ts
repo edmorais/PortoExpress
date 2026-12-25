@@ -2,8 +2,13 @@ import { CELL, UNIT, type TileData } from './tileFormat.ts';
 
 export type WallVisitor = (x0: number, z0: number, x1: number, z1: number, bottom: number, top: number) => void;
 
+/** Calls visit for every post within reach: where it stands, and its foot and top. */
+export type PostFinder = (x: number, z: number, reach: number, visit: (x: number, z: number, bottom: number, top: number) => void) => void;
+
 /** Building walls near a point, looked up from the tiles that are loaded. */
 export class WallMap {
+  /** Lamp posts. Only the car runs into them: they are too thin to block the view. */
+  posts?: PostFinder;
   private tiles = new Map<string, TileData>();
   private tileSize: number;
   private cells: number;

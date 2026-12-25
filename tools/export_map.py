@@ -14,13 +14,17 @@ from mathutils.geometry import delaunay_2d_cdt
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import more_buildings
 import pavements
 import streets
 from facades import Facades
 from greenery import BUSH, Greenery, Mask
+from lane_lines import BANK, VERGE, Motorways
+from lane_lines import GRASS as VERGE_GREEN
+from limits import Limit
 from old_town import city_hall
 from passages import Passages
-from road_network import CLASSES, Network
+from road_network import CLASSES, Network, projector
 from road_sheets import RoadSheets
 from shore import Shore
 from terrain import DISTANT, FAR, GRID, RAW, WATER, Terrain, sea
@@ -94,10 +98,16 @@ def load_buildings():
     _, label = np.unique(label, return_inverse=True)
     pos, label, tri, mat = mend_roofs(pos, tri, mat, label)
     names = [m.name if m else 'wall' for m in me.materials]
-    corners, faces = city_hall(len(pos))   # missing in the map
-    pos = np.concatenate([pos, np.array(corners, pos.dtype)])
-    label = np.concatenate([label, np.full(len(corners), label.max() + 1)])
+    # missing in the map: the City Hall, and other buildings of which it only has some parts
+    corners, faces = city_hall(0)
+    others, more, sizes = more_buildings.shapes(projector(float(bpy.context.scene['lat']), float(bpy.context.scene['lon'])))
+    sizes = [(len(corners), 'civic')] + sizes
+    faces = [[len(pos) + v for v in t] for t in faces + [[len(corners) + v for v in t] for t in more]]
+    added = label.max() + 1
+    label = np.concatenate([label, np.repeat(np.arange(added, added + len(sizes)), [n for n, _ in sizes])])
+    pos = np.concatenate([pos, np.array(corners + others, pos.dtype)])
     tri = np.concatenate([tri, np.array(faces, tri.dtype)])
+    forts = [added + i for i, (_, kind) in enumerate(sizes) if kind == 'fort']
     mat = np.concatenate([mat, np.array([names.index('wall' if len({pos[v, 1] for v in f}) > 1 else 'roof') for f in faces], mat.dtype)])
     nt = len(tri)
     n = label.max() + 1
@@ -117,9 +127,9 @@ def load_buildings():
             hit = mat == names.index(name)
             col[hit] = pal[(s[hit] * len(pal)).astype(int)]
     rgba = np.concatenate([col, (s * 255).astype(np.uint8)[:, None]], 1)
-    log('buildings', n, 'triangles', nt)
+    log('buildings', n, 'of which added', len(sizes), 'triangles', nt)
     top = np.zeros(n); np.maximum.at(top, label, pos[:, 1])
-    return pos, tri, rgba, cx[label[tri[:, 0]]], cz[label[tri[:, 0]]], top[label], label
+    return pos, tri, rgba, cx[label[tri[:, 0]]], cz[label[tri[:, 0]]], top[label], label, forts
 
 
 def all_apart(pos, tri, label):
@@ -344,13 +354,14 @@ def settle_parts(pos, tri, label, base, terrain, net):
     x0, x1, z0, z1 = (f(pos[tri][:, :, k], 1) for k in (0, 2) for f in (np.min, np.max))
     roof = np.flatnonzero(np.ptp(y[tri], axis=1) < 6)
     out, lowered = [], 0
+    stands = floor < 1
     for b in np.flatnonzero((floor > 2) & (floor < 1e8)).tolist():
         mine = np.flatnonzero(label == b)
         low = mine[pos[mine, 1] < floor[b] + .3]
         p, under = pos[low][:, [0, 2]].astype(np.float64), floor[b] + lift[b]
         mid = p.mean(0)
         spots = [mid] + [q + (mid - q) * min(.25, 1 / max(1, np.linalg.norm(mid - q))) for q in (p[np.argmax((p - mid) @ (sx, sz))] for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)))]
-        tops = []
+        tops, inside = [], 0
         for x, z in spots:
             best = None
             for t in roof[(x0[roof] <= x) & (x1[roof] >= x) & (z0[roof] <= z) & (z1[roof] >= z) & (own[roof] != b)].tolist():
@@ -363,6 +374,7 @@ def settle_parts(pos, tri, label, base, terrain, net):
                     h = float(y[tri[t]] @ (u, v, 1 - u - v))
                     if terrain.at(x, z) + 1.5 < h < under + .3 and (best is None or h > best):
                         best = h
+                    inside += h >= under + .3 and stands[own[t]]
             tops.append(best)
         some = [h for h in tops if h is not None]
         if len(some) > 2:
@@ -371,8 +383,8 @@ def settle_parts(pos, tri, label, base, terrain, net):
                 pos[low, 1] = some - lift[b]
                 lowered += 1
             continue
-        if some:
-            continue   # it leans on a building
+        if some or inside:
+            continue   # it leans on a building, or starts inside one
         for x, z in spots[1:]:
             if not any(net.distance(net.edges[i], x, z)[0] < net.edges[i].full + .3 for i in net.near(x, z)):   # not in a street
                 out.append((float(x), float(z), terrain.at(x, z) - .5, float(under)))
@@ -535,9 +547,14 @@ def on_land(line, water):
     return parts if drowned else [line]
 
 
+def wider(w, more):
+    return [v + more for v in w] if isinstance(w, list) else w + more
+
+
 def ribbon(line, w):
-    """Flat strip along a line with mitred bends and rounded ends."""
+    """Flat strip along a line with mitred bends and rounded ends. w: half its width, or a list with that at every point."""
     n = len(line)
+    wide = w if isinstance(w, list) else [w] * n
     dirs = []
     for (x0, z0), (x1, z1) in zip(line, line[1:]):
         d = math.hypot(x1 - x0, z1 - z0)
@@ -552,14 +569,67 @@ def ribbon(line, w):
         else:
             mx, mz = mx / m, mz / m
             k = min(2.0, 1 / max(0.3, mx * -a[1] + mz * a[0]))
-        left.append((x + mx * w * k, z + mz * w * k)); right.append((x - mx * w * k, z - mz * w * k))
+        w = wide[i] * k
+        left.append((x + mx * w, z + mz * w)); right.append((x - mx * w, z - mz * w))
     for i in range(n - 1):
         tris += [(left[i], right[i], right[i + 1]), (left[i], right[i + 1], left[i + 1])]
-    for (x, z), (dx, dz) in ((line[0], (-dirs[0][0], -dirs[0][1])), (line[-1], dirs[-1])):
+    for (x, z), (dx, dz), w in ((line[0], (-dirs[0][0], -dirs[0][1]), wide[0]), (line[-1], dirs[-1], wide[-1])):
         t0 = math.atan2(dz, dx)
         arc = [(x + w * math.cos(t0 + a), z + w * math.sin(t0 + a)) for a in np.linspace(-math.pi / 2, math.pi / 2, 6)]
         tris += [((x, z), arc[i], arc[i + 1]) for i in range(5)]
     return tris
+
+
+def fewer(line, w, off):
+    """The same line and widths with only the points it needs to stay within off metres."""
+    v = np.column_stack([np.array(line, np.float64), w if isinstance(w, list) else [w] * len(line)])
+    keep, todo = {0, len(v) - 1}, [(0, len(v) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        d = v[b] - v[a]
+        t = ((v[a + 1:b, :2] - v[a, :2]) @ d[:2] / max(1e-9, d[:2] @ d[:2])).clip(0, 1)
+        far = np.linalg.norm(v[a + 1:b] - v[a] - t[:, None] * d, axis=1)
+        k = int(far.argmax())
+        if far[k] > off:
+            keep.add(a + 1 + k)
+            todo += [(a, a + 1 + k), (a + 1 + k, b)]
+    v = v[sorted(keep)]
+    return [tuple(p) for p in v[:, :2].tolist()], v[:, 2].tolist() if isinstance(w, list) else w
+
+
+def in_one_layer(ribbons, spacing):
+    """Strips of the same colour that lie over each other, cut along the ground's own triangles (spacing apart)
+    and without the pieces that are hidden under a later strip."""
+    tris, whose = np.array([t for r in ribbons for t in r], np.float64), np.repeat(np.arange(len(ribbons)), [len(r) for r in ribbons])
+    shapes = defaultdict(list)   # what can hide something: the strips' four-sided pieces, by square
+    size = 25.0
+    for i, r in enumerate(ribbons):
+        for (a, b, c), (_, _, d) in zip(r[0:-10:2], r[1:-10:2]):   # the last ten triangles are its round ends
+            q = np.array([a, b, c, d])
+            e = np.roll(q, -1, 0) - q
+            turn = e[:, 0] * np.roll(e, -1, 0)[:, 1] - e[:, 1] * np.roll(e, -1, 0)[:, 0]
+            if not ((turn > 0).all() or (turn < 0).all()):
+                continue
+            q = q if turn[0] > 0 else q[::-1]
+            lo, hi = np.floor(q.min(0) / size).astype(int), np.floor(q.max(0) / size).astype(int)
+            for cx in range(lo[0], hi[0] + 1):
+                for cz in range(lo[1], hi[1] + 1):
+                    shapes[cx, cz].append((i, q))
+    for along, gap in (((1, 0), TILE), ((0, 1), TILE), ((1, 0), spacing), ((0, 1), spacing), ((1, -1), spacing)):
+        tris, whose = split(tris, whose, along, gap)
+    square = np.floor(tris.mean(1) / size).astype(int)
+    order = np.lexsort(square.T)
+    tris, whose, square = tris[order], whose[order], square[order]
+    starts = np.flatnonzero(np.r_[True, (square[1:] != square[:-1]).any(1)])
+    hidden = np.zeros(len(tris), bool)
+    for a, b in zip(starts.tolist(), np.r_[starts[1:], len(tris)].tolist()):
+        for i, q in shapes.get(tuple(square[a].tolist()), ()):
+            e, rest = np.roll(q, -1, 0) - q, tris[a:b, :, None] - q
+            within = (e[:, 0] * rest[..., 1] - e[:, 1] * rest[..., 0] > -1e-6 * np.linalg.norm(e, axis=1)).all((1, 2))
+            hidden[a:b] |= within & (whose[a:b] < i)
+    return tris[~hidden]
 
 
 def dashes(line, junctions):
@@ -930,26 +1000,35 @@ def main():
     (terrain.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'terrain.bin'))
     log('ground up to', terrain.h.max().round(1), 'm')
     net.report()
-    sheets = RoadSheets(net, ROADS)
+    motorways = Motorways(net)
+    sheets = RoadSheets(net, ROADS, motorways.between())
+    flat_lines, raised_lines = motorways.paint(sheets.special)
+    sheets.lines += raised_lines
     sheets.furnish()
+    rails, rail_walls, rail_length = motorways.build(terrain, sheets.guards)
+    log('motorways', {k: v for k, v in net.tidied.items() if k != 'as they were'}, 'between the directions, in metres', rail_length, 'triangles', len(rails), 'lines', len(flat_lines) // 2 + len(raised_lines))
     holes = np.array(sheets.holes, np.float64)
     log('raised and sunken road triangles', len(sheets.triangles), 'pillars', sheets.pillars, 'openings', len(holes))
-    nodes, edges = net.simplified()
+    limit = Limit()
+    nodes, edges = limit.cut(*net.simplified())
+    log('roads cut at the limit of the map', len(limit.nodes) // 2)
     # stretches of road that stay on the ground: (points, half width, full width)
     # They carry on under the foot of a ramp, where the ground may show through, and to the start of
     # a cutting, for its pavements. From far away cuttings are not visible, so there they are painted.
     flat, flat_far = {c: [] for c in CLASSES}, {c: [] for c in CLASSES}
-    for flat_, deep, (line, info, first) in ((f, d, w) for f, d in ((flat, -1), (flat_far, -99)) for w in net.ways):
-        run = [line[0]]
+    for flat_, deep, w, (line, info, first) in ((f, d, *w) for f, d in ((flat, -1), (flat_far, -99)) for w in enumerate(net.ways)):
+        run, halves = [0], net.halves[w]
+        def add():
+            if len(run) > 1:
+                half = [halves[k] for k in run] if halves else info[2]
+                flat_[info[0]].append(([net.pos[line[k]] for k in run], half, half if halves else info[3]))
         for i, (a, b) in enumerate(zip(line, line[1:])):
             if deep < min(net.h[a], net.h[b]) < .5 and not net.edges[first + i].covered:
-                run.append(b)
+                run.append(i + 1)
             else:
-                if len(run) > 1:
-                    flat_[info[0]].append(([net.pos[n] for n in run], info[2], info[3]))
-                run = [b]
-        if len(run) > 1:
-            flat_[info[0]].append(([net.pos[n] for n in run], info[2], info[3]))
+                add()
+                run = [i + 1]
+        add()
     junctions = {net.pos[n] for n, l in net.links.items() if len(l) > 2}
 
     # ground, bottom layer first. Tiles store it top layer first: see groundMaterial in src/city/materials.ts
@@ -962,7 +1041,14 @@ def main():
     wild = [t for tris, _ in areas[:2] for t in tris]
     parks, skipped = green.painted(wild)
     log('parks, gardens and pitches', len(parks), 'already green', skipped)
-    def paint_all(flat, least=0):
+    banks = []   # bare land beside motorways is green, also under their bridges. The widest come last
+    for w, (line, info, first) in enumerate(net.ways):
+        if net.halves[w] and not any(net.edges[first + i].covered for i in range(len(line) - 1)):
+            wide = max(net.halves[w]) + BANK[info[1]]
+            banks += [(wide, ribbon(*fewer(l, wide, .4))) for l in on_land([net.pos[a] for a in line], mask)]
+    banks = [tris for _, tris in sorted(banks, key=lambda b: b[0])]
+    def paint_all(flat, spacing, least=0):
+        paint(in_one_layer(banks, spacing), VERGE_GREEN)
         for tris, colour in areas[:2]:
             paint(tris, colour)
         for tris, colour in parks:
@@ -970,9 +1056,15 @@ def main():
                 paint(tris, colour)
         for tris, colour in areas[2:]:
             paint(tris, colour)
+        for c in ('trunk', 'motorway'):   # grass beside the motorways, and between their two directions
+            for l, half, full in flat[c]:
+                if isinstance(half, list):
+                    paint(ribbon(*fewer(l, wider(half, VERGE), .15)), VERGE_GREEN)
+        for tris, colour in motorways.ground():
+            paint(tris, colour)
         for c in CLASSES:
             for l, half, full in flat[c]:
-                if full > half:
+                if not isinstance(half, list) and full > half:
                     paint(ribbon(l, full), KERB)
         for tris, colour in paths:
             paint(tris, colour)
@@ -981,7 +1073,7 @@ def main():
                 paint(ribbon(l, half), ROADS[c])
     # the water, without the roads and squares that the map draws over it: they stand on quays and piers
     at_sea = np.r_[np.zeros(len(water), bool), np.ones(len(ocean), bool)]
-    solid_ground = [ribbon(l, full + .3) for c in CLASSES for l, _, full in flat[c]] + [area_triangles(n) for n in ('areas_pedestrian', 'areas_footway', 'areas_steps', 'areas_service')]
+    solid_ground = [ribbon(l, wider(full, .3)) for c in CLASSES for l, _, full in flat[c]] + [area_triangles(n) for n in ('areas_pedestrian', 'areas_footway', 'areas_steps', 'areas_service')]
     land = np.concatenate([np.asarray(t, np.float64).reshape(-1, 3, 2) for t in solid_ground])
     near = shrink(~mask, 8)   # far from any water
     mid = land.mean(1)
@@ -1000,9 +1092,9 @@ def main():
     log('water triangles', len(water), 'shoreline', round(shore.length / 1000, 1), 'km')
     deep = shrink(terrain.water, 8)
     layers = []
-    paint_all(flat_far, 40)   # without small gardens
-    paint(np.concatenate([ponds, water]), dict(AREAS)['water'])
     distant = terrain.coarse()
+    paint_all(flat_far, distant.wide, 40)   # without small gardens
+    paint(np.concatenate([ponds, water]), dict(AREAS)['water'])
     (distant.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'distant.bin'))
     log('rough squares of the distant ground', int(distant.rough.sum()), 'of', distant.rough.size)
     far = lay(layers, distant)   # for distant tiles: larger pieces, no lane markings
@@ -1012,7 +1104,7 @@ def main():
             f.write(np.packbits(m, axis=None, bitorder='little').tobytes())
 
     # building walls, opened where a road passes through them
-    flat_pos, tri, rgba, tcx, tcz, top, label = load_buildings()
+    flat_pos, tri, rgba, tcx, tcz, top, label, forts = load_buildings()
     flat_pos = all_apart(flat_pos, tri, label)
     tunnels = [(*net.pos[a], e.half) for e in net.edges if e.covered for a in (e.a, e.b)]
     pos, base, low = stand_on(terrain, flat_pos, label, tunnels)
@@ -1047,7 +1139,7 @@ def main():
         near = {i for i in buckets.get((x // 20, z // 20), ()) if i not in through and segs[i][4] < y + 1.5 and segs[i][5] > y + .2}
         return min((point_to_line(x, z, *segs[i][:4]) for i in near), default=99)
     for n, (x, z, h) in enumerate(nodes):
-        if len(ends[n]) != 1 or h or ends[n][0][1].covered:
+        if len(ends[n]) != 1 or h or ends[n][0][1].covered or n in limit.nodes:
             continue
         (ox, oz, _), y = nodes[ends[n][0][0]], terrain.at(x, z)
         d = math.dist((x, z), (ox, oz))
@@ -1068,8 +1160,10 @@ def main():
         f.write(np.array([e[2].covered for e in edges], np.uint8).tobytes())
         # width left and right at both ends, in 5 cm steps, where another road is right beside it. 255 elsewhere
         f.write(np.array([[round(v * 20) if v < e[2].full else 255 for p in e[2].limit for v in p] if e[2].limit else [255] * 4 for e in edges], np.uint8).tobytes())
+        # one-way streets, lanes and parked cars: see Network.traffic
+        f.write(np.array([net.traffic(e[2]) for e in edges], np.uint8).T.tobytes())
     log('road nodes', len(nodes), 'edges', len(edges))
-    log('street names and addresses', *streets.write(os.path.join(OUT, 'streets.json'), net, nodes, edges, segs, buckets, terrain))
+    log('street names and addresses', *streets.write(os.path.join(OUT, 'streets.json'), net, nodes, edges, segs, buckets, terrain, limit))
 
     # openings in buildings that roads pass through
     marked = wall_segments(flat_pos, tri, low, label)   # with the building in place of the height
@@ -1104,12 +1198,13 @@ def main():
     if passages.sides:
         beside = [np.concatenate(v) for v in zip(beside, pavements.lining(passages.sides))]
     layers = []
-    paint_all(flat)
+    paint_all(flat, terrain.wide)
     paint(ponds, dict(AREAS)['water'])
     paint(pavements.strips(beside, net, asphalt), KERB)
     for c in ('tertiary', 'secondary', 'primary'):
         for l, _, _ in flat[c]:
             paint(dashes(l, junctions), DASH)
+    paint(flat_lines, DASH)
     wet = np.concatenate([holes.reshape(-1, 3, 2), water])
     ground = lay(layers, terrain, wet, water, deep)
     opened = cut_ground(terrain, wet, deep)
@@ -1130,10 +1225,13 @@ def main():
     for tris, _ in paths:
         blocked.fill(tris)
     wet.v = terrain.water | water_mask(ponds.tolist())
-    trees = green.trees(terrain, blocked, wet)
+    trees = np.concatenate([green.trees(terrain, blocked, wet), limit.trees(terrain, blocked, wet, ROAD_AREA)])
     free = lambda x, z: all(e.covered or net.distance(e, x, z)[0] > e.full + .3 for e in (net.edges[i] for i in net.near(x, z)))
     trees = trees[[free(x, z) for x, z in trees[:, [0, 2]].tolist()]]   # the strips leave gaps on the outside of bends
     fences, fence_walls = green.fences(net, terrain, near_roads, built, [l for n, _, _ in PATHS for l in lines(n)], wet)
+    wet.v = terrain.water   # a car can drive through a stream
+    limit_shapes, limit_walls = limit.build(green, net, terrain, built, wet)
+    log('limit of the map', limit.count, 'triangles', len(limit_shapes))
     log('trees', len(trees), 'fence triangles', len(fences), 'km', {k: round(v / 1000, 1) for k, v in green.length.items()})
     trunks = [(x - .15, z, x + .15, z, y - .5, y + 2.5) for x, y, z, code in trees.tolist() if int(code) % 4 != BUSH]
     trees_in = defaultdict(list)
@@ -1151,21 +1249,21 @@ def main():
     x, z = (house_walls[:, 0] + house_walls[:, 2]) / 2, (house_walls[:, 1] + house_walls[:, 3]) / 2
     house_walls = house_walls[(house_walls[:, 4] < terrain.many(x, z) + 3) | high_roads.at(x, z)]
     log('walls of roads and passages', len(built_walls), 'of buildings', len(house_walls), 'of fences', len(fence_walls))
-    segs = [tuple(w) for w in built_walls + house_walls.tolist()] + fence_walls + trunks
+    segs = [tuple(w) for w in built_walls + house_walls.tolist()] + fence_walls + limit_walls + rail_walls + trunks
     for i, k in sorted({(i, (cx // CELLS, cz // CELLS)) for (cx, cz), i in cells_touched(segs, CELL)}):
         walls[k].append(segs[i])
     # doors, windows, roofs and balconies
     with open(os.path.join(OUT, 'streets.json'), encoding='utf8') as f:
         stops = np.array(json.load(f)['stops'], float).reshape(-1, 6)[:, 2:4] / 10
     own = label[tri[:, 0]]
-    facades = Facades(BOUNDS, faces, rgba, np.concatenate([own[solid_faces], own[source]]), floors[:, 0], int(solid_faces.sum()), terrain, net, stops, linear)
+    facades = Facades(BOUNDS, faces, rgba, np.concatenate([own[solid_faces], own[source]]), floors[:, 0], int(solid_faces.sum()), terrain, net, stops, linear, forts)
     faces, rgba, source, along, grid, door, lines_, small = facades.corners()
     tcx, tcz = tcx[source], tcz[source]
     plans = np.concatenate([np.concatenate([grid, door], 1).copy().view(np.int16).reshape(-1, 4), (lines_ / UNIT).round().clip(-32767, 32767).astype(np.int16)], 1)
     log('walls', facades.count, dict(facades.counts), 'building triangles', len(faces))
 
     structure = defaultdict(list)
-    for t, colour, *light in sheets.triangles + shore.triangles + passages.triangles + fences + facades.rails:
+    for t, colour, *light in sheets.triangles + shore.triangles + passages.triangles + fences + limit_shapes + rails + facades.rails:
         corners = [linear(c) + (light[0] if light else 255,) for c in (colour if isinstance(colour, tuple) else (colour,) * 3)]
         structure[tile_of(sum(p[0] for p in t) / 3), tile_of(sum(p[2] for p in t) / 3)].append((t, corners))
 
@@ -1187,8 +1285,8 @@ def main():
                           ground.get(k), far.get(k), walls.get(k, []), terrain, opened.get(k, ([], [])), trees_in.get(k, []))
         tiles.append([k[0], k[1], size]); total += size
     with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
-        json.dump({'tileSize': TILE, 'bounds': BOUNDS, 'waterCell': WATER_CELL, 'origin': [float(scene['lat']), float(scene['lon'])],
-                   'classes': CLASSES, 'terrainGrid': GRID, 'distantGrid': DISTANT, 'terrainFar': FAR,
+        json.dump({'tileSize': TILE, 'turns': [[[round(v, 2) for v in net.pos[a]] for a in t] for t in net.turns], 'bounds': BOUNDS, 'waterCell': WATER_CELL, 'origin': [float(scene['lat']), float(scene['lon'])],
+                   'limit': limit.line.round(1).ravel().tolist(), 'classes': CLASSES, 'terrainGrid': GRID, 'distantGrid': DISTANT, 'terrainFar': FAR,
                    'rough': [[x // 5 + int(BOUNDS[0] // TILE), z // 5 + int(BOUNDS[1] // TILE)] for z, x in sorted({(int(z) // 5 * 5, int(x) // 5 * 5) for z, x in np.argwhere(distant.rough)})], 'tiles': tiles}, f, separators=(',', ':'))
     if os.path.isdir(FINAL):
         shutil.rmtree(FINAL)

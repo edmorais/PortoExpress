@@ -111,6 +111,8 @@ function highest({ corners: c, start, items }: Drawn, side: number, x: number, z
     if (wa < 0 && wa < -CRACK * Math.hypot(cx - bx, cz - bz)) continue;
     if (wb < 0 && wb < -CRACK * Math.hypot(ax - cx, az - cz)) continue;
     if (wc < 0 && wc < -CRACK * Math.hypot(bx - ax, bz - az)) continue;
+    // a very thin triangle must not go on past its tip
+    if (x < Math.min(ax, bx, cx) - CRACK || x > Math.max(ax, bx, cx) + CRACK || z < Math.min(az, bz, cz) - CRACK || z > Math.max(az, bz, cz) + CRACK) continue;
     const ay = c[t + 1], by = c[t + 4], cy = c[t + 7];
     const h = Math.max(Math.min(ay, by, cy), Math.min(Math.max(ay, by, cy), (wa * ay + wb * by + wc * cy) / (wa + wb + wc)));
     if (h > best && h <= y) best = h;

@@ -13,7 +13,9 @@ const none = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 test('fits the itch.io limits', () => {
   assert.ok(manifest.tiles.length < 900);
-  assert.ok(manifest.tiles.reduce((s, t) => s + t[2], 0) < 400e6);
+  const size = manifest.tiles.reduce((s, t) => s + t[2], 0);
+  console.log(`${manifest.tiles.length} tiles, ${(size / 1e6).toFixed(0)} MB`);
+  assert.ok(size < 430e6); // the limit is 500 MB for everything, and the largest other files need room too
 });
 
 test('every place has a connected road nearby', () => {

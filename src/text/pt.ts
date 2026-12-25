@@ -12,6 +12,8 @@ export const pt: Text = {
   freeDrive: 'Só passear',
   best: (money) => `Melhor turno: ${money}`,
   controls: 'Comandos',
+  sound: (volume) => `Som: ${volume}`,
+  volumes: ['desligado', 'baixo', 'médio', 'alto'],
   paused: 'Em pausa',
   keepDriving: 'Continuar a conduzir',
   endShift: 'Terminar o turno',
@@ -51,8 +53,8 @@ export const pt: Text = {
   total: 'Total',
   again: 'Outro turno',
   hints: {
-    keyboard: 'Conduzir: WASD ou setas · Travão de mão: Espaço · Mapa: M · Câmara: C · Voltar à estrada: R · Menu: Esc',
-    gamepad: 'Direção: manípulo esquerdo · Acelerar: RT · Travar: LT · Travão de mão: A · Mapa: X · Câmara: Y · Voltar à estrada: View · Menu: Start',
+    keyboard: 'Conduzir: WASD ou setas · Travão de mão: Espaço · Mapa: M · Buzina: H · Câmara: C · Voltar à estrada: R · Menu: Esc',
+    gamepad: 'Direção: manípulo esquerdo · Acelerar: RT · Travar: LT · Travão de mão: A · Mapa: X · Buzina: premir o manípulo esquerdo · Câmara: Y · Voltar à estrada: View · Menu: Start',
   },
   items: {
     books: 'Livros', cake: 'Bolo de aniversário', flowers: 'Flores', medicine: 'Medicamentos', tiles: 'Azulejos pintados à mão', crockery: 'Loiça', guitar: 'Guitarra portuguesa',

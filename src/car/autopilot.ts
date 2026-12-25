@@ -10,6 +10,7 @@ export class Autopilot {
   private stuck = 0;
   private reversing = 0;
   private side = 0; // which way it is turning round
+  private yaw = 0;
   recoveries = 0;
 
   constructor(route: [number, number][], cruise = 25) {
@@ -49,7 +50,10 @@ export class Autopilot {
     const limit = Math.min(0.62, Math.atan((2.4 * 11 * 1.15) / Math.max(1, speed * speed)));
     const steer = Math.max(-1, Math.min(1, wheel / limit));
 
-    this.stuck = Math.abs(speed) < 0.5 && !this.done ? this.stuck + dt : 0;
+    // also when it tries to turn round, but only slides along a wall
+    const held = Math.abs(speed) < 0.5 || (this.side !== 0 && Math.abs(car.yaw - this.yaw) < 0.1 * dt);
+    this.yaw = car.yaw;
+    this.stuck = held && !this.done ? this.stuck + dt : 0;
     if (this.stuck > 1.5 && this.reversing <= 0) { this.reversing = 1.4; this.stuck = 0; this.recoveries++; }
     if (this.reversing > 0) {
       this.reversing -= dt;

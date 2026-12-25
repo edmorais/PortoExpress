@@ -60,12 +60,25 @@ function leaning(shader: WebGLProgramParametersWithUniforms) {
 }
 
 /**
+ * Compares the depth of a layer as if it lay some metres lower, without moving it on the screen. Every layer is rounded
+ * by itself. Without this, grass would show wherever a raised road just hides the asphalt but not the grass below it.
+ */
+const deeper = (metres: string) => (shader: WebGLProgramParametersWithUniforms) => {
+  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+  float down = ${metres}, over = dot(cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz, objectNormal) / objectNormal.y;
+  gl_Position.z -= projectionMatrix[3][2] * down / (max(over, 0.3) + down);`);
+};
+/** Asphalt first, then pavements and paths, then grass. */
+const paintDeeper = deeper('(max(color.r, color.b) < 0.14 && color.g < 0.14 ? 0.0 : color.g > color.r * 1.15 ? 0.015 : 0.0075)'), landDeeper = deeper('0.022');
+
+/**
  * Everything drawn after the buildings (ground, then land, then sky) only fills pixels nobody has
  * painted yet. Ground layers come top first, so they never flicker and no pixel is shaded twice.
  * The shape of the ground is drawn first, without colour, so hills hide what is behind them.
+ * They write their depth, because that shape is a little too low and has hairline cracks, which ink.ts would draw.
  */
 export const FILL_GAPS = {
-  depthWrite: false, stencilWrite: true, stencilRef: 0, stencilFunc: EqualStencilFunc, stencilZPass: IncrementStencilOp,
+  stencilWrite: true, stencilRef: 0, stencilFunc: EqualStencilFunc, stencilZPass: IncrementStencilOp,
 } as const;
 
 const paint = patch(new MeshLambertMaterial({ vertexColors: true, ...FILL_GAPS }), /* glsl */ `
@@ -81,17 +94,19 @@ const paint = patch(new MeshLambertMaterial({ vertexColors: true, ...FILL_GAPS }
   }
 `);
 const pattern = paint.onBeforeCompile;
-paint.onBeforeCompile = (shader, renderer) => { pattern(shader, renderer); leaning(shader); };
+paint.onBeforeCompile = (shader, renderer) => { pattern(shader, renderer); leaning(shader); paintDeeper(shader); };
 export const groundMaterial = paint;
 
-/** Sits a touch behind the painted ground, which has the same shape. */
-const BEHIND = { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 } as const;
-export const terrainShape = new MeshBasicMaterial({ colorWrite: false, ...BEHIND });
+/** Sits a touch behind the painted ground, which has the same shape, and 3 cm lower: points are rounded to whole steps of 2 cm. */
+export const terrainShape = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
+terrainShape.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= 1.5;');
+};
 /** The shape of the buildings, also drawn first, so that no wall is painted that another one hides. */
 export const buildingShape = new MeshBasicMaterial({ colorWrite: false });
 /** Bare ground, where nothing is painted. */
-export const landMaterial = new MeshLambertMaterial({ color: vivid(new Color(0xb09c80)), ...FILL_GAPS, ...BEHIND });
-landMaterial.onBeforeCompile = leaning;
+export const landMaterial = new MeshLambertMaterial({ color: vivid(new Color(0xb09c80)), ...FILL_GAPS });
+landMaterial.onBeforeCompile = (shader) => { leaning(shader); landDeeper(shader); };
 /** Rough ground in the distance: always behind everything else, so it never covers anything nearby. */
 export const farLandMaterial = landMaterial.clone();
 farLandMaterial.color.set(0xffffff);
@@ -164,9 +179,13 @@ railings.onBeforeCompile = (shader) => {
 };
 /** Lines painted on the roads, always just in front of the asphalt. */
 const lines = structure.clone();
-lines.onBeforeCompile = structured;
 lines.polygonOffsetFactor = -2;
 lines.polygonOffsetUnits = -16;
+// Level pieces lie 2.5 cm higher than they should: some have the height of the painted ground, and every point is rounded.
+structure.onBeforeCompile = lines.onBeforeCompile = (shader, renderer) => {
+  structured(shader, renderer);
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += 1.25;');
+};
 /** The walls of tunnels. */
 const inside = upright.clone();
 inside.onBeforeCompile = structured;
@@ -178,7 +197,7 @@ export const structureMaterials = [structure, upright, bars, lines, inside];
 export function smoothFences(antialias: boolean) { bars.alphaToCoverage = railings.alphaToCoverage = antialias; }
 
 // everything in the city has the light of light.ts. Fences and railings have no shadows on them: they would stand in their own
-for (const m of [groundMaterial, landMaterial, structure, upright, lines, inside]) cartoon(m);
+for (const m of [groundMaterial, landMaterial, structure, upright, lines, inside]) cartoon(m, 'vec2(1.0)', true, true);
 cartoon(bars, 'vec2(1.0)', false);
 cartoon(railings, 'vec2(1.0)', false);
 cartoon(farLandMaterial, '');

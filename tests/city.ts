@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { parseTile, type Manifest } from '../src/city/tileFormat.ts';
 import { WallMap } from '../src/city/walls.ts';
 import { Ground } from '../src/city/ground.ts';
+import { LampPosts } from '../src/city/lampPosts.ts';
+import { Limit } from '../src/city/limit.ts';
 import { Roads, Water } from '../src/city/roads.ts';
 import { Terrain } from '../src/city/terrain.ts';
 
@@ -14,16 +16,31 @@ export const manifest: Manifest = JSON.parse(Buffer.from(read('manifest.json')).
 export const water = new Water(read('water.bin'), manifest);
 export const terrain = new Terrain(read('terrain.bin'), read('distant.bin'), manifest, water);
 export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water);
+/** The player stops at this line: roads outside are only scenery. */
+export const limit = new Limit(manifest);
 export const walls = new WallMap(manifest.tileSize);
 /** What the car drives on. */
 export const ground = new Ground(manifest.tileSize, terrain, water, roads);
 export const tiles = manifest.tiles.map(([ix, iz]) => [ix, iz, parseTile(read(`${ix}_${iz}.bin`), manifest.tileSize)] as const);
 for (const [ix, iz, tile] of tiles) { walls.add(`${ix}_${iz}`, tile); ground.add(`${ix}_${iz}`, tile); }
 
-const { nodes, edges, kinds } = roads, count = kinds.length;
+/** Street lamps. The car runs into their posts, as in the game. */
+export const lamps = new LampPosts(roads, terrain, walls, manifest.classes);
+walls.posts = lamps.near;
+
+export const { nodes, edges, kinds } = roads;
+const count = kinds.length;
 export const point = (n: number) => [nodes[n * 3], nodes[n * 3 + 1]] as [number, number];
 export const links = new Map<number, number[]>();
 for (let e = 0; e < count; e++) for (const n of [edges[e * 2], edges[e * 2 + 1]]) links.set(n, [...(links.get(n) ?? []), e]);
+
+/** Leaves room at the ends of a route that stops at a barrier. */
+export function clear(path: [number, number][]) {
+  const near = ([x, z]: [number, number]) => limit.distance(x, z) < 7;
+  while (path.length > 3 && near(path[0])) path.shift();
+  while (path.length > 3 && near(path[path.length - 1])) path.pop();
+  return path;
+}
 
 /** Follows the straightest road from an edge, in one direction. */
 export function follow(e: number, from: number, length: number) {

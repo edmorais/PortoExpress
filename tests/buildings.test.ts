@@ -1,7 +1,7 @@
 // Checks that buildings leave room for the roads: streets that pass through a building need an open passage.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { manifest, roads, terrain, tiles } from './city.ts';
+import { limit, manifest, roads, terrain, tiles } from './city.ts';
 import { UNIT } from '../src/city/tileFormat.ts';
 
 const CELL = 20, HALF_CAR = 0.85, size = manifest.tileSize;
@@ -39,6 +39,7 @@ test('no wall stands across a road', () => {
         if (s * t >= 0 || turn(...p, w[0], w[1]) * turn(...p, w[2], w[3]) >= 0) continue;
         const k = s / (s - t), x = p[0] + (p[2] - p[0]) * k, z = p[1] + (p[3] - p[1]) * k;
         if ([a, b].some((n) => links[n / 3] === 1 && Math.hypot(nodes[n] - x, nodes[n + 1] - z) < 4)) continue; // the end of a street
+        if (limit.distance(x, z) < 1.5) continue; // the edge of the map, see limit.test.ts
         const y = flat ? terrain.at(x, z) : roads.y[a / 3] + (roads.y[b / 3] - roads.y[a / 3]) * k;
         if (w[4] < y + 1.2 && w[5] > y + 0.3) bad.set(`${Math.round(x / 5) * 5},${Math.round(z / 5) * 5}`, manifest.classes[kinds[e]]);
       }

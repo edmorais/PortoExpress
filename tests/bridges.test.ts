@@ -1,7 +1,7 @@
-// Drives over every road bridge across the Douro, and the ones at Leça and Cais das Pedras, both ways.
+// Drives over every road bridge across the Douro, and the viaduct at Cais das Pedras, both ways. The bridge at Leça is closed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { follow, ground, roads, walls } from './city.ts';
+import { clear, follow, ground, roads, walls } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 
@@ -17,7 +17,6 @@ const bridges: [string, number, number, number, number, number, boolean][] = [
   ['Luís I, lower deck', 2252, 2532, 200, 4, 7, true],
   ['Luís I, upper deck', 2245, 2503, 600, 36, 39, true],
   ['Cais das Pedras viaduct', 617, 1986, 300, 4, 7, true],
-  ['Leça movable bridge', -4857, -2904, 300, 4, 7, true],
 ];
 
 for (const [name, x, z, length, low, high, twoWay] of bridges) {
@@ -25,7 +24,7 @@ for (const [name, x, z, length, low, high, twoWay] of bridges) {
     const spot = roads.nearest(x, z, 8, false, (low + high) / 2)!;
     assert.ok(spot && Math.abs(spot.y - (low + high) / 2) < 3, 'no bridge here');
     const a = roads.edges[spot.edge * 2], b = roads.edges[spot.edge * 2 + 1];
-    const path = [...follow(spot.edge, b, length).reverse(), ...follow(spot.edge, a, length)];
+    const path = clear([...follow(spot.edge, b, length).reverse(), ...follow(spot.edge, a, length)]);
     for (const route of twoWay ? [path, [...path].reverse()] : [path]) {
       const pilot = new Autopilot(route), car = new Car();
       const [sx, sz] = pilot.start;

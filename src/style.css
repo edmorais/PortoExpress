@@ -69,7 +69,7 @@ body.in-shift .when-free, body:not(.in-shift) .when-shift { display: none; }
 table { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
 th, td { padding: .4rem .6rem .4rem 0; text-align: left; border-bottom: 1px solid #e2d0b4; }
 th:last-child, td:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
-#places { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+#places, .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 #places button { margin: 0; }
 button { width: 100%; padding: .65rem .75rem; border: 2px solid transparent; border-radius: .5rem; background: #f0dfc6; color: inherit; font: inherit; cursor: pointer; }
 button.main { margin-top: 1rem; background: var(--accent); color: #fff; font-weight: 600; }

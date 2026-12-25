@@ -1,15 +1,15 @@
 import type { Controls } from './car/physics.ts';
 
-export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'camera' | 'map' | 'reset' | 'pause' | 'stats' | 'time' | 'back';
+export type Action = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'camera' | 'map' | 'reset' | 'pause' | 'stats' | 'time' | 'back' | 'horn';
 export type Device = 'keyboard' | 'gamepad';
 
 // One table per device, so remapping is easy to add.
 const KEYS: Record<Action, string[]> = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  handbrake: ['Space'], camera: ['KeyC'], map: ['KeyM'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], stats: ['KeyF'], time: ['KeyT'], back: [],
+  handbrake: ['Space'], camera: ['KeyC'], map: ['KeyM'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], stats: ['KeyF'], time: ['KeyT'], back: [], horn: ['KeyH'],
 };
 const PAD: Record<Action, number[]> = {
-  throttle: [7], brake: [6], left: [14], right: [15], handbrake: [0, 5], camera: [3], map: [2], reset: [8], pause: [9], stats: [], time: [], back: [1],
+  throttle: [7], brake: [6], left: [14], right: [15], handbrake: [0, 5], camera: [3], map: [2], reset: [8], pause: [9], stats: [], time: [], back: [1], horn: [10],
 };
 const ACTIONS = Object.keys(KEYS) as Action[];
 
@@ -18,6 +18,8 @@ export class Input {
   /** Actions that started this frame. */
   readonly pressed = new Set<Action>();
   look = 0;
+  /** Held down. */
+  horn = false;
   /** One menu step this frame, from the stick or d-pad. */
   menuStep = 0;
   confirm = false;
@@ -57,6 +59,7 @@ export class Input {
     const c = this.controls;
     c.throttle = key('throttle'); c.brake = key('brake');
     c.steer = key('right') - key('left'); c.handbrake = !!key('handbrake');
+    this.horn = !!key('horn');
     this.look = 0; this.menuStep = 0; this.confirm = false;
     this.pressed.clear();
     for (const a of ACTIONS) if (KEYS[a].some((k) => this.edges.has(k))) this.pressed.add(a);
@@ -74,6 +77,7 @@ export class Input {
     if (go > 0.05) c.throttle = go;
     if (stop > 0.05) c.brake = stop;
     if (value('handbrake') > 0.5) c.handbrake = true;
+    if (value('horn') > 0.5) this.horn = true;
     this.look = deadzone(pad.axes[2] ?? 0, 0, 0.2).x;
     for (const a of ACTIONS) if (PAD[a].some((i) => down[i] && !this.padBefore[i])) this.pressed.add(a);
     this.confirm = down[0] && !this.padBefore[0];

@@ -15,12 +15,18 @@ export class Ink {
       fragmentShader: /* glsl */ `varying vec2 p; uniform sampler2D picture; uniform highp sampler2D depth; uniform vec2 texel; uniform float near;
       const vec3 INK = vec3(0.111, 0.096, 0.172);
       float at(float x, float y) { return 1.0 - texture2D(depth, p + texel * vec2(x, y)).r; }
+      float bent(float c, float l, float r, float u, float d) { return max(abs(l + r - 2.0 * c), abs(u + d - 2.0 * c)) / max(c, 1e-5); }
+      // A single pixel that is further away than those on both sides looks through a crack between two pieces of ground.
+      float closed(float c, float side, float beyond) { return side < c * 0.8 && abs(beyond - c) < c * 0.12 ? 0.5 * (c + beyond) : side; }
       void main() {
         float c = at(0.0, 0.0), l = at(-1.0, 0.0), r = at(1.0, 0.0), u = at(0.0, 1.0), d = at(0.0, -1.0);
         float away = near / max(c, 1e-6);                          // metres
-        float bend = max(abs(l + r - 2.0 * c), abs(u + d - 2.0 * c)) / max(c, 1e-5);
-        float line = smoothstep(0.006, 0.03, bend) * smoothstep(170.0, 20.0, away);
-        gl_FragColor = vec4(mix(texture2D(picture, p).rgb, INK, line * 0.9), 1.0);
+        float bend = bent(c, l, r, u, d);
+        if (bend > 0.1 && away < 170.0) bend = bent(c, closed(c, l, at(-2.0, 0.0)), closed(c, r, at(2.0, 0.0)), closed(c, u, at(0.0, 2.0)), closed(c, d, at(0.0, -2.0)));
+        vec4 colour = texture2D(picture, p);
+        // Seen from a car, a seam of a few centimetres in a road looks like an edge. Such surfaces have alpha 0 (see light.ts), and get lines at real steps only.
+        float line = smoothstep(mix(0.08, 0.006, colour.a), mix(0.16, 0.03, colour.a), bend) * smoothstep(170.0, 20.0, away);
+        gl_FragColor = vec4(mix(colour.rgb, INK, line * 0.9), 1.0);
       }`,
     }));
     m.frustumCulled = false;

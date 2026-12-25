@@ -1,0 +1,485 @@
+/**
+ * People on the pavements around the player. They walk along the streets, turn corners, wait at the kerb and cross, stop
+ * for a chat, and always get out of the way of the player's car: they see where it is going, and jump aside in time.
+ */
+import type { Surface } from '../car/physics.ts';
+import type { WallMap } from '../city/walls.ts';
+import type { ParkedCar } from '../traffic/parked.ts';
+import type { Body, Vehicle } from '../traffic/traffic.ts';
+import type { Link, Place, Walks } from './walks.ts';
+
+/** walk: along the pavement. wait: at the kerb. cross: over the street. stand: looking around or chatting. flee: out of the
+ *  way. shock: after that. home: back to the pavement. inside: jumped into a house. */
+export type State = 'walk' | 'wait' | 'cross' | 'stand' | 'flee' | 'shock' | 'home' | 'inside';
+/** The player's car. turn: how fast its direction changes. */
+export interface Driver extends Body { turn: number; horn: boolean }
+export interface Crowd { x: number; z: number; many: number }
+
+/** Different people: numbers that people/figures.ts turns into a body and clothes. */
+export const LOOKS = 4096;
+const SIZE = 0.25, FASTEST = 6.8;
+/** Seconds that people look ahead, and how much room they want beside the car. */
+const AHEAD = 1.3, WARNED = 2.3, ROOM = 0.55, TICK = 0.1;
+/** Metres around the player, and how far away they grow and shrink. */
+export const FADE = 12;
+/** Nobody starts to cross if a car gets there earlier than this many seconds after them. */
+const SPARE = 0.9;
+
+export class Person implements Body {
+  x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0;
+  readonly long = SIZE; readonly wide = SIZE;
+  state: State = 'walk';
+  from: Place; to: Place;
+  way: number;
+  /** Where between the kerb and the houses somebody likes to walk, 0 to 1. */
+  share: number;
+  pace: number;
+  /** What they look like. */
+  readonly look: number;
+  /** How far the legs have got, and how frightened somebody looks. */
+  stride = 0; fear = 0;
+  /** Seconds left of what they are doing, or since they began. */
+  time = 0;
+  link: Link | null = null;
+  /** Walks beside this one, or stands around with them. */
+  friend: Person | null = null;
+  place = 0;
+  chatting = false;
+  /** Seconds since something was in the way, and since they got anywhere. */
+  aside = 0; held = 0;
+  /** The closest they have come to the next place. */
+  best = Infinity;
+  /** How often they had to look for the way back since they last got anywhere. */
+  lost = 0;
+  /** Direction of a jump, and seconds since the danger was last seen. */
+  fx = 0; fz = 0; safe = 0; rush = 0;
+  /** A leap over the car: from how far away, and how much of it is left, 1 to 0. Only for the picture. */
+  hx = 0; hz = 0; leap = 0;
+
+  constructor(from: Place, to: Place, way: number, share: number, pace: number, look: number) { this.from = from; this.to = to; this.way = way; this.share = share; this.pace = pace; this.look = look; }
+  get speed() { return Math.hypot(this.vx, this.vz); }
+  /** Whether cars have to watch out for them. */
+  get onRoad() { return this.state === 'cross' || this.state === 'flee' || this.state === 'home' || this.state === 'shock'; }
+}
+
+export class People {
+  readonly all: Person[] = [];
+  /** The ones other drivers brake for. */
+  readonly onRoad: Person[] = [];
+  /** Where somebody has just cried out. The sound takes them away. */
+  readonly cries: { x: number; z: number; look: number }[] = [];
+  /** How many at most, and how far away. */
+  most = 80;
+  reach = 110;
+  /** Less at night. */
+  busy = 1;
+  /** For the tests: how often the last resort was needed, and jumps into houses. */
+  pushed = 0; dived = 0;
+  readonly walks: Walks;
+  private walls: WallMap;
+  private surface: Surface;
+  private random: () => number;
+  private crowds: Crowd[];
+  private pool: number[] = [];
+  private sums: number[] = [];
+  private poolAt = { x: Infinity, z: 0, reach: 0 };
+  private wanted = 0;
+  /** Where the car will be, every tenth of a second: x, z, and its direction. */
+  private track: number[][] = [];
+
+  /** crowds: places where more people are around. */
+  constructor(walks: Walks, surface: Surface, walls: WallMap, crowds: Crowd[], random: () => number) { this.walks = walks; this.surface = surface; this.walls = walls; this.crowds = crowds; this.random = random; }
+
+  /** seen: whether the player can see a place, so that nobody appears there. */
+  step(dt: number, car: Driver, cars: readonly Vehicle[], parked: readonly ParkedCar[], seen: (x: number, y: number, z: number) => boolean) {
+    if (dt <= 0) return;
+    const { all } = this;
+    this.gather(car);
+    for (let i = all.length - 1; i >= 0; i--) {
+      const p = all[i], d = Math.hypot(p.x - car.x, p.z - car.z);
+      if (d > this.reach + 6 || (p.lost > 2 && (d > 45 || !seen(p.x, p.y, p.z))) || (i >= this.wanted + 6 && (d > this.reach - 2 || !seen(p.x, p.y, p.z)))) this.remove(i);
+    }
+    for (let i = 0; i < 4 && all.length < this.wanted; i++) this.add(car, seen);
+    this.foresee(car);
+    this.onRoad.length = 0;
+    for (const p of all) {
+      this.watch(p, car);
+      this.act(p, dt, car, cars);
+      this.move(p, dt, car, cars, parked);
+      if (p.onRoad) this.onRoad.push(p);
+    }
+  }
+
+  fill(car: Driver) {
+    this.all.length = this.onRoad.length = 0;
+    this.poolAt.x = Infinity;
+    this.gather(car);
+    for (let i = 0; i < this.wanted * 6 && this.all.length < this.wanted; i++) this.add(car, (x, _, z) => Math.hypot(x - car.x, z - car.z) < 5);
+  }
+
+  private remove(i: number) {
+    const [gone] = this.all.splice(i, 1);
+    for (const p of this.all) if (p.friend === gone) { p.friend = null; if (p.state === 'stand') p.time = 1 + 3 * this.random(); else this.settle(p); }
+  }
+
+  // ---------------------------------------------------------------- who is where
+  /** People per metre of street. */
+  private density(e: number, x: number, z: number) {
+    const kind = this.walks.roads.kinds[e];
+    let many = kind ? 0.012 : 0.006;
+    for (const c of this.crowds) { const d2 = (c.x - x) ** 2 + (c.z - z) ** 2; if (d2 < 640000) many += 0.075 * c.many * Math.exp(-d2 / 65000); }
+    return Math.min(0.16, many) * (kind > 2 ? 1.3 : 1);
+  }
+
+  /** The streets around the player, and how many people belong there. */
+  private gather(car: Driver) {
+    const x = car.x + car.vx * 2.5, z = car.z + car.vz * 2.5, { reach } = this;
+    if (Math.hypot(x - this.poolAt.x, z - this.poolAt.z) < 15 && this.poolAt.reach === reach) return;
+    this.poolAt = { x, z, reach };
+    this.pool.length = this.sums.length = 0;
+    const r = this.walks.roads, n = r.nodes;
+    let sum = 0;
+    for (const e of r.within(car.x - reach, car.z - reach, car.x + reach, car.z + reach)) {
+      if (!this.walks.open(e)) continue;
+      const a = r.edges[e * 2] * 3, b = r.edges[e * 2 + 1] * 3, mx = (n[a] + n[b]) / 2, mz = (n[a + 1] + n[b + 1]) / 2;
+      if (Math.hypot(mx - car.x, mz - car.z) > reach) continue;
+      this.pool.push(e); this.sums.push((sum += Math.hypot(n[a] - n[b], n[a + 1] - n[b + 1]) * this.density(e, mx, mz)));
+    }
+    this.wanted = Math.min(this.most, Math.round(sum * this.busy * (this.most / 80)));
+  }
+
+  private add(car: Driver, seen: (x: number, y: number, z: number) => boolean) {
+    const { random, walks } = this;
+    if (!this.pool.length) return;
+    const pick = random() * this.sums[this.sums.length - 1];
+    let lo = 0, hi = this.sums.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (this.sums[m] < pick) lo = m + 1; else hi = m; }
+    const list = walks.side(this.pool[lo], random() < 0.5 ? -1 : 1), from = list[Math.floor(random() * list.length)];
+    if (!from || !this.roomy(from)) return;
+    const d = Math.hypot(from.x - car.x, from.z - car.z);
+    if (d > this.reach || (d < this.reach - FADE && seen(from.x, from.y, from.z))) return;
+    if (this.all.some((o) => Math.hypot(o.x - from.x, o.z - from.z) < 1.5)) return;
+    const way = random() < 0.5 ? -1 : 1, p = new Person(from, from, way, 0.1 + 0.85 * random(), 1.05 + 0.5 * random(), Math.floor(random() * LOOKS)), at = walks.spot(from, p.share, { x: 0, z: 0 });
+    p.x = at.x; p.z = at.z; p.y = from.y; p.stride = random();
+    this.onwards(p);
+    p.yaw = Math.atan2(-(p.to.x - p.x), -(p.to.z - p.z));
+    this.all.push(p);
+    const kind = random();
+    if (kind < 0.3 && this.all.length < this.wanted) this.join(p, 1); // two who walk together
+    else if (kind < 0.42 && from.room > 0.4) { // a few who stand and talk
+      p.state = 'stand'; p.time = 25 + 70 * random(); p.chatting = true; p.share = Math.max(p.share, 0.6);
+      p.yaw = Math.atan2(-from.nz, from.nx);
+      for (let i = 1; i <= (random() < 0.3 ? 2 : 1); i++) this.join(p, i);
+    } else if (kind < 0.5) { p.state = 'stand'; p.time = 4 + 20 * random(); }
+  }
+  /** Whether the pavement goes on for a while, so that nobody walks up and down a tiny piece. */
+  private roomy(from: Place) {
+    let n = 1;
+    for (const first of [1, -1]) {
+      let p = from, way = first;
+      for (let i = 0; i < 4; i++) { const q = this.walks.next(p, way); if (!q) break; way = this.walks.way(p, q, way); p = q; n++; }
+      if (n < 5 && this.walks.links(p).length > 1) n += 2;
+    }
+    return n >= 5;
+  }
+  private join(p: Person, place: number) {
+    const o = new Person(p.from, p.to, p.way, p.share, p.pace, Math.floor(this.random() * LOOKS));
+    o.friend = p; o.place = place; o.state = p.state; o.chatting = p.chatting = true; o.stride = p.stride + 0.3; o.y = p.y;
+    const t = this.beside(o, p);
+    o.x = t.x; o.z = t.z; o.yaw = t.yaw ?? p.yaw;
+    if (this.free(p.x, p.z, o.x - p.x, o.z - p.z, p.y).far >= 1) this.all.push(o);
+  }
+
+  /** Where somebody belongs who is with a friend. */
+  private beside(o: Person, p: Person): { x: number; z: number; yaw?: number } {
+    const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
+    if (p.state === 'stand') { const a = p.yaw + (o.place === 1 ? 0 : 0.95), x = p.x - Math.sin(a) * 0.85, z = p.z - Math.cos(a) * 0.85; return { x, z, yaw: Math.atan2(x - p.x, z - p.z) }; }
+    // side by side where the pavement is wide enough, or else behind
+    if (p.to.room > 0.55 || p.state === 'cross') { const right = p.share > 0.5 === (c * p.to.nx - s * p.to.nz > 0) ? -1 : 1; return { x: p.x + c * 0.58 * right, z: p.z - s * 0.58 * right }; }
+    return { x: p.x + s * 0.8, z: p.z + c * 0.8 };
+  }
+
+  // ---------------------------------------------------------------- where to
+  /** Picks the next place. */
+  private onwards(p: Person) {
+    this.choose(p);
+    // along the kerb where a corner of a house is in the way
+    const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 });
+    if (p.share > 0.1 && this.free(p.x, p.z, (t.x - p.x) * 1.05, (t.z - p.z) * 1.05, p.y).far < 1) { p.share = 0.01; p.aside = 3; }
+  }
+  private choose(p: Person) {
+    const { walks, random } = this, on = walks.next(p.from, p.way);
+    p.link = null;
+    if (on) { p.way = walks.way(p.from, on, p.way); p.to = on; return; }
+    // a corner: around it, or over the street
+    let sum = 0;
+    const links = walks.links(p.from), weigh = (l: Link) => (l.cross < 0.8 ? 1 : l.cross < 9 ? 0.5 : 0.25) * (l.to === p.to ? 0.05 : 1);
+    for (const l of links) sum += weigh(l);
+    let pick = random() * (sum + 0.02);
+    for (const l of links) if ((pick -= weigh(l)) <= 0) {
+      const { to } = l, ahead = this.along(to), same = ahead.x * (to.x - p.from.x) + ahead.z * (to.z - p.from.z), way = Math.abs(same) < l.long * 0.25 ? (random() < 0.5 ? 1 : -1) : same > 0 ? 1 : -1;
+      p.way = walks.next(to, way) || !walks.next(to, -way) ? way : -way;
+      p.to = to;
+      if (l.cross >= 0.8) p.link = l;
+      return;
+    }
+    p.way = -p.way;
+    p.to = walks.next(p.from, p.way) ?? p.from;
+  }
+  /** Which way the numbers of the places go. */
+  private along(p: Place) { return { x: p.nz * p.side, z: -p.nx * p.side }; }
+
+  /** Finds the way back after a jump. */
+  private settle(p: Person) {
+    const { walks } = this, r = walks.roads, at = { x: 0, z: 0 };
+    let best: Place | null = null, least = 14;
+    for (const e of r.within(p.x - 12, p.z - 12, p.x + 12, p.z + 12)) for (const s of [-1, 1]) for (const q of walks.side(e, s)) {
+      if (!q || Math.abs(q.y - p.y) > 2) continue;
+      walks.spot(q, p.share, at);
+      const d = Math.hypot(at.x - p.x, at.z - p.z);
+      if (d >= least) continue;
+      const dx = at.x - p.x, dz = at.z - p.z, sx = (-dz / (d || 1)) * SIZE, sz = (dx / (d || 1)) * SIZE;
+      if (this.free(p.x + sx, p.z + sz, dx, dz, p.y).far >= 1 && this.free(p.x - sx, p.z - sz, dx, dz, p.y).far >= 1) { least = d; best = q; }
+    }
+    p.friend = null; p.chatting = false; p.link = null; p.lost++;
+    if (!best) { p.state = 'stand'; p.time = 3; return; }
+    p.from = p.to = best; p.best = Infinity; p.held = 0;
+    p.state = 'home';
+  }
+
+  /** How far one gets in a direction before a wall (1: all the way), and whether that wall is a house. */
+  private free(x: number, z: number, dx: number, dz: number, y: number) {
+    let far = 1, house = false;
+    this.walls.near(x + dx / 2, z + dz / 2, Math.hypot(dx, dz) / 2 + 0.1, (x0, z0, x1, z1, bottom, top) => {
+      if (y + 0.5 < bottom || y + 0.4 > top) return;
+      const ex = x1 - x0, ez = z1 - z0, det = dx * ez - dz * ex;
+      if (Math.abs(det) < 1e-9) return;
+      const t = ((x0 - x) * ez - (z0 - z) * ex) / det, s = ((x0 - x) * dz - (z0 - z) * dx) / det;
+      if (t >= 0 && t < far && s >= 0 && s <= 1) { far = t; house = top > y + 2.4; }
+    });
+    return { far, house };
+  }
+
+  // ---------------------------------------------------------------- getting out of the way
+  private foresee(car: Driver) {
+    const v = Math.hypot(car.vx, car.vz), long = car.horn ? WARNED : AHEAD, turn = Math.max(-1.5, Math.min(1.5, car.turn));
+    this.track.length = 0;
+    if (v < 0.6) return;
+    let x = car.x, z = car.z, a = Math.atan2(-car.vx, -car.vz);
+    for (let t = 0; t <= long; t += TICK) {
+      const dx = -Math.sin(a), dz = -Math.cos(a);
+      this.track.push([x, z, dx, dz]);
+      x += dx * v * TICK; z += dz * v * TICK; a += turn * TICK * Math.exp(-t);
+    }
+  }
+
+  /** Looks out for the car. */
+  private watch(p: Person, car: Driver) {
+    if (p.state === 'inside') return;
+    const v = Math.hypot(car.vx, car.vz), dx = p.x - car.x, dz = p.z - car.z, d = Math.hypot(dx, dz);
+    if (!this.track.length || d > 5 + v * (car.horn ? WARNED : AHEAD) || Math.abs(p.y - car.y) > 2.5) return;
+    const near = car.wide + ROOM, long = car.long + 0.5 + v * TICK;
+    for (let i = 0; i < this.track.length; i++) {
+      const [x, z, ax, az] = this.track[i], rx = p.x - x, rz = p.z - z, along = rx * ax + rz * az, side = rx * -az + rz * ax;
+      if (Math.abs(along) > long || Math.abs(side) > near) continue;
+      this.jump(p, -az, ax, side, near, Math.max(0.05, i * TICK), v);
+      return;
+    }
+  }
+
+  /** Jumps aside. (sx, sz): to the right of the car's way. side: how far to the right of it somebody is. */
+  private jump(p: Person, sx: number, sz: number, side: number, near: number, soon: number, v: number) {
+    const goes = p.state === 'flee' && Math.abs(side) < near * 0.8 ? Math.sign(p.fx * sx + p.fz * sz) || 1 : Math.sign(side) || (this.random() < 0.5 ? -1 : 1);
+    const need = (s: number) => near - side * s + 0.15, room = (s: number) => this.free(p.x, p.z, sx * s * (need(s) + SIZE), sz * s * (need(s) + SIZE), p.y);
+    let s = goes;
+    const here = room(s);
+    if (here.far < 1) {
+      // a wall is in the way: over to the other side if there is time, or else through the nearest door
+      const there = room(-s);
+      if (there.far >= 1 && need(-s) / FASTEST < soon * 0.8) s = -s;
+      else if (!here.house && (there.far >= 1 || there.house)) s = -s;
+    }
+    if (p.state !== 'flee') {
+      p.state = 'flee'; p.time = 0;
+      if (v > 5 && soon < 1 && this.cries.length < 4) this.cries.push({ x: p.x, z: p.z, look: p.look });
+    }
+    p.fx = sx * s; p.fz = sz * s; p.safe = 0;
+    p.rush = Math.max(v < 2.5 ? 1.8 : 3, Math.min(FASTEST, need(s) / Math.max(0.08, soon - 0.15)));
+  }
+
+  // ---------------------------------------------------------------- everyday life
+  private act(p: Person, dt: number, car: Driver, cars: readonly Vehicle[]) {
+    p.time += p.state === 'stand' || p.state === 'inside' || p.state === 'shock' ? -dt : dt;
+    const f = p.friend;
+    switch (p.state) {
+      case 'walk': case 'cross': case 'home': {
+        if (f) break;
+        const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 }), d = Math.hypot(t.x - p.x, t.z - p.z);
+        // nobody pushes against something for ever
+        if (d < p.best - 0.12) { p.best = d; p.held = 0; } else p.held += dt;
+        if (p.held > 3) { p.held = 0; p.best = Infinity; p.share = this.random(); if (p.state === 'walk') { p.way = -p.way; p.from = p.to; p.to = this.walks.next(p.from, p.way) ?? p.from; } else { this.settle(p); break; } }
+        if (d > (p.to.links ? 0.35 : 0.5)) break;
+        if (p.state === 'walk') p.lost = 0;
+        p.state = 'walk'; p.best = Infinity; p.held = 0;
+        const before = p.from;
+        p.from = p.to;
+        p.to = before; // so that it does not turn round at once
+        this.onwards(p);
+        if (p.link) { p.state = 'wait'; p.time = 0; }
+        else if (this.random() < 0.012) { p.state = 'stand'; p.time = 3 + 9 * this.random(); }
+        break;
+      }
+      case 'wait':
+        if (f) break;
+        if (p.time > 0.4 && p.link && this.mayCross(p, car, cars)) { p.state = 'cross'; p.time = 0; }
+        else if (p.time > 14) { p.state = 'walk'; p.time = 0; p.way = -p.way; p.link = null; p.to = this.walks.next(p.from, p.way) ?? p.from; } // another way, then
+        break;
+      case 'stand':
+        if (p.time < 0 && !f && p.lost) { this.settle(p); break; }
+        if (p.time < 0 && !f) { p.chatting = this.all.some((o) => o.friend === p); p.state = p.link ? 'wait' : 'walk'; p.time = 0; }
+        break;
+      case 'flee':
+        p.safe += dt;
+        if (p.safe > 0.3) { p.state = 'shock'; p.time = 0.8 + 1.4 * this.random(); }
+        break;
+      case 'shock':
+        if (p.time < 0) this.settle(p);
+        break;
+      case 'inside':
+        if (p.time < 0 && Math.hypot(p.x - car.x, p.z - car.z) > 6) { p.x -= p.fx * 1.1; p.z -= p.fz * 1.1; this.settle(p); }
+        break;
+    }
+    if (f) {
+      if (f.state === 'walk' || f.state === 'cross' || f.state === 'stand' || f.state === 'wait') { if (p.state !== 'flee' && p.state !== 'shock' && p.state !== 'home' && p.state !== 'inside') p.state = f.state; }
+      if (Math.hypot(f.x - p.x, f.z - p.z) > 7 && p.state !== 'flee' && p.state !== 'inside') this.settle(p);
+    }
+    p.leap = Math.max(0, p.leap - dt / 0.4);
+    p.fear += ((p.state === 'flee' ? 1 : p.state === 'shock' ? 0.45 : 0) - p.fear) * (1 - Math.exp(-dt / (p.state === 'flee' ? 0.06 : 0.35)));
+  }
+
+  /** Whether there is time to cross. After a long wait, it is enough that the cars can stop. */
+  private mayCross(p: Person, car: Driver, cars: readonly Vehicle[]): boolean {
+    const { to, long } = p.link!, dx = (to.x - p.x) / long, dz = (to.z - p.z) / long, need = long / (p.pace * 1.15) + SPARE, bold = p.time > 6;
+    const reach = (x: number, z: number) => { const s = Math.max(0, Math.min(long, (x - p.x) * dx + (z - p.z) * dz)); return Math.hypot(p.x + dx * s - x, p.z + dz * s - z); };
+    for (const c of cars) {
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d > 60 || Math.abs(c.y - p.y) > 3) continue;
+      if (c.speed < 0.4 && reach(c.x, c.z) > c.long + 0.5) continue; // it waits
+      for (let i = 0; i < c.known; i++) {
+        if (reach(c.ahead[i * 2], c.ahead[i * 2 + 1]) > 1.7) continue;
+        const gap = i * 2 - c.long, soon = gap / Math.max(1.5, c.speed);
+        if (bold ? gap > 0 && gap < 2.5 + (c.speed * c.speed) / 7 : soon < need) return false;
+        break;
+      }
+    }
+    // the player: never step out in front of them
+    const v = Math.hypot(car.vx, car.vz);
+    if (v > 1 && Math.abs(car.y - p.y) < 3) for (let t = 0; t < need + 0.5; t += 0.2) if (reach(car.x + car.vx * t, car.z + car.vz * t) < 2.6) return false;
+    return v > 1 || reach(car.x, car.z) > 2.8;
+  }
+
+  private move(p: Person, dt: number, car: Driver, cars: readonly Vehicle[], parked: readonly ParkedCar[]) {
+    if (p.state === 'inside') { p.vx = p.vz = 0; return; }
+    let wx = 0, wz = 0, facing: number | null = null, quick = 0.18;
+    const near = Math.hypot(p.x - car.x, p.z - car.z), f = p.friend;
+    if (p.state === 'flee') { const k = p.safe > 0.12 ? 0.4 : 1; wx = p.fx * p.rush * k; wz = p.fz * p.rush * k; quick = 0.05; }
+    else if (p.state === 'shock') { facing = Math.atan2(p.x - car.x, p.z - car.z); quick = 0.1; }
+    else if (f && p.state !== 'home') {
+      const t = this.beside(p, f), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz), v = Math.min(2.4, d * 2.2);
+      if (d > 0.05) { wx = (dx / d) * v; wz = (dz / d) * v; }
+      if (f.state === 'walk' || f.state === 'cross') { wx += f.vx; wz += f.vz; const l = Math.hypot(wx, wz); if (l > 2.6) { wx *= 2.6 / l; wz *= 2.6 / l; } }
+      if (d < 0.35) facing = t.yaw ?? f.yaw;
+    } else if (p.state === 'walk' || p.state === 'cross' || p.state === 'home') {
+      const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 }), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1, v = p.pace * (p.state === 'cross' ? 1.25 : 1);
+      wx = (dx / d) * v; wz = (dz / d) * v;
+    } else if (p.state === 'wait' && p.link) facing = Math.atan2(p.x - p.link.to.x, p.z - p.link.to.z);
+    const straight = wx;
+    if (p.state !== 'flee' && near < 60) [wx, wz] = this.around(p, wx, wz, car, cars, parked);
+    if (wx !== straight || f) p.aside = 0.6; else p.aside -= dt;
+    const k = 1 - Math.exp(-dt / quick);
+    p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k;
+    let mx = p.vx * dt, mz = p.vz * dt;
+    if (p.aside > 0 && (p.state === 'walk' || p.state === 'cross' || p.state === 'stand' || p.state === 'wait')) {
+      const l = Math.hypot(mx, mz) || 1e-6, { far } = this.free(p.x, p.z, (mx / l) * (l + SIZE), (mz / l) * (l + SIZE), p.y);
+      if (far < 1) { const room = Math.max(0, far * (l + SIZE) - SIZE) / l; mx *= room; mz *= room; }
+    }
+    if (p.state === 'flee' || p.state === 'home' || p.state === 'shock') {
+      const l = Math.hypot(mx, mz);
+      if (l > 1e-4) {
+        const ux = mx / l, uz = mz / l, { far, house } = this.free(p.x, p.z, ux * (l + SIZE), uz * (l + SIZE), p.y);
+        if (far < 1) {
+          if (house && p.state === 'flee' && p.safe < 0.1) { this.dive(p, ux, uz); return; }
+          const room = Math.max(0, far * (l + SIZE) - SIZE);
+          mx = ux * room; mz = uz * room;
+        }
+        const h = this.surface.surface(p.x + mx, p.z + mz, p.y + 1);
+        if (Math.abs(h - p.y) < 0.9) p.y += (h - p.y) * (1 - Math.exp(-dt / 0.05)); else mx = mz = 0; // not over an edge
+      }
+    } else if (p.state !== 'stand' && p.state !== 'wait') {
+      // between two places, the ground is as good as straight
+      const a = p.from, b = p.to, ex = b.x - a.x, ez = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1))), y = f ? f.y : a.y + (b.y - a.y) * t;
+      p.y += (y - p.y) * (1 - Math.exp(-dt / 0.15));
+    }
+    p.x += mx; p.z += mz;
+    this.out(p, car, true);
+    for (const c of cars) if (Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4) this.out(p, c, false); // some cut the corner
+    const v = p.speed;
+    p.stride = (p.stride + (v * dt) / (1.25 + 0.28 * v)) % 1;
+    if (v > 0.25 && p.state !== 'stand') facing = Math.atan2(-p.vx, -p.vz);
+    if (facing !== null) { let a = facing - p.yaw; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; p.yaw += a * (1 - Math.exp(-dt / (p.state === 'flee' ? 0.05 : 0.14))); }
+  }
+
+  /** Walks around others, lamp posts and cars that stand in the way. */
+  private around(p: Person, wx: number, wz: number, car: Driver, cars: readonly Vehicle[], parked: readonly ParkedCar[]): [number, number] {
+    const v = Math.hypot(wx, wz);
+    let ax = 0, az = 0;
+    const avoid = (dx: number, dz: number, keep: number) => { // from the other to us
+      const d = Math.hypot(dx, dz) || 0.01;
+      if (d > keep + 0.7) return;
+      const ux = dx / d, uz = dz / d, towards = v > 0.1 ? -(wx * ux + wz * uz) / v : 0, k = Math.max(0, 1 - Math.max(0, d - keep) / 0.7);
+      if (towards < 0.1 && d > keep) return;
+      // to the side it is easier to pass, and to the right in front
+      const side = wx * uz - wz * ux >= -0.05 * v ? 1 : -1, push = d < keep ? 2.5 * (keep - d) / keep + 0.4 : 0;
+      ax += ux * push + uz * side * k * v * 0.9 * Math.max(0, towards); az += uz * push - ux * side * k * v * 0.9 * Math.max(0, towards);
+    };
+    for (const o of this.all) if (o !== p && o.friend !== p && p.friend !== o && (!o.friend || o.friend !== p.friend) && Math.abs(o.x - p.x) < 1.3 && Math.abs(o.z - p.z) < 1.3 && o.state !== 'inside') avoid(p.x - o.x, p.z - o.z, 0.5);
+    this.walls.posts?.(p.x, p.z, 1.3, (x, z) => avoid(p.x - x, p.z - z, 0.4));
+    const round = (c: Body) => {
+      if (Math.abs(c.x - p.x) > 4.5 || Math.abs(c.z - p.z) > 4.5 || Math.abs(c.y - p.y) > 2) return;
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), rx = p.x - c.x, rz = p.z - c.z, back = Math.max(-c.long + c.wide, Math.min(c.long - c.wide, rx * s + rz * k));
+      avoid(rx - s * back, rz - k * back, c.wide + 0.4);
+    };
+    round(car);
+    if (p.onRoad) { for (const c of cars) round(c); for (const c of parked) round(c); }
+    return [wx + ax, wz + az];
+  }
+
+  /** Never inside a car. For the player's car this is the last resort, if somebody could not jump in time. */
+  private out(p: Person, c: Body, player: boolean) {
+    if (Math.abs(c.y - p.y) > 2) return;
+    const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = p.x - c.x, dz = p.z - c.z, right = dx * k - dz * s, back = dx * s + dz * k, w = c.wide + SIZE - 0.03, l = c.long + SIZE - 0.03;
+    if (Math.abs(right) >= w || Math.abs(back) >= l) return;
+    const v = Math.hypot(c.vx, c.vz);
+    // a slow or standing car: out through the nearest side. A fast one: always beside it
+    if (v < 2 && l - Math.abs(back) < w - Math.abs(right)) { const m = Math.sign(back) * (l - Math.abs(back)); p.x += s * m; p.z += k * m; return; }
+    if (player && v >= 2) this.pushed++;
+    const side = Math.sign(right) || 1, m = side * (w - Math.abs(right)), ux = k * side, uz = -s * side, { far, house } = this.free(p.x, p.z, ux * (Math.abs(m) + 0.1), uz * (Math.abs(m) + 0.1), p.y);
+    if (far < 1 && house) { this.dive(p, ux, uz); return; }
+    if (far < 1) { // a fence or a barrier: over the car to its other side
+      const over = -side * (w + Math.abs(right));
+      p.x += k * over; p.z -= s * over;
+      this.over(p, k * over, -s * over);
+      return;
+    }
+    p.x += k * m; p.z -= s * m;
+    if (Math.abs(m) > 0.12) this.over(p, k * m, -s * m);
+  }
+  private over(p: Person, x: number, z: number) { p.hx = p.hx * p.leap - x; p.hz = p.hz * p.leap - z; p.leap = 1; }
+
+  /** Into the house, and out again when the car has gone. */
+  private dive(p: Person, ux: number, uz: number) {
+    this.dived++;
+    p.x += ux * 0.8; p.z += uz * 0.8; p.fx = ux; p.fz = uz;
+    p.state = 'inside'; p.time = 2.5 + 3 * this.random(); p.vx = p.vz = 0;
+  }
+}

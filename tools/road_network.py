@@ -3,9 +3,10 @@
 Needs only numpy, so it can be run on its own for a report: python tools/road_network.py
 Game axes: x = east, z = south. h is the height above the ground, y the height above the river.
 """
-import heapq, json, math, os
+import heapq, json, math, os, zlib
 from collections import defaultdict
 import numpy as np
+import limits, more_buildings, motorways
 from terrain import ROUND, STEEPEST
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'porto-roads.json')
@@ -45,6 +46,8 @@ NARROWEST = 2.05     # room that is always left between the middle of a road and
 STEP = 6.0           # spacing of points on roads that may be raised
 FLAT = .05           # lower than this counts as ground level
 CELL = 25.0
+FLYOVER = 90.0       # a street that passes below a bridge and meets its end within this distance stays level
+DESCENT = .11        # slope of a bridge that comes down to such a street
 
 
 def projector(lat0, lon0):
@@ -62,6 +65,7 @@ class Level:
     def at(self, x, z): return 0.0
     def over_river(self, x, z): return False
     def bottom(self, x, z): return 0.0
+    def wet(self, x, z): return False
 
 
 class Edge:
@@ -102,7 +106,7 @@ class Network:
         self.firm = [(k := max(0.0, min(1.0, v / 3))) * k * (3 - 2 * k) for v in high]
         for line, info, first in self.ways:
             own = self.edges[first:first + len(line) - 1]
-            if info[2] == info[3] and not info[1] and any(map(self.raised, own)):
+            if info[2] == info[3] and not info[1] and not self.halves[self.edges[first].way] and any(map(self.raised, own)):
                 for e in own:
                     e.full = max(e.full, e.half + VERGE)
         self.index()
@@ -132,7 +136,7 @@ class Network:
                     (x0, z0), (x1, z1), (fx, fz) = self.pos[f.a], self.pos[f.b], self.direction(f)
                     t = ((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2)
                     d, y = self.distance(f, x, z)
-                    if not -.02 <= t <= 1.02 or abs(dx * fx + dz * fz) < .85 or d >= r + f.full or abs(y - self.y[a]) >= CLEARANCE - .8:
+                    if not -.02 <= t <= 1.02 or abs(dx * fx + dz * fz) < .85 or d >= r + f.full or abs(y - self.y[a]) >= CLEARANCE - .8 and (f if y > self.y[a] else e).open:
                         continue
                     apart = abs(y - self.y[a]) > APART
                     if d < 2 * NARROWEST:
@@ -235,6 +239,9 @@ class Network:
             a += chain[:-1]; b += chain[1:]; length += [max(.5, d / k)] * k; solid += [not (e.bridge or e.tunnel or e.filled)] * k
             chains.append(chain)
         n, a, b, length = len(x), np.array(a), np.array(b), np.array(length)
+        calm = np.repeat([2.5 if self.halves[e.way] else 1.0 for e in self.edges], [len(c) - 1 for c in chains])   # fast roads are smoother
+        j, j0, j1, t1, room = self.opposite   # and both directions of a motorway are equally high
+        firm = .6 * ((9 - room) / 4).clip(0, 1)
         own = np.array(solid) * length / 2
         weight = np.bincount(a, own, n) + np.bincount(b, own, n)
         target = self.terrain.surveyed(np.array(x), np.array(z))
@@ -244,11 +251,11 @@ class Network:
                     if weight[i]:
                         target[i], weight[i] = DECKS[self.names[e.way]][1], 200
         def smooth(t, over):
-            pull, base = over * over / length, weight + 1e-4
-            size = base + np.bincount(a, pull, n) + np.bincount(b, pull, n)
+            pull, base, tie = over * over / length * calm, weight + 1e-4, over * over * firm
+            size = base + np.bincount(a, pull, n) + np.bincount(b, pull, n) + np.bincount(j, tie, n) + np.bincount(j0, tie * (1 - t1) ** 2, n) + np.bincount(j1, tie * t1 ** 2, n)
             def force(v):
-                f = (v[a] - v[b]) * pull
-                return base * v + np.bincount(a, f, n) - np.bincount(b, f, n)
+                f, o = (v[a] - v[b]) * pull, (v[j] - v[j0] * (1 - t1) - v[j1] * t1) * tie
+                return base * v + np.bincount(a, f, n) - np.bincount(b, f, n) + np.bincount(j, o, n) - np.bincount(j0, o * (1 - t1), n) - np.bincount(j1, o * t1, n)
             y = t.copy()
             rest = weight * t + 1e-4 * y - force(y)
             q = rest / size
@@ -289,6 +296,10 @@ class Network:
         project = projector(*origin)
         place = {k: project(*v) for k, v in data['nodes'].items()} | EXTRA_POINTS
         data['ways'] += EXTRA_WAYS
+        indoors = more_buildings.indoors(data['ways'], data['nodes'])
+        limits.Limit().add_turns(data['ways'], place)
+        self.lines, self.tidied = motorways.tidy(data['ways'], place, DECKS)
+        self.halves, self.lanes_at, self.on_line = [], [], [[] for _ in self.lines]   # per way: half widths and lanes at its points, or None
         x0, z0, x1, z1 = bounds
         inside = lambda p: x0 < p[0] < x1 and z0 < p[1] < z1
         bridge_cells = set()
@@ -300,7 +311,7 @@ class Network:
                     for i in range(n + 1):
                         cx, cz = (p[0] + (q[0] - p[0]) * i / n) // 200, (p[1] + (q[1] - p[1]) * i / n) // 200
                         bridge_cells |= {(cx + i, cz + j) for i in (-2, -1, 0, 1, 2) for j in (-2, -1, 0, 1, 2)}
-        ids = {}
+        ids, self.turns = {}, []   # where motorways turn back at the edge of the map
         def node(key, p):
             if key not in ids:
                 ids[key] = len(self.pos); self.pos.append(p); self.h.append(0.0); self.added.append(isinstance(key, tuple))
@@ -312,8 +323,8 @@ class Network:
             kind = {'living_street': 'residential', 'road': 'service'}.get(kind.replace('_link', ''), kind.replace('_link', ''))
             tunnel = t.get('tunnel') not in (None, 'no', 'building_passage')
             layer = int(float(t.get('layer', 1 if t.get('bridge') not in (None, 'no') else -1 if tunnel else 0)))
-            if kind == 'service' and layer < 0:
-                continue  # underground car parks
+            if kind == 'service' and layer < 0 or w['id'] in indoors:
+                continue  # car parks underground and in buildings
             lanes = int(t['lanes']) if t.get('lanes', '').isdigit() else 1 if link else 2
             if kind in ('motorway', 'trunk') or link:
                 half = min(7.5, max(3.0, lanes * 1.75 + (1.2 if link else .8)))
@@ -321,32 +332,102 @@ class Network:
                 half = ONE_LANE
             else:
                 half = HALF_WIDTH[kind]
+            widths, wide, many, far = w.get('halves'), [], [], []   # fast roads slowly get wider or narrower
+            if widths:
+                half = max(widths)
             full = half + (PAVEMENT if kind in PAVED and not link else 0)
             info = (kind, link, half, full, layer, t.get('bridge') not in (None, 'no') and layer > 0, lanes, tunnel and layer < 0)
             line, wi = [], len(self.ways)
-            for a, b in zip(w['nodes'], w['nodes'][1:]):
+            def also(k, t):
+                if widths:
+                    wide.append(widths[k] + (widths[k + 1] - widths[k]) * t if t else widths[k])
+                    many.append(w['lanes_at'][k]); far.append(w['along'][k] + (w['along'][k + 1] - w['along'][k]) * t if t else w['along'][k])
+            for k, (a, b) in enumerate(zip(w['nodes'], w['nodes'][1:])):
                 p, q = place[str(a)], place[str(b)]
                 if not (inside(p) and inside(q)) or p == q:
                     if len(line) > 1:
                         break
-                    line = []
+                    line, wide, many, far = [], [], [], []
                     continue
                 if not line:
                     line = [node(a, p)]
+                    also(k, 0)
                 d = math.dist(p, q)
                 near = (p[0] // 200, p[1] // 200) in bridge_cells
                 n = max(1, math.ceil(d / STEP)) if near else 1
                 for i in range(1, n):
                     line.append(node((w['id'], a, b, i), (p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)))
+                    also(k, i / n)
                 line.append(node(b, q))
+                also(k + 1, 0)
             if len(line) < 2:
                 continue
             first = len(self.edges)
             for a, b in zip(line, line[1:]):
                 self.edges.append(Edge(a, b, info, wi))
+                if widths:
+                    k = len(self.edges) - 1 - first
+                    self.edges[-1].half = self.edges[-1].full = max(wide[k:k + 2])
+            self.halves.append(wide if widths else None)
+            self.lanes_at.append(many if widths else None)
+            if widths:
+                self.on_line[w['line']] += [(s, a, wi) for s, a in zip(far, line)]
             self.ways.append((line, info, first))
+            if str(w['id']).startswith('turn') and link:
+                self.turns.append(line)
             self.tags.append(t)
             self.names.append(t.get('name') or t.get('ref') or t['highway'])
+
+        self.line_of = {w: n for n, own in enumerate(self.on_line) for _, _, w in own}
+        self.strips = motorways.strips(self.lines)
+        self.opposite = self.facing()
+
+    def traffic(self, e):
+        """Two bytes for the traffic on an edge. The first: direction (1 only from a to b, 2 only from b to a, 0 both),
+        4 x the lanes in each direction, 32 for roundabouts and 64 for slip roads. The second: parked cars
+        (1 on the left, 2 on the right, seen from a to b) and 4 x how full those rows are, from 0 to 3."""
+        t = self.tags[e.way]
+        fast, ring = e.kind in ('motorway', 'trunk'), t.get('junction') in ('roundabout', 'circular')
+        way = t.get('oneway')
+        flow = 2 if way == '-1' else 1 if way in ('yes', '1', 'true') or ring or fast and way != 'no' else 0
+        if self.halves[e.way]:
+            lanes = round((2 * e.half - 1.6) / 3.5)
+        elif flow:
+            lanes = int(t['lanes']) if t.get('lanes', '').isdigit() else 2 if e.kind in ('secondary', 'primary') and not e.link else 1
+            lanes = min(lanes, int(2 * e.half / 2.9))
+        else:
+            lanes = 1
+        lanes = max(1, min(5, lanes))
+        rows, chance = 0, zlib.crc32(f'{self.names[e.way]} {e.way}'.encode())
+        often = {'residential': 75, 'unclassified': 45, 'tertiary': 45, 'secondary': 20}.get(e.kind, 0)
+        if t['highway'] == 'living_street':
+            often = 35
+        if chance % 100 < often and lanes == 1 and not (e.link or ring or e.bridge or e.tunnel):
+            side = 1 + (chance >> 8) % 2
+            rows = (3 if flow and (chance >> 10) % 5 < 2 else side) + 4 * ((chance >> 14) % 4)
+        return flow + 4 * lanes + 32 * ring + 64 * e.link, rows
+
+    def facing(self, widest=9.0):
+        """Points of a motorway beside its other direction, as arrays: the point, the two points around the place on
+        the other side, how far that is from the first of them to the second (0 to 1), and the room between both roads."""
+        out, lines = [], []
+        for own in self.on_line:
+            own = sorted({(s, a) for s, a, _ in own})
+            lines.append((np.array([s for s, _ in own]), [a for _, a in own]))
+        for run in self.strips:
+            s, t, gap = (np.array(v) for v in zip(*((r[3], r[5], math.dist(r[0], r[1])) for r in run)))
+            n, m = run[0][2], run[0][4]
+            for here, there, u, v, g in ((n, m, s, t, gap), (m, n, np.maximum.accumulate(t[::-1]), s[::-1], gap[::-1])):
+                (at, nodes), (to, others) = lines[here], lines[there]
+                if len(at) < 2 or len(to) < 2:
+                    continue
+                for i in range(*np.searchsorted(at, [u[0], u[-1]]).tolist()):
+                    w, room = float(np.interp(at[i], u, v)), float(np.interp(at[i], u, g))
+                    k = int(np.searchsorted(to, w).clip(1, len(to) - 1))
+                    if room < widest and to[k - 1] <= w <= to[k] and .01 < to[k] - to[k - 1] < 30:
+                        out.append((nodes[i], others[k - 1], others[k], (w - to[k - 1]) / (to[k] - to[k - 1]), room))
+        j, a, b, f, room = zip(*out) if out else ((),) * 5
+        return np.array(j, int), np.array(a, int), np.array(b, int), np.array(f, float), np.array(room, float)
 
     # ------------------------------------------------------------- queries
     def index(self):
@@ -478,6 +559,18 @@ class Network:
         """Neighbouring points on roads that run side by side, such as a slip road leaving a motorway.
         They share a height, so the surfaces join without a step."""
         pairs = []
+        same = lambda way: ('line', self.line_of[way]) if way in self.line_of else way
+        passing = defaultdict(list)   # where one of two roads passes over the other they do not share a height
+        for u, l in self.crossings:
+            u, l = self.edges[u], self.edges[l]
+            passing[frozenset((same(u.way), same(l.way)))].append(self.pos[u.a])
+        side = defaultdict(dict)   # and of streets near a crossing, one leads over it and the other one under it
+        for c, (u, l) in enumerate(self.crossings):
+            u, l = self.edges[u], self.edges[l]
+            if not self.halves[u.way] and not self.halves[l.way]:
+                over, under = (self.within([e.a, e.b], 60.0) for e in (u, l))
+                for n in over.keys() | under.keys():
+                    side[n][c] = over.get(n, 99) < under.get(n, 99)
         candidates = {n for i, e in enumerate(self.edges) if self.reach[e.a] or self.reach[e.b] for n in (e.a, e.b)}
         for n in candidates:
             x, z = self.pos[n]
@@ -489,6 +582,8 @@ class Network:
                 f = self.edges[fi]
                 if f.way in own:
                     continue
+                if any(math.dist(p, (x, z)) < 60 for p in passing.get(frozenset((same(e0.way), same(f.way))), ())):
+                    continue
                 d1 = self.direction(f)
                 d, _ = self.distance(f, x, z)
                 if abs(d0[0] * d1[0] + d0[1] * d1[1]) < .82:
@@ -496,14 +591,15 @@ class Network:
                     if d < f.full + 3 and (f.way not in best or d < best[f.way][0]) and self.joined(n, f, 18.0):
                         best[f.way] = (d, min((f.a, f.b), key=lambda k: math.dist(self.pos[k], (x, z))))
                     continue
+                street = bool(self.halves[e0.way]) != bool(self.halves[f.way])   # beside a fast road: only where they meet
                 big = e0.kind == f.kind == 'motorway' and e0.layer == f.layer and not e0.link and not f.link
                 overlap = e0.layer == f.layer and d < e0.full + f.full - .3
-                if d > e0.full + f.full + .5 or not (big or overlap or self.joined(n, f)):
+                if d > e0.full + f.full + .5 or not (d < e0.half + f.half - 1 and e0.layer == f.layer or self.joined(n, f, 35.0) if street else big or overlap or self.joined(n, f, 170.0 if self.halves[e0.way] and self.halves[f.way] else 15.0 if {e0.way, f.way} & self.down else 80.0)):
                     continue
                 if f.way not in best or d < best[f.way][0]:
                     m = min((f.a, f.b), key=lambda k: math.dist(self.pos[k], (x, z)))
                     best[f.way] = (d, m)
-            pairs += [(n, m) for _, m in best.values()]
+            pairs += [(n, m) for _, m in best.values() if not any(side[m].get(c, up) != up for c, up in side.get(n, {}).items()) or self.joined(n, self.edges[self.links[m][0]], 18.0)]
         return pairs
 
     def joined(self, n, f, limit=80.0):
@@ -569,6 +665,7 @@ class Network:
             if not f.bridge and self.names[self.edges[u].way] not in ONWARD:   # that one is high enough for anything
                 for a in (f.a, f.b):
                     fixed[a] = CLEARANCE * level(lower_way[u, l])
+        self.come_down(fixed, river)
         self.pairs = []
         for _ in range(4):   # river bridges hang freely between their ends, unless that is too low
             self.h = self.settle(fixed)
@@ -603,6 +700,57 @@ class Network:
         self.lift()
         self.round_off()
 
+    def come_down(self, fixed, river):
+        """Bridges are level from end to end. But where a street passes below one and also leads to its end, that street
+        would climb and dip on its way. There it stays level, and the bridge comes down to it if it is long enough."""
+        at, below, held = defaultdict(set), set(), {}
+        for w, (line, info, first) in enumerate(self.ways):
+            if self.edges[first].bridge:
+                for a in line:
+                    at[a].add(w)
+        for u, l in self.crossings:
+            e, f = self.edges[u], self.edges[l]
+            for i in self.links[e.a] + self.links[e.b]:   # over the whole width of the street
+                for a in (self.edges[i].a, self.edges[i].b):
+                    if self.edges[i].bridge and (a in (e.a, e.b) or self.distance(f, *self.pos[a])[0] < e.full + f.full):
+                        held[a] = fixed.get(a, 0)
+            for a in (f.a, f.b):
+                if f.bridge:
+                    held[a] = fixed.get(a, 0)
+                elif not fixed.get(a, 1):
+                    below.add(a)
+        def along(starts, limit, bridge):
+            seen, heap = dict.fromkeys(starts, 0.0), [(0.0, a) for a in starts]
+            while heap:
+                d, a = heapq.heappop(heap)
+                for i in self.links[a]:
+                    e = self.edges[i]
+                    b, nd = e.b if e.a == a else e.a, d + math.dist(self.pos[e.a], self.pos[e.b])
+                    if e.bridge == bridge and nd < limit and nd < seen.get(b, 1e9):
+                        seen[b] = nd
+                        heapq.heappush(heap, (nd, b))
+            return seen
+        near, seen, self.down = along(below, FLYOVER, False), set(), set()
+        for w in {w for ways in at.values() for w in ways}:
+            group, todo = [], [w]
+            while todo:
+                v = todo.pop()
+                if v not in seen:
+                    seen.add(v)
+                    group.append(v)
+                    todo += [o for a in self.ways[v][0] for o in at[a]]
+            if any(v in river or self.names[v] in DECKS or self.ways[v][1][0] in SINK_LENGTH for v in group):
+                continue
+            points = {a for v in group for a in self.ways[v][0]}
+            room = along([a for a in points if a in held], 1e9, True)
+            ends = [a for a in points if a not in held and any(not self.edges[i].bridge for i in self.links[a])
+                    and room.get(a, 0) * DESCENT > fixed.get(a, 0)]
+            if any(a in near for a in ends):
+                for a in points - held.keys():
+                    fixed.pop(a, None)
+                fixed.update(dict.fromkeys(ends, 0.0))
+                self.down |= set(group)
+
     def lift(self):
         """Raises the high river bridges to their level, and the roads that lead to them. The road that
         crosses the bridge stays nearly level until it meets the hill. Others climb to it."""
@@ -635,6 +783,8 @@ class Network:
             y, main, heap = list(before), dict(same), []
             def reach(b, v, kind):
                 if v > y[b] + .05:
+                    if v > floor[b] + 80:
+                        raise RuntimeError(f'roads push each other up at {self.pos[b]}, {self.names[self.edges[self.links[b][0]].way]}')
                     y[b] = v
                     if kind:
                         main[b] = kind
@@ -646,10 +796,20 @@ class Network:
                     a = max(e.a, e.b, key=y.__getitem__)
                     main.setdefault(a, 'down')
                     heapq.heappush(heap, (-y[a], a))
+            across = defaultdict(list)   # both directions of a motorway are as high as the higher one
+            for j, j0, j1, t, k in zip(*(v.tolist() for v in self.tied())):
+                if k > .75:
+                    across[j0].append((j, j0, j1, t)); across[j1].append((j, j0, j1, t))
+                    v = y[j0] * (1 - t) + y[j1] * t
+                    if v > y[j] + .05:
+                        main.setdefault(j, 'down')
+                        reach(j, v, None)
             while heap:
                 v, a = heapq.heappop(heap)
                 if -v < y[a]:
                     continue
+                for j, j0, j1, t in across[a]:
+                    reach(j, y[j0] * (1 - t) + y[j1] * t - .01, None)
                 for i in self.links[a]:
                     e = self.edges[i]
                     on = not e.link and (self.names[e.way] in main[a] if isinstance(main.get(a), set) else e.kind == main.get(a))
@@ -785,9 +945,65 @@ class Network:
             for a, b in ties:
                 if -.8 < min(self.h[a], self.h[b]) < 0 and max(self.h[a], self.h[b]) <= 0:
                     self.h[a] = self.h[b] = round((self.h[a] + self.h[b]) / 2, 3)
+        self.flush()
         for e in self.edges:
             if self.sunken(e):
                 e.full = e.half + CUT
+
+    def flush(self, fade=45.0):
+        """Slip roads get exactly the height of the road they leave, for as long as their asphalt touches."""
+        self.y = y = [a + b for a, b in zip(self.floor, self.h)]
+        line = lambda e: self.line_of.get(e.way, -1)
+        together = {frozenset((line(self.edges[self.links[a][0]]), line(self.edges[self.links[b][0]]))) for a, b in self.pairs}
+        covered = {n for e in self.edges if e.covered for n in (e.a, e.b)}
+        slip = {n for w, (nodes, _, _) in enumerate(self.ways) if self.halves[w] and not self.lines[self.line_of[w]].main for n in nodes}
+        rank = lambda k: (not self.lines[k].main, -self.lines[k].long)
+        self.flushed = 0
+        order = sorted((n for n in slip if n not in covered and all(self.halves[self.edges[i].way] for i in self.links[n])),
+                       key=lambda n: min(rank(line(self.edges[i])) for i in self.links[n]))
+        moved = {}
+        for n, first in [(n, True) for n in order] + [(n, False) for n in order]:   # first beside motorways, then beside each other
+            if n in moved:
+                continue
+            (x, z), own = self.pos[n], {line(self.edges[i]) for i in self.links[n]}
+            e = min((self.edges[i] for i in self.links[n]), key=lambda e: rank(line(e)))
+            if self.lines[line(e)].main:
+                moved[n] = 0.0
+                continue
+            u, best = self.direction(e), None
+            for i in self.near(x, z):
+                f = self.edges[i]
+                if not self.halves[f.way] or line(f) in own or frozenset((line(e), line(f))) not in together or f.covered:
+                    continue
+                if not self.lines[line(f)].main and (first or rank(line(f)) >= rank(line(e)) and not (f.a in moved and f.b in moved)):
+                    continue
+                v = self.direction(f)
+                d, there = self.distance(f, x, z)
+                if abs(u[0] * v[0] + u[1] * v[1]) > .82 and d < e.half + f.half + .4 and abs(there - y[n]) < 1.3 and (best is None or (rank(line(f)), d) < best[:2]):
+                    best = rank(line(f)), d, there
+            if best:
+                moved[n] = best[2] - y[n]
+                y[n] = best[2]
+                self.flushed += abs(moved[n]) > .02
+        heap = [(0.0, n, d) for n, d in moved.items()]   # further on, the difference fades away
+        heapq.heapify(heap)
+        done = {}
+        while heap:
+            s, n, d = heapq.heappop(heap)
+            if n in done:
+                continue
+            done[n] = d * (1 - s / fade)
+            for i in self.links[n]:
+                e = self.edges[i]
+                b = e.b if e.a == n else e.a
+                t = s + math.dist(self.pos[n], self.pos[b])
+                if b in slip and b not in moved and b not in covered and b not in done and t < fade and all(self.halves[self.edges[k].way] for k in self.links[b]):
+                    heapq.heappush(heap, (t, b, d))
+        for n, d in done.items():
+            if abs(d) > .005:
+                self.h[n] = round(self.h[n] + d, 3)
+                if abs(self.h[n]) < .02:
+                    self.h[n] = 0
 
     def go_through(self, group, ground, cap):
         """A tunnel through a hill runs straight from the street at one end to the street at the other.
@@ -906,11 +1122,14 @@ class Network:
         top, low = (np.array([(self.edges[c[k]].a, self.edges[c[k]].b) for c in self.crossings]) for k in (0, 1))
         gap = lambda: y[top].mean(1) - y[low].mean(1)
         room = np.minimum(gap(), HEADROOM)
+        j, j0, j1, t, half = self.tied()
+        half = np.minimum(.5, half)
         for _ in range(3):   # the foot of a ramp may rise a little too
             up = up | (np.bincount(a, up[b], n) + np.bincount(b, up[a], n) > 0)
         for _ in range(rounds):
             mean = (np.bincount(a, w * y[b], n) + np.bincount(b, w * y[a], n)) / np.maximum(total, 1e-9)
             y = np.where(up, np.maximum(g, (y + mean) / 2), y)
+            y[j] = np.maximum(g[j], y[j] + (y[j0] * (1 - t) + y[j1] * t - y[j]) * half)
             missing = np.maximum(0, room - gap())[:, None] * .6   # keep enough height where roads cross
             np.maximum.at(y, top, y[top] + missing)
             np.minimum.at(y, low, np.maximum(g[low], y[low] - missing))
@@ -973,11 +1192,17 @@ class Network:
         h = np.zeros(n)
         for k, v in fixed.items():
             free[k] = False; h[k] = v
+        # both directions of a motorway are equally high
+        j, j0, j1, t1, tie = self.tied()
+        o = (g[j] - g[j0] * (1 - t1) - g[j1] * t1) * tie
+        push -= np.bincount(j, o, n) - np.bincount(j0, o * (1 - t1), n) - np.bincount(j1, o * t1, n)
+        every, back = np.r_[a, b, j, j0, j1], 1 - t1
         def force(v):
             d = (v[a] - v[b]) * pull
-            return np.bincount(a, d, n) - np.bincount(b, d, n) + mass * v
+            o = (v[j] - v[j0] * back - v[j1] * t1) * tie
+            return np.bincount(every, np.concatenate([d, -d, o, -o * back, -o * t1]), n) + mass * v
         # conjugate gradients on the free points
-        diag = np.bincount(a, pull, n) + np.bincount(b, pull, n) + mass
+        diag = np.bincount(a, pull, n) + np.bincount(b, pull, n) + mass + np.bincount(j, tie, n) + np.bincount(j0, tie * (1 - t1) ** 2, n) + np.bincount(j1, tie * t1 ** 2, n)
         r = (push - force(h)) * free
         z = r / diag
         q, rz = z.copy(), r @ z
@@ -991,6 +1216,13 @@ class Network:
             rz, old = r @ z, rz
             q = z + rz / old * q
         return h.tolist()
+
+    def tied(self):
+        """The part of self.opposite where a road is raised, with how firmly the two directions hold each other."""
+        j, j0, j1, t, room = self.opposite
+        h = np.array(self.h)
+        use = np.maximum(h[j], np.maximum(h[j0], h[j1])) > FLAT if len(j) else np.zeros(0, bool)
+        return j[use], j0[use], j1[use], t[use], 1.5 * ((6 - room[use]) / 3).clip(0, 1)
 
     def simplified(self):
         """Points and edges without the extra points that were added on roads that stayed flat."""

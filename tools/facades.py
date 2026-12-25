@@ -73,10 +73,11 @@ def cells(row, low, high, wide):
 
 
 class Facades(OldTown):
-    def __init__(self, bounds, faces, colours, owner, base, whole, terrain, net, stops, linear):
+    def __init__(self, bounds, faces, colours, owner, base, whole, terrain, net, stops, linear, forts=()):
         """base: ground floor height per triangle. whole: the triangles after this many are around openings for roads.
-        stops: places on walls where packages are delivered (n,2). linear: turns a colour into numbers for the game."""
-        self.colours, self.linear = colours.copy(), linear
+        stops: places on walls where packages are delivered (n,2). linear: turns a colour into numbers for the game.
+        forts: numbers of buildings without any windows."""
+        self.colours, self.linear, self.forts = colours.copy(), linear, list(forts)
         self.bounds, self.faces, self.owner, self.base, self.terrain, self.net = bounds, faces, owner, base, terrain, net
         self.walls(); self.look(); self.streets()
         self.openings(whole)
@@ -271,11 +272,13 @@ class Facades(OldTown):
                 elif since is None:
                     since = i
             i, j = best
-            if (j - i) * wide >= NARROW and (j - i) * wide > .2 * (self.end[w] - self.start[w]):
+            high = float(self.beside[a:b].max())   # windows above a lower building in front, but not above a neighbouring house
+            above = high > -1e8 and self.top[w] - high > 2 * STOREY and high - self.ground[a:b].max() < 9 and kind[self.wall_owner[w]] == 'block'
+            beside = (j - i) * wide >= NARROW and (j - i) * wide > .2 * (self.end[w] - self.start[w])
+            if beside and not (above and (b - a) * (self.top[w] - high) > 1.5 * (j - i) * (self.top[w] - self.ground[a:b].min())):
                 self.free[w] = self.start[w] + i * wide + (.3 if i else 0), self.start[w] + j * wide - (.3 if j < b - a else 0)
                 continue
-            high = float(self.beside[a:b].max())   # windows above a lower building in front, but not above a neighbouring house
-            if self.top[w] - high > 2 * STOREY and high - self.ground[a:b].max() < 9 and kind[self.wall_owner[w]] == 'block':
+            if above:
                 self.free[w] = self.start[w], self.end[w]
                 self.level[w] = max(self.level[w], high + .2)
 
@@ -289,6 +292,7 @@ class Facades(OldTown):
             self.kind[(self.storeys >= 6) | ((self.area > 420) & (self.storeys >= 3)) | ((wide > 30) & (self.storeys >= 3))] = 'block'
             self.kind[(self.area > 450) & (self.storeys < 3)] = 'hall'
             self.kind[(self.area < 20) | (high < 2.6)] = 'hut'
+            self.kind[self.forts] = 'fort'
         return self.kind
 
     # -------------------------------------------------------------- one style per building
@@ -339,6 +343,8 @@ class Facades(OldTown):
         kind, luck = self.kind[o], self.luck[o]
         if kind == 'hut':
             return MODERN if w == self.front[o] else BLANK
+        if kind == 'fort':
+            return BLANK
         if self.centre[o]:
             return self.old_style(o)
         if kind == 'hall':
@@ -492,7 +498,9 @@ class Facades(OldTown):
         cut = np.zeros(n, bool); cut[self.owner[whole:]] = True
         low, high = np.full(n, 1e9), np.full(n, -1e9)
         np.minimum.at(low, own, f[up][:, :, 1].min(1)); np.maximum.at(high, own, f[up][:, :, 1].max(1))
-        level = (high - low < .05) & ~cut
+        level = high - low < .05
+        opened = level & cut   # with an opening for a road
+        level &= ~cut
         of = defaultdict(list)
         for i, o in zip(up.tolist(), own.tolist()):
             if level[o]:
@@ -535,6 +543,8 @@ class Facades(OldTown):
         modern = np.array([k in ('block', 'hall') for k in self.kind]) | ((self.kind == 'house') & ~self.old)
         modern &= ~self.centre
         paint = np.array([self.linear(h) for h in GRAVEL], np.uint8)
+        # also on large buildings with an opening for a road
+        plain |= ~self.is_wall & (opened & np.isin(self.kind, ('block', 'hall')))[self.owner] & (f[:, :, 1].min(1) > high[self.owner] - .1)
         hit = np.flatnonzero(plain & modern[self.owner])
         self.colours[hit, :3] = paint[(self.luck[self.owner[hit], 6] * len(GRAVEL)).astype(int)]
 

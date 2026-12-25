@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Material, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, Sphere, Vector3, type DirectionalLight, type Material, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { Ground } from './ground.ts';
 import { buildingMaterial } from './facades.ts';
 import { buildingShape, groundMaterial, landMaterial, railings, structureMaterials, terrainShape } from './materials.ts';
+import { Pieces, sidesOf, type Part } from './pieces.ts';
 import { setPoints, type Terrain } from './terrain.ts';
 import { treeMesh, treeReach } from './trees.ts';
 import { FENCE, RAILING, TUNNEL_WALL, UNIT, isMarking, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
@@ -11,7 +12,7 @@ const MAX_REQUESTS = 6;
 /** Tiles closer than this must be ready before the car can reach them. */
 export const SAFE_DISTANCE = 300;
 /** Tiles further away than this share of the view show their ground in larger pieces. */
-const DETAIL = 0.16;
+const DETAIL = 0.16, LEAST_DETAIL = 200;
 /** Tiles closer than this share of the view show balconies, awnings and chimneys. */
 const BALCONIES = 0.12;
 /** Tiles closer than this show the bars of balconies. Further away they are only painted. */
@@ -19,7 +20,9 @@ const RAILINGS = 60;
 /** Trees in tiles closer than this have more corners, and shadows. */
 const CLOSE_TREES = 120;
 
-interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; trees?: Mesh; shrubs?: Mesh; houses?: Mesh; railings?: Mesh; plain: number; retryAt: number }
+/** What a tile draws in pieces: paint near and far, buildings, and structures. */
+interface Cut { near?: Pieces; far?: Pieces; houses?: Pieces; structures?: Pieces }
+interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; trees?: Mesh; shrubs?: Mesh; railings?: Mesh; cut: Cut; details: boolean; retryAt: number }
 
 /** Sorts triangles: level and sloping ones first, then upright ones, fences, painted lines, tunnel walls and railings. Returns how many index values each part has. */
 function flatFirst({ position: p, color, index }: MeshData) {
@@ -48,6 +51,8 @@ export class City {
   private terrain: Terrain;
   private ground: Ground;
   viewDistance: number;
+  private view = new Matrix4();
+  private sides = new Float64Array(16);
   /** Plainer trees without shadows, for weak computers. */
   simpleTrees = false;
 
@@ -59,7 +64,7 @@ export class City {
     this.viewDistance = viewDistance;
     this.walls = new WallMap(manifest.tileSize);
     this.slots = manifest.tiles.map(([ix, iz]) => ({
-      key: `${ix}_${iz}`, ix, iz, x: (ix + 0.5) * manifest.tileSize, z: (iz + 0.5) * manifest.tileSize, state: 'none', plain: 0, retryAt: 0,
+      key: `${ix}_${iz}`, ix, iz, x: (ix + 0.5) * manifest.tileSize, z: (iz + 0.5) * manifest.tileSize, state: 'none', cut: {}, details: false, retryAt: 0,
     }));
   }
 
@@ -75,6 +80,17 @@ export class City {
     return wanted.length ? wanted.filter((s) => s.state === 'shown').length / wanted.length : 1;
   }
 
+  /** How many trees, without bushes, stand within reach of a point. */
+  trees(x: number, z: number, reach: number) {
+    let n = 0;
+    for (const s of this.slots) {
+      if (!s.trees || Math.abs(s.x - x) > this.manifest.tileSize / 2 + reach || Math.abs(s.z - z) > this.manifest.tileSize / 2 + reach) continue;
+      const plants = s.trees.geometry.getAttribute('plant').array, px = (x - s.x) / UNIT, pz = (z - s.z) / UNIT, far = (reach / UNIT) ** 2;
+      for (let i = 0; i < plants.length; i += 4) if ((plants[i + 3] & 3) !== 3 && (plants[i] - px) ** 2 + (plants[i + 2] - pz) ** 2 < far) n++;
+    }
+    return n;
+  }
+
   get shown() { return this.slots.filter((s) => s.state === 'shown').length; }
 
   /** aheadX and aheadZ: where the player will be shortly, so those tiles load first. */
@@ -88,9 +104,9 @@ export class City {
       if (s.state === 'shown') {
         if (d > this.viewDistance + 500) this.drop(s);
         else {
-          s.far!.visible = !(s.near!.visible = d < this.viewDistance * DETAIL);
+          s.far!.visible = !(s.near!.visible = d < Math.max(this.viewDistance * DETAIL, LEAST_DETAIL));
           if (s.railings) s.railings.visible = d < RAILINGS;
-          s.houses?.geometry.setDrawRange(0, d < this.viewDistance * BALCONIES ? Infinity : s.plain);
+          s.details = d < this.viewDistance * BALCONIES;
           if (s.trees) {
             s.trees.visible = !this.simpleTrees && d < CLOSE_TREES;
             s.shrubs!.visible = !s.trees.visible && d < treeReach();
@@ -103,6 +119,33 @@ export class City {
       this.show(ready); // one tile at a time keeps every frame short
       if (perFrame > 1) this.update(x, z, aheadX, aheadZ, perFrame - 1);
     } else if (next && this.loading < MAX_REQUESTS && perFrame > 1) this.update(x, z, aheadX, aheadZ, perFrame - 1);
+  }
+
+  /** Picks the parts of the tiles that a camera sees, just before drawing. */
+  look(camera: PerspectiveCamera) {
+    camera.updateMatrixWorld();
+    sidesOf(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), this.sides);
+    const { x, z } = camera.position;
+    for (const s of this.slots) if (s.state === 'shown') {
+      const { near, far, houses, structures } = s.cut;
+      (s.near!.visible ? near : far)?.see(this.sides, x, z, this.viewDistance, true);
+      houses?.see(this.sides, x, z, this.viewDistance, s.details);
+      structures?.see(this.sides, x, z, this.viewDistance, true);
+    }
+  }
+
+  /** Lets the shadows of the sun use their own parts of the tiles. */
+  shade(renderer: WebGLRenderer, sun: DirectionalLight) {
+    const map = renderer.shadowMap, draw = map.render, sides = new Float64Array(16), view = new Matrix4();
+    map.render = (...given) => {
+      if (!map.enabled || (!map.autoUpdate && !map.needsUpdate)) return draw.apply(map, given);
+      sun.shadow.updateMatrices(sun);
+      sidesOf(view.multiplyMatrices(sun.shadow.camera.projectionMatrix, sun.shadow.camera.matrixWorldInverse), sides);
+      const cuts = this.slots.filter((s) => s.state === 'shown');
+      for (const { cut, details } of cuts) { cut.houses?.castShadows(sides, details); cut.structures?.castShadows(sides, true); }
+      draw.apply(map, given);
+      for (const { cut } of cuts) { cut.houses?.back(); cut.structures?.back(); }
+    };
   }
 
   private async fetch(s: Slot) {
@@ -125,34 +168,38 @@ export class City {
   private show(s: Slot) {
     const { buildings, ground, farGround, structures, buildingSphere, structureSphere, trees } = s.data!;
     const group = new Group(), size = this.manifest.tileSize;
+    const cut = (g: BufferGeometry, data: MeshData, parts: Part[], layered = false) => new Pieces(g, data.position, data.index, parts, size, UNIT, s.x, s.z, layered ? data.color : undefined);
     const land = (paint: MeshData, far: boolean) => {
       const part = new Group(), shape = this.terrain.tile(s.ix, s.iz, size, far, s.data!);
       shape.computeBoundingSphere();
       const add = (g: BufferGeometry, material: Material, order: number) => {
-        const m = new Mesh(g, material);
+        const m = new Mesh<BufferGeometry, Material | Material[]>(g, material);
         g.boundingSphere = shape.boundingSphere;
         m.renderOrder = order;
         m.receiveShadow = !far;
         part.add(m);
+        return m;
       };
       add(shape, terrainShape, 4);
       add(shape, landMaterial, 10);
-      if (paint.index.length) add(geometry(paint, undefined, 'normal'), groundMaterial, 5);
+      if (paint.index.length) {
+        const g = geometry(paint, undefined, 'normal');
+        add(g, groundMaterial, 5).material = [groundMaterial];
+        s.cut[far ? 'far' : 'near'] = cut(g, paint, [{ count: paint.index.length, material: 0 }], true);
+      }
       part.visible = far;
       return part;
     };
     s.near = land(ground, false);
     s.far = land(farGround, true);
-    for (const [data, sphere, material] of [[buildings, buildingSphere, buildingMaterial], [structures, structureSphere, structureMaterials]] as const) {
+    for (const [data, sphere, material] of [[buildings, buildingSphere, [buildingMaterial]], [structures, structureSphere, structureMaterials]] as const) {
       if (!data.index.length) continue;
       const parts = data === structures ? flatFirst(data) : [];
       const shape = geometry(data, sphere, data === buildings ? 'along' : undefined);
       if (data === buildings) {
         for (const name of ['grid', 'door', 'lines'] as const) shape.setAttribute(name, new BufferAttribute(buildings[name], 4));
       }
-      let from = 0;
-      const bars = parts.pop();
-      parts.forEach((n, k) => { if (n) shape.addGroup(from, n, k); from += n; });
+      const bars = parts.pop(), from = data.index.length - (bars ?? 0);
       if (bars) {
         const g = new BufferGeometry();
         for (const name of ['position', 'color']) g.setAttribute(name, shape.getAttribute(name));
@@ -162,16 +209,15 @@ export class City {
         s.railings.renderOrder = 4.5; // after the shape of the ground, before its colours
         group.add(s.railings);
       }
-      const m = new Mesh(shape, material as Material | Material[]);
+      const m = new Mesh(shape, [...material] as Material[]);
       m.castShadow = m.receiveShadow = true;
       group.add(m);
       if (data === buildings) {
-        s.houses = m;
-        s.plain = buildings.plain;
-        const first = new Mesh(shape, buildingShape);
+        s.cut.houses = cut(shape, data, [{ count: buildings.plain, material: 0 }, { count: data.index.length - buildings.plain, material: 0, fine: true }]);
+        const first = new Mesh(shape, [buildingShape]);
         first.renderOrder = -1;
         group.add(first);
-      }
+      } else s.cut.structures = cut(shape, data, parts.map((count, material) => ({ count, material })));
     }
     if (trees.length) {
       s.trees = treeMesh(trees, false);
@@ -199,7 +245,8 @@ export class City {
     this.scene.remove(s.group!);
     this.walls.remove(s.key);
     this.ground.remove(s.key);
-    s.group = s.near = s.far = s.trees = s.shrubs = s.houses = s.railings = undefined;
+    s.group = s.near = s.far = s.trees = s.shrubs = s.railings = undefined;
+    s.cut = {};
     s.state = 'none';
   }
 }

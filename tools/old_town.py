@@ -1,6 +1,7 @@
-"""The old centre: Ribeira and the streets around Aliados, as they were built around 1900.
+"""The old centre: Ribeira and the streets around Aliados, as they were built around 1900. In the streets around it many
+buildings are just as old, and with every kilometre there are fewer.
 
-facades.py plans doors and windows for the whole city. In this area it uses three more styles:
+facades.py plans doors and windows for the whole city. For old buildings it uses three more styles:
 
 - PLASTER and TILED: narrow town houses with tall windows in granite frames, iron balconies, and walls that are painted
   or covered in glazed tiles
@@ -12,6 +13,7 @@ dormers and skylights, and domes on street corners.
 import math
 from collections import defaultdict
 import numpy as np
+from more_buildings import within
 
 PLASTER, TILED, GRAND = 7, 8, 9   # ways to paint a wall: also in facades.py and src/city/facades.ts
 
@@ -19,7 +21,10 @@ PLASTER, TILED, GRAND = 7, 8, 9   # ways to paint a wall: also in facades.py and
 # down to Batalha and Guindais, and back along the middle of the river
 ZONE = [(1080, 2010), (1300, 2030), (1470, 1950), (1560, 1700), (1660, 1530), (1800, 1370), (1980, 1230), (2010, 1150), (2330, 1150), (2470, 1290),
         (2660, 1420), (2700, 1780), (2660, 1960), (2640, 2140), (2560, 2300), (2480, 2450), (2300, 2520), (2100, 2580), (1800, 2650), (1500, 2600), (1300, 2480), (1080, 2230)]
-BORDER = 70            # around the zone, fewer and fewer houses are old
+BORDER = 70            # metres around the zone where nearly all houses are old
+# Further out, a part of them is: this many right outside the border, and FALL metres further on only 37% of that.
+# Houses in a row are more often old than those that stand alone, and some blocks (of BLOCK metres) more than others
+SHARE, FALL, BLOCK = .62, 1150, 90
 AVENUE = (2140, 1420), (2105, 1720)   # Avenida dos Aliados: its corners have domes
 # The Blender map has only the tower of the City Hall. This is the outline of the rest of it, counterclockwise from above.
 # The step in the front is inside the tower, and makes two walls of it that each get their own windows
@@ -54,9 +59,9 @@ def inside(x, z, shape):
     return hit, near
 
 
-def outline(tris):
-    """The outline of a flat roof, counterclockwise from above and without points in the middle of a side.
-    None if it has a courtyard or touches itself."""
+def outlines(tris):
+    """The outline of a flat roof, counterclockwise from above, then those of its courtyards, clockwise. Without points in
+    the middle of a side. None if it touches itself."""
     after = {}
     edges = {(t[k], t[(k + 1) % 3]) for t in tris for k in range(3)}
     for a, b in edges:
@@ -64,29 +69,52 @@ def outline(tris):
             if a in after:
                 return None
             after[a] = b
-    if len(after) < 3:
-        return None
-    start = at = next(iter(after))
-    loop = []
-    while True:
-        loop.append(at)
-        at = after.get(at)
-        if at == start:
-            break
-        if at is None or len(loop) > len(after):
+    loops = []
+    while after:
+        start = at = next(iter(after))
+        loop = []
+        while at in after:
+            loop.append(at)
+            at = after.pop(at)
+        if at != start:
             return None
-    if len(loop) != len(after):
+        loops.append(loop)
+    size = [sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(l, l[1:] + l[:1])) for l in loops]
+    if not loops or min(map(len, loops)) < 3:
         return None
-    if sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(loop, loop[1:] + loop[:1])) > 0:
-        loop.reverse()
+    order = sorted(range(len(loops)), key=lambda i: -abs(size[i]))
+    if size[order[0]] > 0:
+        loops, size = [l[::-1] for l in loops], [-v for v in size]
+    if any(size[i] < 0 for i in order[1:]):
+        return None   # more than one roof
+    return [straight(loops[i]) for i in order]
+
+
+def straight(loop):
+    """Leaves out points on a straight line, and very short sides."""
     k = 0
-    while k < len(loop) and len(loop) > 3:   # leave out points on a straight line, and very short sides
+    while k < len(loop) and len(loop) > 3:
         (ax, az), (bx, bz), (cx, cz) = loop[k - 1], loop[k], loop[(k + 1) % len(loop)]
         u, v = math.hypot(bx - ax, bz - az), math.hypot(cx - bx, cz - bz)
         if u < .12 or abs((bx - ax) * (cz - bz) - (bz - az) * (cx - bx)) < .035 * u * v:
             loop.pop(k); k = max(0, k - 1)
         else:
             k += 1
+    return loop
+
+
+def joined(loop, holes):
+    """An outline with its courtyards as one line, which runs to each courtyard and back. None if there is no way."""
+    for h in holes:
+        others = [loop, *holes]
+        ways = sorted((math.dist(p, q), i, j) for i, p in enumerate(loop) for j, q in enumerate(h))
+        for _, i, j in ways[:60]:
+            p, q = loop[i], h[j]
+            if not any(crosses(p, q, a, b) for l in others for a, b in zip(l, l[1:] + l[:1])):
+                loop = loop[:i + 1] + h[j:] + h[:j + 1] + loop[i:]
+                break
+        else:
+            return None
     return loop
 
 
@@ -151,14 +179,20 @@ class OldTown:
         self.fate = np.random.default_rng(1896).random((n, 10))
         x, z = self.middle.T
         hit, away = inside(x, z, ZONE)
-        self.centre = (hit | (away < BORDER * (1 - self.fate[:, 0]) * .9)) & (self.kind != 'hut') & (self.area > 1)
+        some = np.isin(self.kind, ('house', 'block', 'hall')) & (self.area > 1)
+        self.centre = (hit | (away < BORDER * (1 - self.fate[:, 0]) * .9)) & some
+        # around the centre
+        blocks = np.random.default_rng(1909).random((512, 512))[tuple(np.floor(self.middle / BLOCK).astype(int).T % 512)]
+        fits = np.where(self.kind == 'house', np.where(self.old, 1.25, .6), np.where((self.kind == 'block') & (self.storeys <= 5), .5, 0))
+        chance = SHARE * np.exp(-(away - BORDER).clip(0) / FALL) * fits * (.35 + 1.3 * blocks)
+        self.centre |= some & (np.random.default_rng(1911).random(n) < chance)
         _, avenue = inside(x, z, list(AVENUE))
         self.near_avenue = avenue < 120
         wide = np.where(self.front >= 0, (self.end - self.start)[self.front], 0)
         big = (self.kind == 'block') & ((self.area > 300) | (wide > 15)) | (self.kind == 'hall') | (self.area > 420)
         self.grand = self.centre & (big | self.near_avenue & (self.storeys >= 4) & (self.fate[:, 1] < .75))
         high = self.peak - self.floor
-        self.tower = self.centre & (high > 28) & (high > 2.5 * np.sqrt(self.area)) & (self.area < 400)
+        self.tower = self.centre & (hit | (away < BORDER)) & (high > 28) & (high > 2.5 * np.sqrt(self.area)) & (self.area < 400)
         self.grand |= self.tower
         self.glazed = self.centre & ~self.grand & (self.fate[:, 1] < .42)
         away = np.hypot(*(self.middle - np.mean(CITY_HALL, 0)).T)
@@ -187,6 +221,7 @@ class OldTown:
         hit = np.flatnonzero(~self.is_wall & self.centre[self.owner])
         self.colours[hit, :3] = clay[self.owner[hit]]
         self.colours[~self.is_wall & (self.owner == self.clock_tower), :3] = self.linear(COPPER)
+        self.colours[np.isin(self.owner, self.forts), :3] = self.linear(GRANITE)
 
     def old_style(self, o):
         return GRAND if self.grand[o] else TILED if self.glazed[o] else PLASTER
@@ -232,18 +267,20 @@ class OldTown:
                 self.add((p(c, low), p(b, low), p(b, high), p(c, high)), colour, source)
         return True
 
-    def slopes(self, loop, closed, y, inset, rise, eaves, colours, source):
-        """A roof that rises from all free sides and is level in the middle. Sides that touch a neighbour go straight up."""
+    def slopes(self, loop, closed, y, inset, rise, eaves, colours, source, holes=()):
+        """A roof that rises from all free sides and is level in the middle. Sides that touch a neighbour or a courtyard go
+        straight up."""
         slope, flat, wall, soffit = colours
         if all(closed):
             return None
         for k in (1, .7, .45):
             inner = moved(loop, [0 if c else -inset * k for c in closed])
-            if inner and sound(loop, inner):
+            if inner and sound(loop, inner) and all(within(*p, [inner]) for h in holes for p in h):
                 break
         else:
             return None
-        top = triangles(inner)
+        whole = joined(inner, list(holes)) if holes else inner
+        top = whole and triangles(whole)
         outer = moved(loop, [0 if c else eaves for c in closed]) if eaves else loop
         if not top or not outer:
             return None
@@ -259,6 +296,9 @@ class OldTown:
                 self.add(((outer[i][0], low, outer[i][1]), (loop[i][0], low, loop[i][1]), (loop[j][0], low, loop[j][1]), (outer[j][0], low, outer[j][1])), soffit, source)
         for t in top:
             self.add([(x, high, z) for x, z in t], flat, source)
+        for h in holes:
+            for a, b in zip(h, h[1:] + h[:1]):
+                self.add(((a[0], y, a[1]), (b[0], y, b[1]), (b[0], high, b[1]), (a[0], high, a[1])), wall, source)
         return inner, high, k
 
     def dormer(self, corner, along, out, u, front, wide, low, high, back, colours, source):
@@ -307,16 +347,15 @@ class OldTown:
         self.counts['domes'] += 1
 
     # -------------------------------------------------------------- what every old building gets
-    def on_street(self, x, z, normal):
-        """Whether there is a street within 14 m, with nothing in between."""
+    def on_street(self, points, normals):
+        """Whether there is a street within 14 m of points (n,2), with nothing in between."""
         x0, z0, _, _ = self.bounds
+        found, clear = np.zeros(len(points), bool), np.ones(len(points), bool)
         for s in range(1, 15, 2):
-            px, pz = x + normal[0] * s, z + normal[1] * s
-            if self.roofs_near.get((round(px), round(pz)), -1e9) > self.terrain.at(px, pz) + 1.5:
-                return False
-            if self.road[int(pz - z0), int(px - x0)]:
-                return True
-        return False
+            x, z = (points + normals * s).T
+            clear &= found | (self.roofs_at(x, z) <= self.terrain.many(x, z) + 1.5)
+            found |= clear & (self.road[(z - z0).astype(int).clip(0, self.road.shape[0] - 1), (x - x0).astype(int).clip(0, self.road.shape[1] - 1)] > 0)
+        return found
 
     def old_roofs(self, of, high, raised):
         """Cornices for all old buildings with a level roof, and roofs for those that facades.py gave none.
@@ -325,33 +364,30 @@ class OldTown:
         for o, tris in of.items():
             if not self.centre[o]:
                 continue
-            loop = outline([[(round(x, 2), round(z, 2)) for x, _, z in f[i].tolist()] for i in tris])
-            if loop and self.area[o] > 18 and high[o] - self.floor[o] > 2.6:
-                found.append((o, tris, loop, float(high[o])))
+            loops = outlines([[(round(x, 2), round(z, 2)) for x, _, z in f[i].tolist()] for i in tris])
+            if loops and self.area[o] > 18 and high[o] - self.floor[o] > 2.6:
+                found.append((o, tris, loops, float(high[o])))
         # which sides touch a neighbour of the same height or higher, and which are on a street
-        spots, within, first = [], [], [0]
-        for _, _, loop, y in found:
+        spots, under, normals, first = [], [], [], [0]
+        for _, _, (loop, *_), y in found:
             for a, b in zip(loop, loop[1:] + loop[:1]):
                 d = math.dist(a, b)
                 nx, nz = -(b[1] - a[1]) / d, (b[0] - a[0]) / d
                 spots += [(a[0] + (b[0] - a[0]) * t + nx * .8, a[1] + (b[1] - a[1]) * t + nz * .8, y) for t in (.25, .5, .75)]
-                within.append(((a[0] + b[0]) / 2 - nx * .4, (a[1] + b[1]) / 2 - nz * .4, y + .5))
+                under.append(((a[0] + b[0]) / 2 - nx * .4, (a[1] + b[1]) / 2 - nz * .4, y + .5))
+                normals.append((nx, nz))
             first.append(len(spots) // 3)
         q = np.array(spots).reshape(-1, 3)
         taken = ((self.roofs_at(q[:, 0], q[:, 1]) > q[:, 2] - .8).reshape(-1, 3).sum(1) >= 2).tolist()
-        q = np.array(within).reshape(-1, 3)
+        q = np.array(under).reshape(-1, 3)
         covered = (self.roofs_at(q[:, 0], q[:, 1]) > q[:, 2]).tolist()   # a part of it is inside a taller building
-        # roofs around the zone, metre by metre, to look across the street
-        lo, hi = np.min(ZONE, 0) - 150, np.max(ZONE, 0) + 150
-        gx, gz = (v.ravel() for v in np.meshgrid(np.arange(lo[0], hi[0]), np.arange(lo[1], hi[1])))
-        roof = self.roofs_at(gx, gz)
-        some = roof > -1e8
-        self.roofs_near = dict(zip(zip(gx[some].astype(int).tolist(), gz[some].astype(int).tolist()), roof[some].tolist()))
-        for (o, tris, loop, y), start in zip(found, first):
-            if any(covered[start:start + len(loop)]) and o != self.hall:
+        normals = np.array(normals).reshape(-1, 2)
+        street = self.on_street(q[:, :2] + normals * .4, normals).tolist()
+        for (o, tris, loops, y), start in zip(found, first):
+            sides = slice(start, start + len(loops[0]))
+            if sum(covered[sides]) > (0 if self.area[o] < 400 else .34 * len(loops[0])) and o != self.hall:
                 continue
-            self.finish(o, tris, loop, taken[start:start + len(loop)], y, raised(*self.middle[o].tolist()))
-        del self.roofs_near
+            self.finish(o, tris, loops, taken[sides], street[sides], y, raised(*self.middle[o].tolist()))
         if self.clock_tower >= 0:
             self.clocks(self.clock_tower)
 
@@ -374,13 +410,13 @@ class OldTown:
                 c, s = math.cos(turn), math.sin(turn)
                 self.add([at(c * u - s * v, s * u + c * v, .55) for u, v in ((-wide, -.3), (wide, -.3), (wide, long), (-wide, long))], black, i)
 
-    def finish(self, o, tris, loop, closed, y, under_road):
+    def finish(self, o, tris, loops, closed, street, y, under_road):
+        loop, *holes = loops
         n, luck, grand, source = len(loop), self.fate[o], self.grand[o], tris[0]
         length = [math.dist(loop[k], loop[(k + 1) % n]) for k in range(n)]
         along = [((loop[(k + 1) % n][0] - loop[k][0]) / length[k], (loop[(k + 1) % n][1] - loop[k][1]) / length[k]) for k in range(n)]
         out = [(-a[1], a[0]) for a in along]
-        middle = [((loop[k][0] + loop[(k + 1) % n][0]) / 2, (loop[k][1] + loop[(k + 1) % n][1]) / 2) for k in range(n)]
-        street = [not closed[k] and length[k] > 2 and self.on_street(*middle[k], out[k]) for k in range(n)]
+        street = [street[k] and not closed[k] and length[k] > 2 for k in range(n)]
         storeys = self.storeys[o]
         stone = self.tint('#e6dcc6' if grand else GRANITE, o)
         wall = self.colours[self.wall_colour(o)]
@@ -408,13 +444,15 @@ class OldTown:
             return
         if grand and storeys >= 3 and luck[5] < .7:
             slate = self.tint(SLATE if luck[7] < .6 else '#a04c35', o)
-            done = self.slopes(loop, closed, y, 1.25, 2.7, 0, (slate, self.tint(ZINC, o), wall, stone), source)
+            done = self.slopes(loop, closed, y, 1.25, 2.7, 0, (slate, self.tint(ZINC, o), wall, stone), source, holes)
             if done:
                 self.counts['mansards'] += 1
         elif grand:
             self.parapet(loop, closed, y, stone, source)
+            for h in holes:
+                self.parapet(h, [False] * len(h), y, stone, source)
         else:
-            done = self.slopes(loop, closed, y, 2.6, 1.35, .35, (plain, plain, wall, self.tint('#cbbfae', o)), source)
+            done = self.slopes(loop, closed, y, 2.6, 1.35, .35, (plain, plain, wall, self.tint('#cbbfae', o)), source, holes)
             if done:
                 self.counts['hipped roofs'] += 1
         if grand and storeys >= 4 and self.area[o] > 110:

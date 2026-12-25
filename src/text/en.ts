@@ -15,6 +15,8 @@ export const en = {
   freeDrive: 'Just drive around',
   best: (money: string) => `Best shift: ${money}`,
   controls: 'Controls',
+  sound: (volume: string) => `Sound: ${volume}`,
+  volumes: ['off', 'low', 'medium', 'loud'],
   // pause
   paused: 'Paused',
   keepDriving: 'Keep driving',
@@ -57,8 +59,8 @@ export const en = {
   total: 'Total',
   again: 'Another shift',
   hints: {
-    keyboard: 'Drive: WASD or arrows · Handbrake: Space · Map: M · Camera: C · Back to the road: R · Menu: Esc',
-    gamepad: 'Steer: left stick · Go: RT · Brake: LT · Handbrake: A · Map: X · Camera: Y · Back to the road: View · Menu: Start',
+    keyboard: 'Drive: WASD or arrows · Handbrake: Space · Map: M · Horn: H · Camera: C · Back to the road: R · Menu: Esc',
+    gamepad: 'Steer: left stick · Go: RT · Brake: LT · Handbrake: A · Map: X · Horn: press the left stick · Camera: Y · Back to the road: View · Menu: Start',
   },
   items: {
     books: 'Books', cake: 'Birthday cake', flowers: 'Flowers', medicine: 'Medicine', tiles: 'Hand-painted tiles', crockery: 'Crockery', guitar: 'Portuguese guitar',

@@ -9,8 +9,9 @@ const size = manifest.tileSize, BLANK = 5, AWNING = 6, GRAND = 9, CELL = 20; // 
 interface Door { x: number; z: number; step: number }
 const doors: Door[] = [], near = new Map<string, Door[]>();
 let walls = 0, painted = 0;
-/** Painted wall area around some places, and how much of it is in one of the three styles of the old centre. */
-const PLACES = { Ribeira: [1960, 2420, 150], Aliados: [2110, 1620, 200], Boavista: [520, 455, 400], Antas: [4115, 55, 400] }, old = new Map(Object.keys(PLACES).map((n) => [n, [0, 0]]));
+/** Painted wall area in some places (x, z, from and to a distance), and how much of it is in one of the three styles of the old centre. */
+const PLACES = { Ribeira: [1960, 2420, 0, 150], Aliados: [2110, 1620, 0, 200], 'at 1.2 km': [2080, 1900, 1000, 1400], 'at 2.5 km': [2080, 1900, 2200, 2800], 'beyond 4 km': [2080, 1900, 4000, 1e5] };
+const old = new Map(Object.keys(PLACES).map((n) => [n, [0, 0]]));
 for (const [ix, iz, { buildings: { position: p, index, grid, door, lines } }] of tiles) {
   const ox = (ix + 0.5) * size, oz = (iz + 0.5) * size;
   for (let i = 0; i < index.length; i += 3) {
@@ -21,7 +22,10 @@ for (const [ix, iz, { buildings: { position: p, index, grid, door, lines } }] of
     walls += Math.abs(area) / 2;
     if (style === BLANK) continue;
     painted += Math.abs(area) / 2;
-    for (const [name, [x, z, r]] of Object.entries(PLACES)) if (Math.hypot(p[a] * UNIT + ox - x, p[a + 2] * UNIT + oz - z) < r) { const o = old.get(name)!; o[0] += Math.abs(area) / 2; if (style > AWNING) o[1] += Math.abs(area) / 2; }
+    for (const [name, [x, z, from, to]] of Object.entries(PLACES)) {
+      const d = Math.hypot(p[a] * UNIT + ox - x, p[a + 2] * UNIT + oz - z), o = old.get(name)!;
+      if (d >= from && d < to) { o[0] += Math.abs(area) / 2; if (style > AWNING) o[1] += Math.abs(area) / 2; }
+    }
     const bay = grid[a] * 0.05, bays = grid[a + 1], left = lines[a + 2] * UNIT, right = lines[a + 3] * UNIT, first = door[a], repeat = door[a + 1];
     if (first === 255) continue;
     for (let n = first % (repeat || 256); n < bays; n += repeat || 256) {
@@ -46,10 +50,11 @@ test('most walls have windows, and doors stand on the ground', () => {
   assert.ok(doors.length > 30000 && high < 0.005);
 });
 
-test('Ribeira and the streets around Aliados look old, and other areas do not', () => {
+test('the old centre looks old, and fewer buildings do further out', () => {
   const share = Object.fromEntries([...old].map(([name, [all, of]]) => [name, of / all]));
-  console.log('share of old walls:', Object.entries(share).map(([n, s]) => `${n} ${(s * 100).toFixed(0)}%`).join(', '));
-  assert.ok(share.Ribeira > 0.95 && share.Aliados > 0.95 && share.Boavista === 0 && share.Antas === 0);
+  console.log('share of old walls:', Object.entries(share).map(([n, s]) => `${n} ${(s * 100).toFixed(1)}%`).join(', '));
+  assert.ok(share.Ribeira > 0.95 && share.Aliados > 0.95);
+  assert.ok(share['at 1.2 km'] > 0.15 && share['at 1.2 km'] < 0.7 && share['at 2.5 km'] > 0.01 && share['at 2.5 km'] < 0.6 * share['at 1.2 km'] && share['beyond 4 km'] < 0.5 * share['at 2.5 km']);
 });
 
 test('addresses have a door', () => {

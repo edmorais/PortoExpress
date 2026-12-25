@@ -56,6 +56,10 @@ export interface Manifest {
   bounds: [number, number, number, number];
   waterCell: number;
   origin: [number, number]; // latitude, longitude
+  /** The line around the part of the map that is open to the player: x, z, x, z, … Older maps do not have it. */
+  limit?: number[];
+  /** Where motorways turn back at that line: x, z of their points. Only for the tests. */
+  turns: [number, number][][];
   classes: string[];
   terrainGrid: number;
   /** The ground in the distance has its own grid, and uses every n-th point of it. */

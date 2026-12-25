@@ -1,4 +1,4 @@
-import { RULES, type Result, type Shift } from '../game/shift.ts';
+import { RULES, type Result, type Shift, type ShiftEvent } from '../game/shift.ts';
 import { address, clock, distance, money, percent, text, type Language } from '../text/index.ts';
 import type { Text } from '../text/en.ts';
 import type { Device } from '../input.ts';
@@ -31,10 +31,10 @@ export function notice(words: string, bad = false, seconds = 3) {
   noticeUntil = performance.now() + seconds * 1000;
 }
 
-/** Announces what has happened in the shift since the last frame. */
-export function announce(shift: Shift) {
-  const t = text();
-  for (const e of shift.events.splice(0)) {
+/** Announces what has happened in the shift since the last frame, and returns it. */
+export function announce(shift: Shift): ShiftEvent[] {
+  const t = text(), events = shift.events.splice(0);
+  for (const e of events) {
     if (e.type === 'collected') notice(t.collected(t.items[e.job.item.id]));
     else if (e.type === 'ruined') notice(t.ruined(t.items[e.result.job.item.id]), true, 4);
     else if (e.type === 'knock') { if (e.loss > 0.01) notice(t.knock(percent(e.loss)), true, 1.6); }
@@ -43,6 +43,7 @@ export function announce(shift: Shift) {
       notice((job.left < 0 ? t.deliveredLate : job.condition < 0.7 ? t.deliveredBroken : t.delivered)(money(pay + tip)), false, 4);
     } else if (e.type !== 'over') notice(t[e.type], e.type === 'late', 4);
   }
+  return events;
 }
 
 export function showShift(shift: Shift | null, car: { x: number; z: number; yaw: number; speed: number }, now: number) {

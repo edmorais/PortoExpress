@@ -4,6 +4,7 @@ OpenStreetMap has few house numbers for Porto, so these are invented: about one 
 street, even on one side and odd on the other."""
 import json, math, re
 from collections import defaultdict
+import numpy as np
 
 KINDS = ('residential', 'unclassified', 'tertiary', 'secondary')
 APART = 70.0       # between addresses on the same side of a street
@@ -58,7 +59,7 @@ def door(x, z, nx, nz, y, near, far, segs, buckets):
     return best if near < best < far else None
 
 
-def write(path, net, nodes, edges, segs, buckets, terrain):
+def write(path, net, nodes, edges, segs, buckets, terrain, limit):
     names = [street_name(t) for t in net.tags]
     table = sorted(set(names) | {''})
     number = {n: i for i, n in enumerate(table)}
@@ -72,6 +73,7 @@ def write(path, net, nodes, edges, segs, buckets, terrain):
     links = defaultdict(int)
     for a, b, _ in edges:
         links[a] += 1; links[b] += 1
+    inside = limit.inside(*np.array([[(nodes[a][k] + nodes[b][k]) / 2 for a, b, _ in edges] for k in (0, 1)]))
     stops, used = [], set()
     for part in pieces(nodes, edges, names):
         points = [nodes[n] for i in part for n in edges[i][:2]]
@@ -81,7 +83,7 @@ def write(path, net, nodes, edges, segs, buckets, terrain):
         taken = {1: [], -1: []}
         for i in part:
             a, b, e = edges[i]
-            if e.kind not in KINDS or e.link or e.covered or nodes[a][2] or nodes[b][2]:
+            if not inside[i] or e.kind not in KINDS or e.link or e.covered or nodes[a][2] or nodes[b][2]:
                 continue
             (x0, z0, _), (x1, z1, _) = nodes[a], nodes[b]
             d = math.dist((x0, z0), (x1, z1))

@@ -21,6 +21,7 @@ BARRIER = .85         # height of side barriers and parapets
 THICK = .3            # and their thickness
 EDGE_FROM = .6        # a drop deeper than this gets a barrier
 SOLID_FROM = .4       # and so does a step between two roads side by side that is higher than this
+SLIT = .5             # a hole in a road that is narrower than this on average is closed
 CLEAR = 1.9           # no barrier stands closer than this to the middle of another road
 CORNER = 1.0          # extra room between a barrier and a road that turns off
 CEILING = 4.5         # clear height of a tunnel
@@ -50,18 +51,22 @@ class Cell:
 
 
 class RoadSheets:
-    def __init__(self, net, road_colours):
+    def __init__(self, net, road_colours, between=()):
         self.net, self.colours = net, road_colours
         self.triangles = []   # ((x, y, z) * 3, colour, light)
         self.holes = []       # ((x, z) * 3): openings in the ground
         self.light = OUTSIDE
-        self.pillars = self.portals = self.steps = self.blocked = 0
+        self.pillars = self.portals = self.steps = self.blocked = self.slits = 0
         self.spans = build_bridges(self)
         self.special = [net.raised(e) or net.sunken(e) for e in net.edges]
         self.shapes, self.creases, self.lines, self.butt = [], [], [], set()
+        self.twisted = []  # shapes left out because their outline crosses itself
+        self.guards = []   # barriers along the edges of roads, from above
         for w in range(len(net.ways)):
             self.outline(w)
         self.knots()
+        for ring, way, p, q, yp, yq, edge in between:   # narrow strips between the directions of a motorway
+            self.add(ring, FULL, way, p, q, yp, yq, edge, True)
         for group in self.clusters():
             self.sheet(group)
         self.light = OUTSIDE
@@ -102,8 +107,12 @@ class RoadSheets:
         n, up = len(line), self.special[first:first + len(line) - 1]
         if not any(up):
             return
-        kind, link, half, lanes = info[0], info[1], info[2], info[6]
-        full = max(net.edges[first + i].full for i in range(n - 1) if up[i])
+        kind, link, lanes = info[0], info[1], info[6]
+        half = net.halves[way] or [info[2]] * n   # at every point
+        pieces = net.edges[first:first + n - 1]
+        def beside(cut):   # room beside the asphalt: streets have no pavement where they run in a cutting
+            return max((e.full - e.half for e, k in zip(pieces, up) if k and (net.halves[way] or net.sunken(e) == cut)), default=0)
+        extra = {cut: beside(cut) for cut in (False, True)}
         pos, y, h = [net.pos[a] for a in line], [net.y[a] for a in line], [net.h[a] for a in line]
         dirs = [((q[0] - p[0]) / math.dist(p, q), (q[1] - p[1]) / math.dist(p, q)) for p, q in zip(pos, pos[1:])]
         back = self.onward(line[0], first, (-dirs[0][0], -dirs[0][1]))
@@ -120,17 +129,20 @@ class RoadSheets:
         def at(i, off, d):
             sx, sz = side[i] or (-d[1], d[0])
             return pos[i][0] + sx * off, pos[i][1] + sz * off
-        flat, i = min(half, full - SHOULDER), 0
+        i = 0
         while i < n - 1:
             if not up[i]:
                 i += 1
                 continue
             j, e, d = self.stretch(way, line, pos, h, y, dirs, up, first, i), net.edges[first + i], dirs[i]
+            more = extra[net.sunken(e)]
+            full = [v + more for v in half]
+            flat = [min(v, v + more - SHOULDER) for v in half]
             w = lambda k, off: self.width(way, k, off)
             low = min(abs(h[i]), abs(h[j])) < 3.5
             def ring(o):
                 while True:
-                    r = [at(i, w(i, -o), d), at(j, w(j, -o), d), at(j, w(j, o), d), at(i, w(i, o), d)]
+                    r = [at(i, w(i, -o[i]), d), at(j, w(j, -o[j]), d), at(j, w(j, o[j]), d), at(i, w(i, o[i]), d)]
                     if all((b[0] - a[0]) * d[0] + (b[1] - a[1]) * d[1] > .05 for a, b in ((r[0], r[1]), (r[3], r[2]))) or not (side[i] or side[j]):
                         return r
                     side[i] = side[j] = None   # the bend is too sharp for such a short piece
@@ -143,13 +155,13 @@ class RoadSheets:
                 wide = [wide[0], m(*wide[:2]), wide[1], wide[2], m(*wide[2:]), wide[3]]
             ends = pos[i], pos[j], y[i], y[j], e, low
             self.add(wide, FULL, way, *ends)
-            self.add(ring(half) if half < full - .01 else wide, ASPHALT, way, *ends)
-            if low and flat < half - .05:
+            self.add(ring(half) if more > .01 else wide, ASPHALT, way, *ends)
+            if low and flat[i] < half[i] - .05:
                 r = ring(flat)
                 self.creases += [(r[0], r[1]), (r[3], r[2])]
             i = j
-        if link or kind in ('service', 'residential', 'unclassified'):
-            return
+        if link or net.halves[way] or kind in ('service', 'residential', 'unclassified'):
+            return   # lines on fast roads: see lane_lines.py
         offsets = [0.0]
         if kind in ('motorway', 'trunk'):
             offsets = [(i - lanes / 2) * 3.5 for i in range(1, lanes)] if lanes > 1 else []
@@ -177,7 +189,7 @@ class RoadSheets:
                 break
             if d > 26 or dirs[i][0] * dirs[j][0] + dirs[i][1] * dirs[j][1] < .9985:
                 break
-            if any(abs(y[i] + (y[k] - y[i]) * math.dist(pos[i], pos[m]) / d - y[m]) > .05 for m in range(i + 1, k)):
+            if any(abs(v[i] + (v[k] - v[i]) * math.dist(pos[i], pos[m]) / d - v[m]) > .05 for v in (y, net.halves[way] or y) for m in range(i + 1, k)):
                 break
             j = k
         return j
@@ -190,6 +202,9 @@ class RoadSheets:
             if self.special[i]:
                 around[e.a].append(e); around[e.b].append(e)
         for a, own in around.items():
+            on = [net.line_of.get(e.way) for e in own]   # fast roads carry on without one, also where slip roads join
+            if None not in on and max(map(on.count, on)) > 1 and a not in self.butt:
+                continue
             if len({e.covered for e in own}) > 1:   # the mouth of a tunnel, which only needs one in a sharp bend
                 (ax, az), (bx, bz) = ((k * (1 if e.a == a else -1) for k in net.direction(e)) for e in own[:2])
                 if len(own) > 2 or ax * bx + az * bz < -.7 and a not in self.butt:
@@ -239,7 +254,9 @@ class RoadSheets:
         kept = []
         for s in shapes:
             r = loop(s.ring)
-            if len(set(r)) == len(r) > 2:
+            if twisted([points[k] for k in r]):   # it would cover everything around it instead
+                self.twisted.append(s.ring[0])
+            elif len(set(r)) == len(r) > 2:
                 kept.append(s); faces.append(r)
         shapes = kept
         own = {(int(x // 25), int(z // 25)) for s in shapes for x, z in s.ring}
@@ -316,6 +333,7 @@ class RoadSheets:
         self.v, self.g = [tuple(q) for q in v.tolist()], floor.tolist()
         self.weld(cells, corners, heights)
         self.connect(cells)
+        self.close(cells, tris)
         self.emit(cells)
 
     def creases_in(self, shapes):
@@ -381,17 +399,85 @@ class RoadSheets:
                 a, b = c.tri[k], c.tri[(k + 1) % 3]
                 sides[min(a, b), max(a, b)][a > b].append((c, k))
         for left, right in sides.values():
-            if not left or not right:
-                continue
-            pairs = []
-            for c, k in left:
-                for d, m in right:
-                    gap = max(abs(c.h[k] - d.h[(m + 1) % 3]), abs(c.h[(k + 1) % 3] - d.h[m]))
-                    if gap <= SOLID_FROM or gap < 1.2 and c.ways & d.ways:
-                        pairs.append((gap, id(c), c, k, d, m))
-            for gap, _, c, k, d, m in sorted(pairs, key=lambda p: p[:2]):
-                if c.partner[k] is None and d.partner[m] is None:
-                    c.partner[k], d.partner[m] = (d, m), (c, k)
+            self.pair(left, right)
+
+    def pair(self, left, right):
+        """Joins the cells on both sides of an edge, those closest in height first."""
+        pairs = []
+        for c, k in left:
+            for d, m in right:
+                gap = max(abs(c.h[k] - d.h[(m + 1) % 3]), abs(c.h[(k + 1) % 3] - d.h[m]))
+                if gap <= SOLID_FROM or gap < 1.2 and c.ways & d.ways:
+                    pairs.append((gap, id(c), c, k, d, m))
+        for gap, _, c, k, d, m in sorted(pairs, key=lambda p: p[:2]):
+            if c.partner[k] is None and d.partner[m] is None:
+                c.partner[k], d.partner[m] = (d, m), (c, k)
+
+    def close(self, cells, tris):
+        """Closes slits: narrow holes with road all round them at one height, left where two outlines nearly meet.
+        A slit would get a barrier on both sides, in the middle of the road."""
+        v, sides = self.v, self.sides
+        across = {(t[k], t[(k + 1) % 3]): t for t in map(tuple, tris.tolist()) for k in range(3)}
+        levels, tried, new, touched = defaultdict(list), set(), [], set()
+        for c in cells:
+            levels[tuple(c.tri)].append(c)
+        def hole(c, k):
+            """The triangles of the hole beside an edge, and the heights of the road round it, or None."""
+            a, b = c.tri[k], c.tri[(k + 1) % 3]
+            found, heights, todo, area, round_ = {}, defaultdict(list), [((b, a), (c.h[k] + c.h[(k + 1) % 3]) / 2)], 0, 0
+            while todo:
+                edge, y = todo.pop()
+                t = across.get(edge)
+                if t is None:
+                    return None
+                if t in found:
+                    continue
+                if len(found) > 60 or any(abs(sum(d.h) / 3 - y) < 1.2 for d in levels[t]):
+                    return None
+                found[t] = y
+                p, q, o = (v[i] for i in t)
+                area += abs((q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0])) / 2
+                if area > 8:
+                    return None
+                for m in range(3):
+                    p, q = t[m], t[(m + 1) % 3]
+                    beside = [(abs(d.h[n] - y) + abs(d.h[(n + 1) % 3] - y), id(d), d, n) for d, n in sides[min(p, q), max(p, q)][q > p] if d.partner[n] is None and d.covered == c.covered] if (min(p, q), max(p, q)) in sides else []
+                    beside = min(beside, default=None)
+                    if beside and beside[0] < 1.6:
+                        d, n = beside[2:]
+                        heights[q].append((d.h[n], d.top and d.top[n])); heights[p].append((d.h[(n + 1) % 3], d.top and d.top[(n + 1) % 3]))
+                        round_ += math.dist(v[p], v[q])
+                    else:
+                        todo.append(((q, p), y))
+            if area > SLIT * round_ / 2 or any(i not in heights for t in found for i in t):
+                return None
+            if any(max(h)[0] - min(h)[0] > SOLID_FROM for h in heights.values()):
+                return None
+            return found, heights
+        for c in cells:
+            for k in range(3):
+                if c.partner[k]:
+                    continue
+                result = hole(c, k)
+                if not result or any((t, round(y)) in tried for t, y in result[0].items()):
+                    continue
+                tried |= {(t, round(y) + i) for t, y in result[0].items() for i in (-1, 0, 1)}
+                mean = lambda i, j: sum(h[j] for h in result[1][i]) / len(result[1][i])
+                for t in result[0]:
+                    d = Cell()
+                    d.tri, d.ways, d.partner, d.covered, d.cut, d.over, d.open, d.colour = list(t), c.ways, [None] * 3, c.covered, c.cut, c.over, c.open, c.colour
+                    d.h, d.top = [mean(i, 0) for i in t], [mean(i, 1) for i in t] if c.covered else None
+                    new.append(d)
+        for d in new:
+            for k in range(3):
+                a, b = d.tri[k], d.tri[(k + 1) % 3]
+                sides[min(a, b), max(a, b)][a > b].append((d, k)); touched.add((min(a, b), max(a, b)))
+        for key in touched:
+            for d, k in sides[key][0] + sides[key][1]:
+                d.partner[k] = None
+            self.pair(*sides[key])
+        cells += new
+        self.slits += len(new)
 
     # ------------------------------------------------------ what goes where
     def emit(self, cells):
@@ -517,6 +603,8 @@ class RoadSheets:
         joints = [(joint(i, r[0], r[4], ends[r[0]]), joint(i, r[1], r[5], starts[r[1]])) for i, r in enumerate(self.rims)]
         lows = [r[6] or [min(ground(*o), ground(*v[a])) - .4 for a, (o, _) in zip(r, j)] for r, j in zip(self.rims, joints)]
         for i, (p, q, bp, bq, tp, tq, low, way, colour, cap) in enumerate(self.rims):
+            if min(tp - bp, tq - bq) > .5:
+                self.guards.append((*v[p], *v[q], min(bp, bq), max(tp, tq)))
             (pp, on_p), (qq, on_q) = joints[i]
             lp, lq = lows[i]
             a, b, c, d = (v[p][0], v[p][1]), (v[q][0], v[q][1]), qq, pp
@@ -637,6 +725,17 @@ class RoadSheets:
             if d < f.full + 1.2 and hf < y - 1.5:
                 return True
         return False
+
+
+def twisted(ring):
+    """True if the outline of a shape crosses itself, or goes round the wrong way."""
+    turn = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    n = len(ring)
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) < 0:
+        return True
+    sides = list(zip(ring, ring[1:] + ring[:1]))
+    return any(turn(a, b, c) * turn(a, b, d) < 0 and turn(c, d, a) * turn(c, d, b) < 0
+               for i, (a, b) in enumerate(sides) for c, d in sides[i + 2:n - (i == 0)])
 
 
 def doubled(v, tris):

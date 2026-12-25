@@ -1,7 +1,8 @@
+import type { Limit } from '../city/limit.ts';
 import type { Roads, Water } from '../city/roads.ts';
 import type { Stop, Streets } from '../game/streets.ts';
 
-const LAND = '#efe2cb', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', PICKUP = '#b36b00';
+const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', PICKUP = '#b36b00';
 /** Colour and least width in pixels, per class of road, from the bottom up. */
 const LOOK: [name: string, colour: string, least: number][] = [
   ['service', '#e0d0b4', 0.7], ['residential', '#fffaf0', 1.2], ['unclassified', '#fffaf0', 1.2], ['tertiary', '#fffaf0', 2],
@@ -16,11 +17,12 @@ export class CityMap {
   private water: Water;
   private streets: Streets;
   private classes: string[];
+  private limit: Limit;
   private patch = document.createElement('canvas');
   private patchAt = { x: Infinity, z: 0, scale: 0 };
 
-  constructor(roads: Roads, water: Water, streets: Streets, classes: string[]) {
-    this.roads = roads; this.water = water; this.streets = streets; this.classes = classes;
+  constructor(roads: Roads, water: Water, streets: Streets, classes: string[], limit: Limit) {
+    this.roads = roads; this.water = water; this.streets = streets; this.classes = classes; this.limit = limit;
   }
 
   /** North up. scale is in pixels per metre. */
@@ -57,6 +59,23 @@ export class CityMap {
       c.globalAlpha = l.order < 0 ? 0.45 : 1; // tunnels are faint
       c.strokeStyle = l.colour; c.lineWidth = l.width; c.stroke(l.path);
     }
+    c.globalAlpha = 1;
+    this.shade(c, x0, z0, width, height, scale, pixel);
+  }
+
+  /** Darkens what is closed to the player. */
+  private shade(c: CanvasRenderingContext2D, x0: number, z0: number, width: number, height: number, scale: number, pixel: number) {
+    const l = this.limit.line, edge = new Path2D();
+    for (let i = 0; i < l.length; i += 2) edge.lineTo((l[i] - x0) * scale, (l[i + 1] - z0) * scale);
+    edge.closePath();
+    const outside = new Path2D(edge);
+    outside.rect(0, 0, width, height);
+    c.globalAlpha = 0.5;
+    c.fillStyle = CLOSED;
+    c.fill(outside, 'evenodd');
+    c.globalAlpha = 0.7;
+    c.strokeStyle = BARRIER; c.lineWidth = 2 * pixel;
+    c.stroke(edge);
     c.globalAlpha = 1;
   }
 
@@ -151,6 +170,7 @@ export class CityMap {
       const bx = px(edges[last * 2 + 1]), by = py(edges[last * 2 + 1]), length = Math.hypot(bx - ax, by - ay);
       const rank = LOOK.findIndex(([n]) => n === this.classes[kinds[first]]);
       if (!name || rank < 1 || length <= (best.get(name)?.length ?? 0)) continue;
+      if (!this.limit.inside(x0 + (ax + bx) / 2 / scale, z0 + (ay + by) / 2 / scale)) continue;
       let angle = Math.atan2(by - ay, bx - ax);
       if (Math.abs(angle) > Math.PI / 2) angle += Math.PI;
       best.set(name, { x: (ax + bx) / 2, y: (ay + by) / 2, angle, length, rank });

@@ -11,6 +11,9 @@ export const TUNING = {
   wheelbase: 2.4,
   radius: 0.8, // three circles of this size stand in for the 3.9 m body
   circles: [-1.15, 0, 1.15],
+  body: [0.8, 1.95], // half its width and length, for things that are too thin for the circles
+  corner: 0.3, // how round its corners are
+  post: 0.1, // half the width of a lamp post
   topSpeed: 42,
   acceleration: 7.5,
   braking: 13,
@@ -48,8 +51,9 @@ export class Car {
   steer = 0; // front wheel angle, positive to the right
   /** 0 is empty, 1 is fully loaded: slower to pull away, stop and turn. */
   load = 0;
-  /** Change in speed from the hardest hit in the last step, in m/s. */
+  /** Change in speed from the hardest hit in the last step, in m/s, and what it was. */
   impact = 0;
+  struck: 'wall' | 'post' | 'car' | 'ground' = 'wall';
   forwardAcceleration = 0;
   sideAcceleration = 0;
   sliding = false;
@@ -111,7 +115,7 @@ export class Car {
     const grounded = this.vy === 0 && this.y - ground < 0.2;
     if (!grounded) this.vy -= T.gravity * dt;
     if (grounded || this.y + this.vy * dt <= ground) {
-      if (this.vy < -3) this.impact = Math.max(this.impact, -this.vy * 0.6);
+      if (this.vy < -3 && -this.vy * 0.6 > this.impact) { this.impact = -this.vy * 0.6; this.struck = 'ground'; }
       this.y = ground;
       this.vy = 0;
     } else this.y += this.vy * dt;
@@ -145,7 +149,7 @@ export class Car {
   }
 
   private collide(walls: WallMap) {
-    const { radius, circles, bounce, bodyLow, bodyHigh } = TUNING;
+    const { radius, circles, bodyLow, bodyHigh } = TUNING;
     this.impact = 0;
     for (const offset of circles) {
       const ox = -Math.sin(this.yaw) * offset, oz = -Math.cos(this.yaw) * offset;
@@ -153,23 +157,43 @@ export class Car {
         if (top < this.y + bodyLow || bottom > this.y + bodyHigh) return;
         const cx = this.x + ox, cz = this.z + oz, ex = x1 - x0, ez = z1 - z0;
         const t = Math.max(0, Math.min(1, ((cx - x0) * ex + (cz - z0) * ez) / (ex * ex + ez * ez)));
-        let nx = cx - (x0 + ex * t), nz = cz - (z0 + ez * t);
+        const nx = cx - (x0 + ex * t), nz = cz - (z0 + ez * t);
         const d = Math.hypot(nx, nz);
         if (d >= radius || d < 1e-6) return;
-        nx /= d; nz /= d;
-        this.x += nx * (radius - d);
-        this.z += nz * (radius - d);
-        // speed of this part of the car into the wall, including rotation
-        const vn = (this.vx + this.yawRate * oz) * nx + (this.vz - this.yawRate * ox) * nz;
-        if (vn >= 0) return;
-        const arm = oz * nx - ox * nz;
-        const j = (-(1 + bounce) * vn) / (1 + (arm * arm) / 1.6);
-        this.vx += nx * j; this.vz += nz * j;
-        this.yawRate += (arm * j) / 1.6;
-        const scrape = 1 - Math.min(0.25, 0.03 * j); // rubbing along a wall costs a little speed
-        this.vx *= scrape; this.vz *= scrape;
-        this.impact = Math.max(this.impact, -vn);
+        this.push('wall', nx / d, nz / d, radius - d, ox, oz);
       });
     }
+    walls.posts?.(this.x, this.z, 2.5, (x, z, bottom, top) => { if (top > this.y + bodyLow && bottom < this.y + bodyHigh) this.hitPost(x, z); });
+  }
+
+  /** A post against the outline of the car, a box with round corners. The circles would let it sink into the doors. */
+  private hitPost(x: number, z: number) {
+    const { body: [wide, long], corner, post } = TUNING, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), ox = x - this.x, oz = z - this.z;
+    // where it is, seen from the car: to the right and to the back
+    const right = ox * cos - oz * sin, back = ox * sin + oz * cos, w = wide - corner, l = long - corner;
+    let nr = Math.max(-w, Math.min(w, right)) - right, nb = Math.max(-l, Math.min(l, back)) - back;
+    const d = Math.hypot(nr, nb);
+    let deep = corner + post - d;
+    if (deep <= 0) return;
+    if (d > 1e-4) { nr /= d; nb /= d; } else if (w - Math.abs(right) < l - Math.abs(back)) { // well inside: out through the nearest side
+      nr = -Math.sign(right) || 1; nb = 0; deep += w - Math.abs(right);
+    } else { nr = 0; nb = -Math.sign(back) || 1; deep += l - Math.abs(back); }
+    this.push('post', nr * cos + nb * sin, nb * cos - nr * sin, deep, ox, oz);
+  }
+
+  /** Something solid touches the car at ox, oz from its middle. Moves the car out of it, along nx, nz, and turns it. */
+  private push(what: 'wall' | 'post', nx: number, nz: number, deep: number, ox: number, oz: number) {
+    this.x += nx * deep;
+    this.z += nz * deep;
+    // speed of this part of the car into it, including rotation
+    const vn = (this.vx + this.yawRate * oz) * nx + (this.vz - this.yawRate * ox) * nz;
+    if (vn >= 0) return;
+    const arm = oz * nx - ox * nz;
+    const j = (-(1 + TUNING.bounce) * vn) / (1 + (arm * arm) / 1.6);
+    this.vx += nx * j; this.vz += nz * j;
+    this.yawRate += (arm * j) / 1.6;
+    const scrape = 1 - Math.min(0.25, 0.03 * j); // rubbing along a wall costs a little speed
+    this.vx *= scrape; this.vz *= scrape;
+    if (-vn > this.impact) { this.impact = -vn; this.struck = what; }
   }
 }

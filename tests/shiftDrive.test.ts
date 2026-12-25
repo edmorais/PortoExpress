@@ -8,7 +8,10 @@ import { Shift, seeded, type World } from '../src/game/shift.ts';
 import { Streets } from '../src/game/streets.ts';
 import { DEPOT, LANDMARKS, position } from '../src/places.ts';
 import { address } from '../src/text/index.ts';
-import { ground, manifest, roads, walls } from './city.ts';
+import { Lanes } from '../src/traffic/lanes.ts';
+import { Parked } from '../src/traffic/parked.ts';
+import { knock, Traffic } from '../src/traffic/traffic.ts';
+import { ground, limit, manifest, roads, walls } from './city.ts';
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
 const world = (seed: number): World => ({ stops: streets.stops, landmarks: streets.landmarks, plan: (a, b) => roads.plan(a, b), random: seeded(seed) });
@@ -50,4 +53,53 @@ test('the computer can work a shift', () => {
   }
   console.log(lines.join('\n'));
   assert.deepEqual(bad, []);
+});
+
+test('packages arrive in time through traffic, even without overtaking', () => {
+  const lanes = new Lanes(roads, limit, walls), depot = position(DEPOT, manifest.origin);
+  /** The route in the right-hand lane instead of the middle of the road. */
+  const keepRight = (route: [number, number][]) => {
+    const out: [number, number][] = [route[0]];
+    for (let i = 1; i < route.length; i++) {
+      const [a, b] = [route[i - 1], route[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 6), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+      for (let k = 0; k < n; k++) {
+        const x = a[0] + (dx * l * (k + 0.5)) / n, z = a[1] + (dz * l * (k + 0.5)) / n, e = roads.nearest(x, z, 4)?.edge;
+        if (e === undefined) { out.push([x, z]); continue; }
+        const p = roads.nearest(x, z, 4)!, run = e * 2 + (p.dx * dx + p.dz * dz < 0 ? 1 : 0), off = lanes.offset(run, lanes.lanes(run) - 1);
+        out.push([x - dz * off, z + dx * off]);
+      }
+    }
+    return [...out, route[route.length - 1]];
+  };
+  const lines: string[] = [];
+  let packages = 0, late = 0, whole = 0;
+  for (const [seed, cruise] of [[1, 14], [2, 14], [3, 17], [4, 17]]) {
+    const car = new Car(), p = roads.nearest(depot.x, depot.z, 60, true)!, random = seeded(seed);
+    car.place(p.x, p.z, Math.atan2(-p.dx, -p.dz), p.y);
+    const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8 }, look = () => Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz });
+    const shift = new Shift(world(seed), car), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [depot]);
+    traffic.most = 60; traffic.fill(look()); traffic.clear(car.x, car.z, 9);
+    let pilot: Autopilot | null = null, target = null, hits = 0, was = 0, waited = 0, standing = 0;
+    for (let i = 0; shift.phase !== 'over' && i < 120 * 1000; i++) {
+      if (shift.target !== target) { target = shift.target; car.load = shift.load; pilot = new Autopilot(keepRight(roads.route(car, target)!), cruise); }
+      const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw), need = 5.5 + car.speed * 0.6 + car.speed ** 2 / 14;
+      // brakes for whatever is ahead, unless it has stood there for long: then it pushes on
+      const blocked = traffic.cars.some((o) => { const u = (o.x - car.x) * fx + (o.z - car.z) * fz, v = (o.z - car.z) * fx - (o.x - car.x) * fz; return Math.abs(o.y - car.y) < 3 && u > 0 && u < need && Math.abs(v) < 1.9; });
+      standing = blocked && Math.abs(car.speed) < 0.5 ? standing + 1 / 120 : Math.max(0, standing - 1 / 240);
+      const waits = blocked && standing < 12, c = pilot!.drive(car, waits ? 0 : 1 / 120); // waiting is not being stuck
+      if (waits) { c.throttle = 0; c.brake = car.speed > 0.3 ? 1 : 0; c.handbrake = car.speed <= 0.3; waited += 1 / 120; }
+      car.step(1 / 120, c, walls, ground);
+      traffic.bump(car);
+      for (const o of parked.cars) if (Math.abs(o.x - car.x) < 6 && Math.abs(o.z - car.z) < 6) knock(car, o);
+      if (car.impact > 2) { shift.hit(car.impact); if (was <= 2) hits++; }
+      was = car.impact;
+      shift.update(1 / 120, car);
+      if (i % 4 === 3) { traffic.step(1 / 30, look(), (x, _, z) => Math.hypot(x - car.x, z - car.z) < 130); parked.update(car.x, car.z, 1); }
+    }
+    lines.push(`shift ${seed}, up to ${(cruise * 3.6).toFixed(0)} km/h: €${shift.money.toFixed(2)}, ${shift.results.length} packages, ${hits} bumps, ${waited.toFixed(0)} s behind others`);
+    for (const { job } of shift.results) { packages++; if (job.left < 0) late++; whole += job.condition; lines.push(`    ${job.item.id}: ${(job.metres / 1000).toFixed(1)} km, ${job.left.toFixed(0)} of ${job.limit} s left, ${(job.condition * 100).toFixed(0)}%`); }
+  }
+  console.log(`${lines.join('\n')}\n${packages} packages, ${late} late, ${((100 * whole) / packages).toFixed(0)}% whole`);
+  assert.ok(packages >= 8, `${packages} packages`);
+  assert.ok(late <= packages / 3, `${late} of ${packages} late`);
 });

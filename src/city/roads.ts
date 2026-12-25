@@ -14,6 +14,10 @@ const SPEED: Record<string, number> = {
   motorway: 25, trunk: 20, primary: 14, secondary: 12, tertiary: 10, unclassified: 8, residential: 7, service: 3,
 };
 
+/** Routes only go against the traffic if there is hardly another way: it counts as this many times the distance, on
+ *  motorways and on streets. */
+const WRONG_WAY = 15, WRONG_STREET = 4;
+
 /** Goes smoothly from 0 to 1. */
 const ease = (v: number) => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
 
@@ -36,7 +40,11 @@ export class Roads {
   private raised = new Map<number, number[]>();
   /** How level the road is at each node: 0 leans with the ground, 1 is as level as a bridge. */
   private firm: Float32Array;
+  /** One-way streets, lanes, roundabouts and slip roads, and rows of parked cars. Network.traffic in tools/road_network.py. */
+  private flow: Uint8Array;
+  private rows: Uint8Array;
   private speed: number[];
+  private against: number[];
   private grid = new Map<number, number[]>();
   private firstLink: Uint32Array;
   private links: Uint32Array;
@@ -56,6 +64,9 @@ export class Roads {
     this.covered = new Uint8Array(buffer, at + nEdges * 3, nEdges);
     this.limit = new Uint8Array(buffer, at + nEdges * 4, nEdges * 4);
     this.speed = classes.map((c) => SPEED[c] ?? 5);
+    this.against = classes.map((c) => (c === 'motorway' || c === 'trunk' ? WRONG_WAY : WRONG_STREET));
+    this.flow = new Uint8Array(buffer, at + nEdges * 8, nEdges);
+    this.rows = new Uint8Array(buffer, at + nEdges * 9, nEdges);
 
     const { nodes, edges } = this;
     this.y = Float32Array.from({ length: nNodes }, (_, i) => terrain.at(nodes[i * 3], nodes[i * 3 + 1]) + nodes[i * 3 + 2]);
@@ -104,7 +115,25 @@ export class Roads {
     return false;
   }
 
-  private other(edge: number, node: number) {
+  /** Whether traffic may enter an edge at a node. */
+  allows(edge: number, from: number) {
+    const way = this.flow[edge] & 3;
+    return !way || (way === 1) === (this.edges[edge * 2] === from);
+  }
+  oneWay(edge: number) { return (this.flow[edge] & 3) > 0; }
+  /** Lanes in each direction. */
+  lanes(edge: number) { return (this.flow[edge] >> 2) & 7; }
+  roundabout(edge: number) { return (this.flow[edge] & 32) > 0; }
+  slipRoad(edge: number) { return (this.flow[edge] & 64) > 0; }
+  /** Parked cars beside an edge, seen from its first point: 1 on the left, 2 on the right, 3 on both sides. */
+  parked(edge: number) { return this.rows[edge] & 3; }
+  /** How many of the places in that row are taken, from 0 to 3. */
+  crowded(edge: number) { return this.rows[edge] >> 2; }
+  typicalSpeed(edge: number) { return this.speed[this.kinds[edge]]; }
+  /** Every piece of road that meets a node. */
+  at(node: number) { return this.links.subarray(this.firstLink[node], this.firstLink[node + 1]); }
+
+  other(edge: number, node: number) {
     const a = this.edges[edge * 2];
     return a === node ? this.edges[edge * 2 + 1] : a;
   }
@@ -239,28 +268,33 @@ export class Roads {
     if (!start || !goal) return null;
     const { nodes, edges } = this, gx = goal.x, gz = goal.z;
     const pace = (p: RoadPoint) => this.speed[this.kinds[p.edge]];
-    const reach = (p: RoadPoint, n: number) => Math.hypot(nodes[n * 3] - p.x, nodes[n * 3 + 1] - p.z) / pace(p);
+    /** Seconds along an edge for each metre, when it is left at a node. */
+    const slow = (e: number, n: number) => (this.allows(e, this.other(e, n)) ? 1 : this.against[this.kinds[e]]) / this.speed[this.kinds[e]];
+    const reach = (p: RoadPoint, n: number, leave: number) => Math.hypot(nodes[n * 3] - p.x, nodes[n * 3 + 1] - p.z) * slow(p.edge, leave);
     if (start.edge === goal.edge) {
       const metres = Math.hypot(gx - start.x, gz - start.z);
       return { points: [[start.x, start.z], [gx, gz]], metres, seconds: metres / pace(start) };
     }
     const cost = new Float64Array(nodes.length / 3).fill(Infinity);
-    const came = new Int32Array(nodes.length / 3).fill(-1);
+    const came = new Int32Array(nodes.length / 3).fill(-1), via = new Int32Array(nodes.length / 3).fill(-1);
     const heap: [number, number][] = [];
     const guess = (n: number) => Math.hypot(nodes[n * 3] - gx, nodes[n * 3 + 1] - gz) / 25;
-    for (const n of [edges[start.edge * 2], edges[start.edge * 2 + 1]]) { cost[n] = reach(start, n); push(heap, [cost[n] + guess(n), n]); }
+    for (const n of [edges[start.edge * 2], edges[start.edge * 2 + 1]]) { cost[n] = reach(start, n, n); push(heap, [cost[n] + guess(n), n]); }
     const ends = [edges[goal.edge * 2], edges[goal.edge * 2 + 1]];
-    let seconds = Infinity, last = -1;
+    let least = Infinity, last = -1;
     while (heap.length) {
       const [score, a] = pop(heap);
-      if (score >= seconds) break;
+      if (score >= least) break;
       if (score > cost[a] + guess(a) + 1e-6) continue;
-      if (ends.includes(a) && cost[a] + reach(goal, a) < seconds) { seconds = cost[a] + reach(goal, a); last = a; }
+      if (ends.includes(a)) {
+        const total = cost[a] + reach(goal, a, this.other(goal.edge, a));
+        if (total < least) { least = total; last = a; }
+      }
       for (let i = this.firstLink[a]; i < this.firstLink[a + 1]; i++) {
         const e = this.links[i], b = this.other(e, a);
         const d = Math.hypot(nodes[a * 3] - nodes[b * 3], nodes[a * 3 + 1] - nodes[b * 3 + 1]);
-        const c = cost[a] + d / this.speed[this.kinds[e]];
-        if (c < cost[b]) { cost[b] = c; came[b] = a; push(heap, [c + guess(b), b]); }
+        const c = cost[a] + d * slow(e, b);
+        if (c < cost[b]) { cost[b] = c; came[b] = a; via[b] = e; push(heap, [c + guess(b), b]); }
       }
     }
     if (last < 0) return null;
@@ -268,8 +302,17 @@ export class Roads {
     for (let n = last; n >= 0; n = came[n]) points.push([nodes[n * 3], nodes[n * 3 + 1]]);
     points.push([start.x, start.z]);
     points.reverse();
-    let metres = 0;
-    for (let i = 1; i < points.length; i++) metres += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    // the time it really takes: a wrong-way street is a poor choice, but not a slow one
+    const used = [goal.edge];
+    for (let n = last; via[n] >= 0; n = came[n]) used.push(via[n]);
+    used.push(start.edge);
+    used.reverse();
+    let metres = 0, seconds = 0;
+    for (let i = 1; i < points.length; i++) {
+      const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+      metres += d;
+      seconds += d / this.speed[this.kinds[used[i - 1]]];
+    }
     return { points, metres, seconds };
   }
 }

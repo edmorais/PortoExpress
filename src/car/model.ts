@@ -86,7 +86,7 @@ export class CarModel {
 }
 
 /** A closed shape made by giving a side outline some width. */
-function hull(outline: [number, number][], low: number, high: number) {
+export function hull(outline: [number, number][], low: number, high: number) {
   const top = Math.max(...outline.map((p) => p[1])), bottom = Math.min(...outline.map((p) => p[1]));
   const half = (y: number) => low + ((high - low) * (y - bottom)) / (top - bottom);
   const v: number[] = [], n = outline.length;

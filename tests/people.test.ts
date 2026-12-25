@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { seeded } from '../src/game/shift.ts';
+import { dress } from '../src/people/figures.ts';
+import { People, LOOKS, type Driver, type Person } from '../src/people/people.ts';
+import { Walks, type Place } from '../src/people/walks.ts';
+import { LANDMARKS, PLACES, position } from '../src/places.ts';
+import { Lanes } from '../src/traffic/lanes.ts';
+import { Parked } from '../src/traffic/parked.ts';
+import { Traffic, type Body } from '../src/traffic/traffic.ts';
+import { ground, limit, manifest, roads, walls, water } from './city.ts';
+
+const DT = 1 / 30, lanes = new Lanes(roads, limit, walls), walks = new Walks(lanes, ground, walls, water, limit);
+const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 })), spots = PLACES.map((p) => ({ id: p.id, ...position(p, manifest.origin) }));
+const driver = (x: number, z: number, y: number): Driver => ({ x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false });
+const height = (x: number, z: number) => roads.nearest(x, z, 300, true)!.y;
+/** Whether the middle of somebody is inside a car. */
+const inside = (p: Person, c: Body) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = p.x - c.x, dz = p.z - c.z; return Math.abs(dx * k - dz * s) < c.wide && Math.abs(dx * s + dz * k) < c.long && Math.abs(p.y - c.y) < 2; };
+
+test('most streets have a pavement to walk on, clear of the asphalt and of houses', () => {
+  let places = 0, onRoad = 0, lonely = 0, streets = 0, open = 0, metres = 0, free = 0;
+  for (let e = 0; e < roads.kinds.length; e += 23) {
+    if (!walks.open(e) || !roads.kinds[e]) continue;
+    const both = [walks.side(e, -1), walks.side(e, 1)], long = lanes.length(e * 2);
+    const a = roads.edges[e * 2] * 3, b = roads.edges[e * 2 + 1] * 3;
+    if (long < 6 || !limit.inside((roads.nodes[a] + roads.nodes[b]) / 2, (roads.nodes[a + 1] + roads.nodes[b + 1]) / 2)) continue; // bits of junctions, and beyond the edge of the map
+    streets++;
+    if (both.flat().some(Boolean)) open++;
+    for (const list of both) {
+      metres += long; free += (long * list.filter(Boolean).length) / Math.max(1, list.length);
+      for (const p of list) if (p) { places++; const road = roads.nearest(p.x, p.z, 12, false, p.y); if (!road || road.distance >= roads.half[road.edge] / 10 - 0.05) continue;
+        // only in old streets without a pavement, and there close along the houses
+        onRoad++;
+        assert.ok(road.edge === e, `a place on another road at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+        if (walls.firstHit(p.x, p.z, p.x + p.nx * 0.6, p.z + p.nz * 0.6, p.y + 0.6) === 1) lonely++; }
+    }
+  }
+  assert.ok(places > 3000, `${places} places`);
+  assert.ok(open / streets > 0.95, `only ${((100 * open) / streets).toFixed(0)}% of the streets can be walked along`);
+  assert.ok(free / metres > 0.6, `only ${((100 * free) / metres).toFixed(0)}% of the pavements are free`);
+  assert.ok(onRoad / places < 0.08, `${onRoad} of ${places} places are on the asphalt`);
+  assert.ok(lonely <= onRoad * 0.02, `${lonely} places on the asphalt are away from the houses`);
+});
+
+for (const [name, some] of [['west', spots.slice(0, 4)], ['east', spots.slice(4)]] as const) test(`people live their lives among the traffic, in the ${name}`, () => {
+  for (const { id, x, z } of some) {
+    const random = seeded(5), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, []), people = new People(walks, ground, walls, crowds, random), away = driver(x, z, height(x, z) - 50);
+    traffic.most = 45; traffic.people = people.onRoad;
+    parked.update(x, z, 1); traffic.fill(away); people.fill(away);
+    assert.ok(people.all.length > 25, `${id}: only ${people.all.length} people`);
+    const before = new Map<Person, { x: number; z: number }>();
+    let hits = 0, walls0 = 0, crossed = 0, walking = 0, seconds = 0, far = 0;
+    for (let f = 0; f < 40 / DT; f++) {
+      traffic.step(DT, away, () => false); people.step(DT, away, traffic.cars, parked.cars, () => false);
+      for (const p of people.all) {
+        assert.ok(Number.isFinite(p.x + p.y + p.z + p.yaw), `${id}: somebody is nowhere`);
+        const o = before.get(p);
+        if (o && p.state !== 'inside') { if (Math.hypot(p.x - o.x, p.z - o.z) > 1e-4 && walls.firstHit(o.x, o.z, p.x, p.z, p.y + 0.5) < 1) walls0++; }
+        before.set(p, { x: p.x, z: p.z });
+        seconds += DT;
+        if (p.state === 'walk') walking += DT;
+        if (p.state === 'cross') crossed += DT;
+        if (f % 5 === 0) { for (const c of traffic.cars) if (inside(p, c)) hits++; if (Math.abs(ground.surface(p.x, p.z, p.y + 1) - p.y) > 0.7) far++; }
+      }
+    }
+    assert.equal(hits, 0, `${id}: cars drove through people`);
+    assert.ok(walls0 <= 8, `${id}: ${walls0} times through a wall`);
+    assert.ok(far / (seconds / DT / 5) < 0.02, `${id}: ${far} times above or below the ground`);
+    assert.ok(walking / seconds > 0.4 && crossed / seconds > 0.005, `${id}: walking ${(100 * walking / seconds).toFixed(0)}%, crossing ${(100 * crossed / seconds).toFixed(1)}%`);
+  }
+});
+
+test('the player never touches anybody, however they drive', () => {
+  let jumped = 0;
+  for (const dt of [1 / 60, 1 / 30]) for (const v of [3, 9, 16, 25, 36]) for (const { id, x, z } of spots.slice(0, 5)) {
+    // along the pavements, swaying from side to side
+    const random = seeded(11), people = new People(walks, ground, walls, crowds, seeded(3)), list = roads.within(x - 60, z - 60, x + 60, z + 60).flatMap((e) => [...walks.side(e, 1), ...walks.side(e, -1)]).filter((p) => p !== null);
+    let at: Place = list[Math.floor(random() * list.length)], way = 1;
+    const car = driver(at.x, at.z, at.y), fled = new Set<Person>();
+    people.fill(car);
+    for (let f = 0; f < 8 / dt; f++) {
+      let next = walks.next(at, way);
+      if (!next) { const links = walks.links(at); if (links.length) next = links[Math.floor(random() * links.length)].to; else { way = -way; next = walks.next(at, way) ?? at; } }
+      const dx = next.x + next.nx * 0.5 - car.x, dz = next.z + next.nz * 0.5 - car.z;
+      if (Math.hypot(dx, dz) < Math.max(1.5, v * dt * 1.5)) { if (next.edge !== at.edge) way = walks.next(next, way) ? way : -way; at = next; }
+      let a = Math.atan2(-dx, -dz) + Math.sin(f * dt * 3) * 0.15 - car.yaw;
+      a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+      car.turn = Math.max(-2.2, Math.min(2.2, a * 5));
+      car.yaw += car.turn * dt; car.vx = -Math.sin(car.yaw) * v; car.vz = -Math.cos(car.yaw) * v;
+      car.x += car.vx * dt; car.z += car.vz * dt; car.y = at.y;
+      people.step(dt, car, [], [], () => false);
+      people.cries.length = 0;
+      for (const p of people.all) if (p.state !== 'inside') { assert.ok(!inside(p, car), `${id}: hit somebody at ${v} m/s who was in the state ${p.state}`); if (p.state === 'flee') fled.add(p); }
+    }
+    jumped += fled.size;
+  }
+  assert.ok(jumped > 200, `only ${jumped} had to jump`);
+});
+
+test('people keep calm when the car stands, and look different', () => {
+  const { x, z } = spots[0], people = new People(walks, ground, walls, crowds, seeded(4)), at = walks.side(roads.nearest(x, z, 300, true)!.edge, 1).find((p) => p) ?? null, car = driver(at?.x ?? x, at?.z ?? z, at?.y ?? height(x, z));
+  people.fill(car);
+  for (let f = 0; f < 20 / DT; f++) { people.step(DT, car, [], [], () => false); for (const p of people.all) { assert.notEqual(p.state, 'flee'); assert.ok(!inside(p, car)); } }
+  const looks = Array.from({ length: LOOKS }, (_, i) => dress(i)), share = (f: (d: ReturnType<typeof dress>) => boolean) => looks.filter(f).length / LOOKS;
+  assert.ok(Math.abs(share((d) => d.woman) - 0.5) < 0.06, `${share((d) => d.woman)} women`);
+  assert.ok(share((d) => d.child) > 0.03 && share((d) => d.child) < 0.15, `${share((d) => d.child)} children`);
+  assert.ok(looks.every((d) => d.tall > 0.55 && d.tall < 1.2));
+  assert.ok(new Set(looks.map((d) => `${d.top} ${d.bottom} ${d.hair} ${d.skin}`)).size > 1200);
+});

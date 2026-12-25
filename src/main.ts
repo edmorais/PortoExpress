@@ -1,4 +1,4 @@
-import { BasicShadowMap, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { BasicShadowMap, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { CameraRig } from './camera.ts';
 import { Autopilot } from './car/autopilot.ts';
 import { CarModel } from './car/model.ts';
@@ -7,19 +7,31 @@ import { City, SAFE_DISTANCE } from './city/city.ts';
 import { Ground } from './city/ground.ts';
 import { keepFlatFast } from './city/facades.ts';
 import { FILL_GAPS, farLandMaterial, grainMap, setLowDetail, smoothFences } from './city/materials.ts';
-import { cartoonSky, lampsLit, setLight, sunward, TIMES, type Time } from './city/light.ts';
+import { cartoonSky, lampsLit, light, setLight, sunward, TIMES, type Time } from './city/light.ts';
 import { Lamps } from './city/lamps.ts';
 import { FULL_REACH, LOW_REACH, setTreeReach, treesSeenFrom } from './city/trees.ts';
+import { Limit } from './city/limit.ts';
 import { Roads, Water } from './city/roads.ts';
 import { Terrain } from './city/terrain.ts';
 import { WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
 import { Ink } from './ink.ts';
-import { Shift, seeded, type World } from './game/shift.ts';
+import { Shift, seeded, type ShiftEvent, type World } from './game/shift.ts';
 import { Streets, type Stop, type StreetData } from './game/streets.ts';
 import { Input } from './input.ts';
 import { LEVELS, QualityPicker } from './quality.ts';
-import { DEPOT, PLACES, position } from './places.ts';
+import { dress, Figures } from './people/figures.ts';
+import { People } from './people/people.ts';
+import { Walks } from './people/walks.ts';
+import { DEPOT, LANDMARKS, PLACES, position } from './places.ts';
+import type { SoundName } from './sound/recipes.ts';
+import type { Moment } from './sound/sound.ts';
+import { NORMAL, Speaker } from './sound/speaker.ts';
+import { Ambience } from './sound/surroundings.ts';
+import { Cars } from './traffic/cars.ts';
+import { Lanes } from './traffic/lanes.ts';
+import { Parked } from './traffic/parked.ts';
+import { knock, Traffic } from './traffic/traffic.ts';
 import { address, money, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap } from './ui/cityMap.ts';
 import { announce, fillWords, notice, showResults, showShift, showSpeed, showStreet } from './ui/hud.ts';
@@ -27,8 +39,11 @@ import { Marker } from './ui/marker.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 120;
-const VIEW_DISTANCE = 2200;
-const LOW_VIEW_DISTANCE = 1300;
+const VIEW_DISTANCE = LEVELS[0].view;
+/** How many people are out, by the time of day. */
+const BUSY: Record<Time, number> = { morning: 0.75, noon: 1, dusk: 1, night: 0.4 };
+/** The few notes that go with what happens in a shift. */
+const SIGNALS: Partial<Record<ShiftEvent['type'], SoundName>> = { collected: 'collected', delivered: 'delivered', ruined: 'ruined', late: 'late', lastMinute: 'hurry', overtime: 'hurry' };
 
 function recall(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* private browsing */ } }
@@ -37,13 +52,17 @@ const params = new URLSearchParams(location.search);
 /** Remembered so a weak computer starts at the right level next time. ?quality=0 to 3 overrides it. */
 const saved = Number(params.get('quality') ?? recall('quality') ?? 0);
 const quality = new QualityPicker(LEVELS[saved] ? saved : 0);
+/** The volume is remembered. ?quiet starts without sound, and does not remember that. */
+const speaker = new Speaker(params.has('quiet') ? 0 : Number(recall('volume') ?? NORMAL));
 setLanguage(firstLanguage(params.get('lang') ?? recall('language'), navigator.languages));
 fillWords(language(), 'keyboard');
 $('loading-text').textContent = text().loading;
 /** ?time=morning, noon, dusk or night. */
 let time: Time = TIMES.find((t) => t === params.get('time')) ?? 'noon';
 const canvas = $<HTMLCanvasElement>('view');
-const renderer = new WebGLRenderer({ canvas, antialias: !LEVELS[quality.level].low, stencil: true, powerPreference: params.has('lowpower') ? 'low-power' : 'high-performance' });
+/** Without transparency, the browser needs less time to put the picture on the page. */
+const looks: WebGLContextAttributes = { alpha: false, antialias: !LEVELS[quality.level].low, depth: true, stencil: true, powerPreference: params.has('lowpower') ? 'low-power' : 'high-performance' };
+const renderer = new WebGLRenderer({ canvas, context: canvas.getContext('webgl2', looks)!, ...looks });
 keepFlatFast(canvas, renderer.getContext());
 smoothFences(renderer.getContextAttributes().antialias === true);
 renderer.shadowMap.enabled = true;
@@ -81,7 +100,7 @@ async function start() {
     file('streets.json').then((r) => r.json() as Promise<StreetData>),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), roads = new Roads(roadData, manifest.classes, terrain, water);
-  const streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes), marker = new Marker();
+  const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit), marker = new Marker();
   const surfaces = new Ground(manifest.tileSize, terrain, water, roads), city = new City(scene, manifest, terrain, surfaces, VIEW_DISTANCE);
   const land = new Mesh(terrain.far(), farLandMaterial);
   land.renderOrder = 11;
@@ -91,17 +110,39 @@ async function start() {
   scene.add(model.root, marker.root);
   let low = false, scale = 1, shadowTiles = -1, qualityChanged = false;
   const ink = new Ink();
+  city.shade(renderer, sun);
+  const lanes = new Lanes(roads, limit, city.walls), traffic = new Traffic(lanes, surfaces, params.has('seed') ? seeded(Number(params.get('seed'))) : Math.random), others = new Cars(scene);
+  /** The player's car, as the other drivers see it. */
+  const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false };
   const lamps = new Lamps(scene, roads, terrain, city.walls, manifest.classes);
+  const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 }));
+  const people = new People(new Walks(lanes, surfaces, city.walls, water, limit), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random), figures = new Figures(scene);
+  traffic.people = people.onRoad;
+  const parked = new Parked(lanes, surfaces, city.walls, limit, [position(DEPOT, manifest.origin)]);
+  // the churches that ring, each with a bell of its own
+  speaker.place(([['se', 0.84], ['clerigos', 1.12], ['marques', 1], ['camara', 1.26]] as const).map(([id, pitch]) => ({ ...position(LANDMARKS.find((l) => l.id === id)!, manifest.origin), pitch })));
+  const ambience = new Ambience(roads, water, (x, z, reach) => city.trees(x, z, reach));
+  /** What there is to hear since the last frame. */
+  const heard: Moment = { ear: { x: 0, z: 0, rx: 1, rz: 0, inside: false }, car, throttle: 0, brake: 0, handbrake: false, horn: false, impact: 0, struck: 'wall', touching: false, others: traffic.cars, people: people.all, cries: [], around: ambience.now, time };
+  function listen(): Moment {
+    const e = camera.matrixWorld.elements, c = input.controls;
+    Object.assign(heard.ear, { x: camera.position.x, z: camera.position.z, rx: e[0], rz: e[2], inside: rig.view === 'bonnet' });
+    ambience.update(car.x, car.z, car.y);
+    return Object.assign(heard, { throttle: c.throttle, brake: c.brake, handbrake: c.handbrake, horn: input.horn, time, cries: people.cries.map(({ x, z, look }) => { const who = dress(look); return { x, z, high: who.woman || who.child, pitch: who.child ? 1.22 : who.old ? 0.94 : 1 }; }) });
+  }
   function setTime(t: Time) {
     time = t;
     setLight(time, city.viewDistance);
     lamps.on = lampsLit(time);
+    people.busy = BUSY[time];
     shadowTiles = -1; // the shadows point another way now
   }
   setTime(time);
   /** Draws the city as it is now. */
   function render() {
-    lamps.update(renderer, camera, car, city.shown);
+    city.look(camera);
+    lamps.update(renderer, camera, [car, ...traffic.cars], city.shown);
+    light.inked.value = low ? 0 : 1;
     if (low) renderer.render(scene, camera);
     else ink.render(renderer, scene, camera);
   }
@@ -112,31 +153,36 @@ async function start() {
   let playing = false, pilot: Autopilot | null = null, openedAt = 0;
   let shift: Shift | null = null, target: Stop | null = null, auto = params.has('auto'); // ?auto: the computer drives the shift
 
-  /** Puts the car on the nearest road, facing along it. */
+  /** Puts the car in the right lane of the nearest road, facing along it. */
   function toRoad(x: number, z: number, yaw = car.yaw) {
     const p = roads.nearest(x, z, 60, true, car.y) ?? roads.nearest(x, z, 1500, true);
     if (!p) return;
-    const along = Math.atan2(-p.dx, -p.dz);
-    car.place(p.x, p.z, Math.cos(along - yaw) >= 0 ? along : along + Math.PI, p.y);
+    const ahead = Math.atan2(-p.dx, -p.dz), e = p.edge, back = roads.allows(e, roads.edges[e * 2]) && (roads.oneWay(e) || Math.cos(ahead - yaw) >= 0) ? 0 : 1;
+    const run = e * 2 + back, right = lanes.offset(run, lanes.lanes(run) - 1) * (back ? -1 : 1);
+    car.place(p.x - p.dz * right, p.z + p.dx * right, ahead + back * Math.PI, p.y);
+    traffic.clear(car.x, car.z, 9);
     Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
     rig.snap(car.yaw);
   }
 
   /** Moves somewhere else, showing the loading screen until the area is ready. */
   async function travel(place: () => void) {
-    playing = false;
+    playing = speaker.playing = false;
     opened()?.close();
     loading.hidden = false;
     hud.hidden = true;
     place();
     for (;;) {
       city.update(car.x, car.z, car.x, car.z, 6);
-      const ready = city.readiness(car.x, car.z, 900);
+      const ready = city.readiness(car.x, car.z, Math.min(900, city.viewDistance)); // tiles beyond the view never load
       $<HTMLProgressElement>('progress').value = ready;
       if (ready === 1) break;
       await new Promise((r) => setTimeout(r, 15));
     }
     sizeChanged();
+    parked.update(car.x, car.z, city.shown);
+    traffic.fill(Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: 0, vz: 0, turn: 0 }));
+    people.fill(me);
     draw(0, 1);
     loading.hidden = true;
     hud.hidden = false;
@@ -153,15 +199,21 @@ async function start() {
   function applyQuality() {
     const level = LEVELS[quality.level];
     scale = Math.min(devicePixelRatio, level.low ? 1 : 1.5) * level.scale;
+    const changed = level.low !== low || level.view !== city.viewDistance;
+    city.viewDistance = level.view;
+    traffic.most = Math.min(100, Number(params.get('traffic') ?? (testing || auto ? 0 : level.cars)));
+    parked.reach = traffic.most ? level.parked : 0;
+    people.most = Math.min(130, Number(params.get('people') ?? (testing || auto ? 0 : level.people)));
+    people.reach = level.low ? 90 : 120;
     if (level.low !== low) {
       low = level.low;
       setLowDetail(low);
       model.setLowDetail(low);
+      others.setLowDetail(low);
+      figures.setLowDetail(low);
       lamps.setLowDetail(low);
       city.simpleTrees = low;
       setTreeReach(low ? LOW_REACH : FULL_REACH);
-      city.viewDistance = low ? LOW_VIEW_DISTANCE : VIEW_DISTANCE;
-      setTime(time); // the haze ends where the city ends
       // at low quality, building shadows are redrawn only when the car has moved on a little
       renderer.shadowMap.autoUpdate = !low;
       renderer.shadowMap.type = low ? BasicShadowMap : PCFShadowMap;
@@ -170,6 +222,7 @@ async function start() {
       sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
       shadowTiles = -1;
     }
+    if (changed) setTime(time); // the haze ends where the city ends
     sizeChanged();
   }
 
@@ -183,6 +236,7 @@ async function start() {
 
   function open(id: string) {
     opened()?.close();
+    speaker.playing = false;
     input.clear();
     document.body.classList.toggle('in-shift', !!shift);
     dialog(id).showModal();
@@ -208,6 +262,7 @@ async function start() {
     shift = new Shift(world, car);
     aim();
     notice(text().first(text().items[shift.job.item.id]), false, 5);
+    speaker.jingle('start');
   }
 
   /** Shows where to go now. */
@@ -229,6 +284,7 @@ async function start() {
     if (done.money > best && !auto) remember('best', String(done.money));
     showResults(done, !auto && best > 0 && done.money > best);
     open('over');
+    speaker.jingle('over');
   }
 
   const actions: Record<string, () => void> = {
@@ -239,6 +295,7 @@ async function start() {
       remember('language', language());
       words();
     },
+    sound: () => { speaker.next(); remember('volume', String(speaker.level)); words(); },
   };
   document.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-place]');
@@ -254,6 +311,7 @@ async function start() {
     fillWords(language(), input.device);
     const best = Number(recall('best') ?? 0);
     $('best').textContent = best ? text().best(money(best)) : '';
+    for (const b of document.querySelectorAll('[data-do=sound]')) b.textContent = text().sound(text().volumes[speaker.level]);
   }
   words();
   const testing = params.has('drive');
@@ -262,8 +320,9 @@ async function start() {
   input.onDevice = words;
 
   // -------------------------------------------------------------- each frame
-  let before = performance.now(), left = 0;
+  let before = performance.now(), left = 0, settled = false;
 
+  const spot = new Vector3();
   function draw(dt: number, mix: number) {
     const x = last.x + (car.x - last.x) * mix, y = last.y + (car.y - last.y) * mix, z = last.z + (car.z - last.z) * mix, yaw = last.yaw + (car.yaw - last.yaw) * mix;
     model.root.position.set(x, y, z);
@@ -273,6 +332,11 @@ async function start() {
     rig.update(dt, x, y + car.lift, z, car.bodySlope, yaw, car.speed, input.look, city.walls, (a, b) => surfaces.surface(a, b, y + 1.5));
     sky.position.copy(camera.position);
     treesSeenFrom(camera.position);
+    others.begin(camera);
+    for (const c of traffic.cars) others.add(c, c.braking ? 2 : 1, camera);
+    for (const c of parked.cars) others.add(c, 0, camera);
+    others.end();
+    figures.draw(people.all, camera, x, z, people.reach);
     // move the shadow area in whole texels, so shadow edges do not shimmer
     const texel = 180 / 2048, fx = x - Math.sin(yaw) * 45, fz = z - Math.cos(yaw) * 45;
     if (!low || shadowTiles !== city.shown || Math.hypot(sun.target.position.x - fx, sun.target.position.z - fz) > 20) {
@@ -282,6 +346,13 @@ async function start() {
       renderer.shadowMap.needsUpdate = true;
     }
     render();
+  }
+
+  /** Whether the player would see something appear at a place. */
+  function seen(x: number, y: number, z: number) {
+    const p = camera.position;
+    spot.set(x, y + 1, z).project(camera);
+    return spot.z < 1 && Math.abs(spot.x) < 1.15 && Math.abs(spot.y) < 1.3 && city.walls.firstHit(p.x, p.z, x, z, y + 1.2) === 1;
   }
 
   function menuFrame(d: HTMLDialogElement) {
@@ -314,25 +385,35 @@ async function start() {
     if (input.pressed.has('time')) setTime(TIMES[(TIMES.indexOf(time) + 1) % TIMES.length]); // to try out, until the hours pass by themselves
     if (input.pressed.has('stats')) $('stats').hidden = !$('stats').hidden;
 
+    Object.assign(heard, { impact: 0, touching: false });
     const ready = city.readiness(car.x, car.z, 1) === 1; // never drive into a street that is not there yet
     if (ready) {
       left += dt;
       while (left >= STEP) {
         Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
         car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, surfaces);
+        traffic.bump(car);
+        for (const c of parked.cars) if (Math.abs(c.x - car.x) < 6 && Math.abs(c.z - car.z) < 6) knock(car, c);
+        if (car.impact > 0) { heard.touching = true; if (car.impact > heard.impact) { heard.impact = car.impact; heard.struck = car.struck; } }
         if (car.impact > 2) { input.rumble(car.impact / 15); shift?.hit(car.impact); }
         shift?.update(STEP, car);
         left -= STEP;
       }
       car.suspend(dt, surfaces);
+      traffic.step(dt, Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz, turn: car.yawRate, horn: input.horn }), seen);
+      // where people can walk depends on the houses, so look again when the last of them have loaded
+      const built = city.readiness(car.x, car.z, people.reach + 60) === 1;
+      if (built && !settled) people.walks.forget();
+      settled = built;
+      if (built) people.step(dt, me, traffic.cars, parked.cars, seen);
+      parked.update(car.x, car.z, city.shown);
     } else log.stalls++;
 
-    const [x0, z0, x1, z1] = manifest.bounds;
     const ground = terrain.at(car.x, car.z);
     if ((water.at(car.x, car.z) ? car.y < WATER + 1.2 : water.pond(car.x, car.z) && car.y < ground + 0.5) && !roads.onRoad(car.x, car.z, 3)) { notice(text().splash); toRoad(car.x, car.z); }
-    else if (car.x < x0 || car.z < z0 || car.x > x1 || car.z > z1) { notice(text().edge); toRoad(car.x, car.z); }
+    else if (limit.passed(car.x, car.z)) { notice(text().edge); toRoad(car.x, car.z); }
     if (shift) {
-      announce(shift);
+      for (const e of announce(shift)) { const name = SIGNALS[e.type]; if (name) speaker.jingle(name); }
       if (shift.phase === 'over') { endShift(); return; }
       if (shift.target !== target) aim();
       marker.update(now, Math.hypot(shift.target.x - car.x, shift.target.z - car.z), shift.held);
@@ -341,6 +422,9 @@ async function start() {
     city.update(car.x, car.z, car.x + car.vx * 8, car.z + car.vz * 8);
     if (qualityChanged) { qualityChanged = false; applyQuality(); }
     draw(dt, left / STEP);
+    speaker.playing = true;
+    speaker.update(dt, listen);
+    people.cries.length = 0;
     showSpeed(car.speed);
     showShift(shift, car, now);
     if (log.frames % 2 === 0) map.small($<HTMLCanvasElement>('minimap'), car, target, shift?.phase === 'collect');
@@ -382,7 +466,7 @@ async function start() {
     open('start');
   }
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, marker, map, startShift, tick, render, sunward, lamps, setTime } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, marker, map, startShift, tick, render, sunward, lamps, setTime, speaker, ambience, heard, listen, people, figures } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 
