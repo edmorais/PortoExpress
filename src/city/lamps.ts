@@ -55,7 +55,7 @@ export class Lamps {
     };
     cartoon(material);
     const dress = material.onBeforeCompile;
-    material.onBeforeCompile = (shader, r) => { dress.call(material, shader, r); shader.fragmentShader = shader.fragmentShader.replace('LANTERN', shader.fragmentShader.startsWith('#define NIGHT') ? '1.0' : '0.0'); };
+    material.onBeforeCompile = (shader, r) => { dress.call(material, shader, r); shader.fragmentShader = shader.fragmentShader.replace('LANTERN', shader.fragmentShader.startsWith('#define NIGHT') ? 'min(1.0, lamp.r * 2.0)' : '0.0'); };
     this.posts = new InstancedMesh(post, material, MOST);
     this.brackets = new InstancedMesh(mergeGeometries(head()), material, MOST);
     for (const m of [this.posts, this.brackets]) { m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; scene.add(m); }

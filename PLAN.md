@@ -1,6 +1,6 @@
 # Porto Express: game plan
 
-Status, 25 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has its first parts: traffic, parked cars, solid lamp posts, sound, and people on the pavements.
+Status, 25 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics.
 
 ## The game
 
@@ -125,12 +125,20 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 
 - **One look for everything:** ground, buildings, trees, water and cars share the same light (`src/city/light.ts`), so nothing seems to come from another game.
 - **Light in steps:** three flat bands instead of soft shading, with coloured shadows that are never black. The bands come from one small picture, looked up once per pixel.
-- **Day and night:** a small table of colours for the sun, the sky, the shadows and the haze, for morning, noon, dusk and night. For now the game is always at noon, `?time=night` starts at another hour, and T switches while driving.
+- **Day and night:** a small table of colours for the sun, the sky, the shadows and the haze at nine hours of the day (`src/city/day.ts`). Everything between them is blended.
 - **Night:** some windows and shops light up. Street lamps and headlights are pools of light painted on the ground, not real lights. Lamps stand on the sidewalk or hang on a wall, never on the asphalt or on the strip between the two directions of a road (`src/city/lampPosts.ts`).
 - **Ink lines:** drawn along the edges of everything within about 170 m (`src/ink.ts`). In the narrow streets of the centre they add very little flicker. Roads and pavements get lines at real steps only, not at the seams of a few centimetres between their pieces. Cracks of one pixel, for example on the river, get none. Weak computers do without them, because there they cost 3 to 6 ms.
 - **Speed:** weak computers redraw the picture of the lamplight only every second frame.
 - **Lamp posts are solid:** about 25,700 of them stop the car like a wall does, and damage the package. The narrowest street beside a post is 3.6 m wide, and none stands in the way of traffic or a delivery stop. The 2,500 lamps that hang on walls are in nobody's way. Bumping into a post does not bend it or put it out.
-- **Still to do:** move smoothly between the hours.
+
+**The moving day (made, `src/city/day.ts`; Eduardo finds it great)**
+
+- **A shift:** starts at 8:00 and ends at 21:00, so 8 minutes go from morning through noon and dusk to night. In overtime, the evening goes on. A small clock beside the shift time shows the hour, in steps of five minutes.
+- **Driving around:** the hours pass at the same speed, starting at 10:00 or where the last shift ended. Nights pass faster. T hurries to the next time of day. During a shift it does nothing.
+- **What changes:** the path of the sun and the moon, shadows, sky, clouds, haze and stars. Street lamps come on from about 18:15, windows one by one, and then headlights. There are fewer people and cars at night, and birds, gulls and crickets come and go.
+- **No jumps:** the sun and the moon change places at a moment without shadows, when neither can be seen. Shadows move on in small steps, about one a second, because they shimmer if they move in every frame. The game prepares the night version of its drawing while it loads, so it does not stop when the lamps come on.
+- **Checks:** every number of the light through a whole day in small steps, the picture of two streets at 18 hours, and whole shifts at two quality levels, without one slow frame.
+- **Speed:** the passing hours cost nothing that can be measured on the built-in Intel graphics. The night does: with the lamps on, a frame takes about 4 ms longer than by day.
 
 **Traffic (first version, `src/traffic/`)**
 

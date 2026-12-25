@@ -3,40 +3,14 @@
  *
  * How bright a surface is comes from one small picture (bands), looked up once per pixel: from left to right how much the
  * surface faces the sun, from bottom to top how much it faces the sky. Shadows count as facing away from the sun, so
- * their edges get the same bands. A time of day is only numbers: they change this picture and a few colours.
+ * their edges get the same bands. An hour of the day is only numbers (see day.ts): they change this picture and a few colours.
  */
-import { BackSide, Color, DataTexture, HalfFloatType, LinearFilter, Mesh, RGBAFormat, ShaderMaterial, SphereGeometry, Vector3, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { BackSide, Color, DataTexture, HalfFloatType, LinearFilter, Mesh, RGBAFormat, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { sunAt, type Day, type RGB } from './day.ts';
 
-type Tint = [colour: string, strength: number];
-export const TIMES = ['morning', 'noon', 'dusk', 'night'] as const;
-export type Time = (typeof TIMES)[number];
-
-interface Palette {
-  /** Where the sun or the moon stands: degrees from north, clockwise, and degrees above the horizon. */
-  sun: [number, number];
-  /** Light on surfaces: in the sun, in the shade on walls, and in the shade on the ground. */
-  light: Tint; shade: Tint; floor: Tint;
-  /** The sky at the horizon, which is also the haze, higher up, and around the sun. */
-  low: string; high: string; glow: string; disc: string;
-  clouds: string;
-  /** Haze: begins at, complete at (metres), and how much of it there is at most. */
-  haze: [number, number, number];
-  /** Share of the windows with light on, and strength of the street lamps. Both 0 by day. */
-  windows?: number; lamps?: number; stars?: number;
-}
 const step = (a: number, b: number, v: number) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
-const SUN = { morning: [105, 27], noon: [205, 56], dusk: [282, 15], night: [130, 48] } satisfies Record<Time, [number, number]>;
-
-/** Like a comic book: three flat tones, strong colours, and dark lines along all edges (see ink.ts). */
-const HOURS: Record<Time, Palette> = {
-  morning: { sun: SUN.morning, light: ['#ffe9b8', 1.25], shade: ['#a0a8e8', 0.8], floor: ['#9ca4e4', 0.86], low: '#ffe3b0', high: '#58b4ee', glow: '#fff3c0', disc: '#fffdf0', clouds: '#ffffff', haze: [250, 2100, 0.9] },
-  noon: { sun: SUN.noon, light: ['#fffbee', 1.25], shade: ['#a0b4f0', 0.84], floor: ['#a0b2ee', 0.9], low: '#bfe8f7', high: '#2f97ea', glow: '#e4f7f7', disc: '#fff9c8', clouds: '#ffffff', haze: [300, 2200, 0.85] },
-  dusk: { sun: SUN.dusk, light: ['#ffab66', 1.45], shade: ['#9a7cd4', 0.68], floor: ['#9278d2', 0.76], low: '#ffb070', high: '#5a62b8', glow: '#ffe08a', disc: '#fff3b0', clouds: '#ff8f80', haze: [250, 2000, 0.9], windows: 0.25, lamps: 0.5 },
-  night: { sun: SUN.night, light: ['#90acff', 0.5], shade: ['#6478d0', 0.38], floor: ['#667cd6', 0.68], low: '#36509c', high: '#111a4a', glow: '#5872c0', disc: '#fff7cf', clouds: '#3b55a0', haze: [250, 1900, 0.85], windows: 0.42, lamps: 1, stars: 1 },
-};
 /** From 0 to 1: how a surface is lit that faces the sun this much (-1 to 1). */
 const tones = (facing: number) => 0.55 * step(-0.06, 0.14, facing) + 0.45 * step(0.42, 0.62, facing);
-export const lampsLit = (time: Time) => !!HOURS[time].lamps;
 
 const WIDE = 256, ROWS = 16;
 const table = new DataTexture(new Uint16Array(WIDE * ROWS * 4), WIDE, ROWS, RGBAFormat, HalfFloatType);
@@ -49,6 +23,8 @@ export const light = {
   /** Light of street lamps and headlights, seen from above: a picture of the area around the car. See lamps.ts. */
   pools: { value: null as Texture | null }, poolsAt: { value: new Vector3() }, lamp: { value: new Color() },
   room: { value: new Color() }, windows: { value: 0 },
+  /** From 0 by day to 1 at night, for lights and colours that change with it. */
+  dark: { value: 0 },
   /** 1 while there are ink lines. */
   inked: { value: 0 },
   /** The sky as rivers and the sea show it. */
@@ -56,12 +32,12 @@ export const light = {
 };
 const sky = {
   low: { value: new Color() }, high: { value: new Color() }, glow: { value: new Color() }, disc: { value: new Color() }, clouds: { value: new Color() },
-  sun: { value: new Vector3() }, stars: { value: 0 }, grainMap: { value: null as Texture | null },
+  sun: { value: new Vector3() }, shine: { value: 1 }, stars: { value: 0 }, grainMap: { value: null as Texture | null },
 };
-/** Towards the sun or the moon. */
-export const sunward = sky.sun.value;
+/** Where the light comes from. The sun in the sky can stand a little lower, see day.ts. */
+export const sunward = new Vector3(0, 1, 0);
 /** A colour as the screen shows it. The shaders use a square root, which is quicker than the exact curve. */
-const shown = (to: Color, hex: string) => { to.set(hex); return to.setRGB(Math.sqrt(to.r), Math.sqrt(to.g), Math.sqrt(to.b)); };
+const shown = (to: Color, c: RGB) => { to.setRGB(...c, SRGBColorSpace); return to.setRGB(Math.sqrt(to.r), Math.sqrt(to.g), Math.sqrt(to.b)); };
 const half = (v: number) => { // to a 16-bit float; enough for positive numbers of ordinary size
   if (v < 6.2e-5) return 0;
   const e = Math.floor(Math.log2(v));
@@ -71,35 +47,46 @@ const half = (v: number) => { // to a 16-bit float; enough for positive numbers 
 let night = false, dressed: Material[] = [];
 export const LAMP = '#ffbe6a';
 
+const TONES = Float32Array.from({ length: WIDE }, (_, i) => tones((i / (WIDE - 1)) * 2 - 1));
+/** Whether street lamps, windows and headlights are on. */
+export const lampsLit = () => night;
+/** Moves the sun or the moon along the sky. */
+export function moveSun(hour: number) { sky.sun.value.set(...sunAt(hour).disc); }
+/** Lets the light come from where the sun is now. Shadows have to be drawn again after this. */
+export function turnLight(hour: number) { sunward.set(...sunAt(hour).from); }
+
 /** Changes the light of the whole city. reach: how far away buildings are drawn, in metres. */
-export function setLight(time: Time, reach: number) {
-  const p = HOURS[time], [az, up] = p.sun.map((d) => (d * Math.PI) / 180);
-  sunward.set(Math.cos(up) * Math.sin(az), Math.sin(up), -Math.cos(up) * Math.cos(az));
-  const [sun, wall, floor] = [p.light, p.shade, p.floor].map(([hex, k]) => new Color(hex).multiplyScalar(k)), c = new Color(), s = new Color();
-  for (let j = 0; j < ROWS; j++) {
-    const v = (j / (ROWS - 1)) * 2 - 1, flat = j === ROWS - 1;
-    if (flat) s.copy(floor); else s.copy(wall).multiplyScalar(1 + 0.22 * v);
-    for (let i = 0; i < WIDE; i++) {
-      const f = (i / (WIDE - 1)) * 2 - 1;
+export function setLight(day: Day, reach: number) {
+  const [sun, wall, floor] = [day.light, day.shade, day.floor].map(({ rgb, k }) => new Color().setRGB(...rgb, SRGBColorSpace).multiplyScalar(k)), data = table.image.data!, c = new Color();
+  for (let j = 0, o = 0; j < ROWS; j++) {
+    const flat = j === ROWS - 1, dim = flat ? 1 : 1 + 0.22 * ((j / (ROWS - 1)) * 2 - 1), s = flat ? floor : wall, r = s.r * dim, g = s.g * dim, b = s.b * dim;
+    for (let i = 0; i < WIDE; i++, o += 4) {
       // the ground counts as fully lit even when the sun is low, or roads would be dark every evening
-      c.copy(s).lerp(sun, flat ? step(0, 0.75, f / sunward.y) : tones(f));
-      table.image.data!.set([half(c.r), half(c.g), half(c.b), 15360], (j * WIDE + i) * 4);
+      const k = (flat ? step(0, 0.75, ((i / (WIDE - 1)) * 2 - 1) / day.from[1]) : TONES[i]) * day.direct;
+      data[o] = half(r + (sun.r - r) * k); data[o + 1] = half(g + (sun.g - g) * k); data[o + 2] = half(b + (sun.b - b) * k); data[o + 3] = 15360;
     }
   }
   table.needsUpdate = true;
-  shown(light.haze.value, p.low);
-  light.hazeReach.value.set(p.haze[0], 1 / (Math.min(p.haze[1], reach) - p.haze[0]), p.haze[2]);
-  light.lamp.value.set(LAMP).multiplyScalar(1.5 * (p.lamps ?? 0));
-  light.room.value.set('#ffc566').multiplyScalar(0.55 + 0.45 * (p.lamps ?? 0));
-  light.windows.value = p.windows ?? 0;
-  light.mirror.value.set(p.high).lerp(c.set(p.low), 0.3);
-  for (const name of ['low', 'high', 'glow', 'disc', 'clouds'] as const) shown(sky[name].value, p[name]);
-  sky.stars.value = p.stars ?? 0;
-  if (night !== !!p.lamps) {
-    night = !!p.lamps;
-    for (const m of dressed) m.needsUpdate = true;
-  }
+  shown(light.haze.value, day.low);
+  light.hazeReach.value.set(day.haze[0], 1 / (Math.min(day.haze[1], reach) - day.haze[0]), day.haze[2]);
+  light.lamp.value.set(LAMP).multiplyScalar(1.5 * day.lamps);
+  light.room.value.set('#ffc566').multiplyScalar(0.55 + 0.45 * day.lamps);
+  light.windows.value = day.windows;
+  light.dark.value = day.dark;
+  light.mirror.value.setRGB(...day.high, SRGBColorSpace).lerp(c.setRGB(...day.low, SRGBColorSpace), 0.3);
+  shown(sky.low.value, day.low); shown(sky.high.value, day.high); shown(sky.glow.value, day.glow); shown(sky.disc.value, day.face); shown(sky.clouds.value, day.clouds);
+  sky.shine.value = day.shine;
+  sky.stars.value = day.stars;
+  turnNight(day.lamps > 0 || day.windows > 0 || day.dark > 0);
 }
+/** By day, the shaders leave out everything that lamps and windows need, which makes them quicker. */
+function turnNight(on: boolean) {
+  if (night === on) return;
+  night = on;
+  for (const m of dressed) m.needsUpdate = true;
+}
+/** Draws once as at the other time of day, so that the graphics card knows those shaders before the lamps go on, and driving never stops for them. */
+export function rehearse(draw: () => void) { const now = night; turnNight(!now); draw(); turnNight(now); }
 
 const DECLARE = /* glsl */ `#include <shadowmap_pars_fragment>
 uniform sampler2D bands;
@@ -184,20 +171,20 @@ export function cartoonSky(options: object, grainMap: Texture) {
   const mesh = new Mesh(new SphereGeometry(1000, 24, 12), new ShaderMaterial({
     side: BackSide, fog: false, ...options, uniforms: sky,
     vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
-    fragmentShader: /* glsl */ `varying vec3 d; uniform vec3 low, high, glow, disc, clouds, sun; uniform float stars; uniform sampler2D grainMap;
+    fragmentShader: /* glsl */ `varying vec3 d; uniform vec3 low, high, glow, disc, clouds, sun; uniform float shine, stars; uniform sampler2D grainMap;
     void main() {
       vec3 n = normalize(d);
       float up = max(n.y, 0.0), near = dot(n, sun);
       vec3 c = mix(low, high, smoothstep(0.0, 0.55, up));
       float ring = clamp(1.0 - acos(clamp(near, -1.0, 1.0)) * 1.25, 0.0, 1.0), k = ring * 5.0;
       ring = (floor(k) + smoothstep(0.0, 0.03, fract(k)) - 1.0) * 0.2; // clear rings around the sun
-      c = mix(c, glow, clamp(ring, 0.0, 1.0) * 0.8);
+      c = mix(c, glow, clamp(ring, 0.0, 1.0) * 0.8 * shine);
       if (stars > 0.0) {
         vec3 g = n * 70.0, cell = floor(g);
         float r = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.55);
         c += stars * smoothstep(0.3, 0.1, length(fract(g) - 0.5)) * step(0.985, r) * smoothstep(0.05, 0.3, up) * (0.4 + 0.6 * fract(r * 977.0));
       }
-      c = mix(c, disc, smoothstep(0.99885, 0.99905, near));
+      c = mix(c, disc, smoothstep(0.99885, 0.99905, near) * shine);
       vec2 p = n.xz / (n.y + 0.16);
       float v = texture2D(grainMap, p * vec2(0.022, 0.034) + vec2(0.62, 0.13)).r * 0.7 + texture2D(grainMap, p * vec2(0.06, 0.11)).r * 0.3;
       c = mix(c, clouds, smoothstep(0.6, 0.612, v) * smoothstep(0.03, 0.16, n.y) * 0.85);

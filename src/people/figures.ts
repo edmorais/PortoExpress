@@ -116,11 +116,11 @@ export class Figures {
     const material = new MeshLambertMaterial({ flatShading: true });
     material.onBeforeCompile = (shader) => {
       shaped(shader);
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 skin, top, bottom, hair;\nvarying vec3 vTint, vGlow;').replace('#include <project_vertex>', `
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 skin, top, bottom, hair;\nuniform float dark;\nvarying vec3 vTint, vGlow;').replace('#include <project_vertex>', `
   vTint = what == ${SKIN} ? skin : what == ${TOP} ? top : what == ${BOTTOM} ? ((has >> 1) & 1) == 1 ? skin : bottom : what == ${SKIRT} ? bottom : what == ${HAIR} || what == ${LONG_HAIR} ? hair : what == ${SHOES} ? vec3(0.035, 0.03, 0.035) : what == ${BAG} ? top.brg * 0.55 : what == ${PACK} ? bottom.grb * 0.8 + 0.04 : vec3(0.42, 0.35, 0.24);
   vGlow = vTint * 0.1;
   #ifdef NIGHT
-  vGlow = vTint * 0.05;
+  vGlow = vTint * mix(0.1, 0.05, dark);
   #endif
   #include <project_vertex>`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint, vGlow;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');

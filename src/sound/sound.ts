@@ -1,6 +1,7 @@
 /** Plays the game: the car, the other cars, crashes and the city around them. Works out loudness, pitch and direction 60 times a second. */
 import { easyRpm, Gearbox } from './gearbox.ts';
 import { BANDS, type Sample, type SoundName } from './recipes.ts';
+import type { Time } from '../city/day.ts';
 import type { Bell, Surroundings } from './surroundings.ts';
 
 export type Struck = 'wall' | 'post' | 'car' | 'ground';
@@ -21,7 +22,8 @@ export interface Moment {
   /** Those who cry out now. */
   cries: readonly Cry[];
   around: Surroundings;
-  time: 'morning' | 'noon' | 'dusk' | 'night';
+  /** How much of each time of day there is, together 1. */
+  mix: Record<Time, number>;
 }
 
 /** How loud everything is. Loops are equally loud before this, see recipes.ts. */
@@ -117,7 +119,7 @@ export class Sound {
   jingle(name: SoundName) { this.once(name, this.menu, LOUD.jingle); }
 
   update(dt: number, m: Moment) {
-    const now = this.ctx.currentTime, { around, ear } = m, v = Math.abs(m.car.speed), day = m.time !== 'night';
+    const now = this.ctx.currentTime, { around, ear } = m, v = Math.abs(m.car.speed), day = 1 - m.mix.night, by = (t: Record<Time, number>) => t.morning * m.mix.morning + t.noon * m.mix.noon + t.dusk * m.mix.dusk + t.night * m.mix.night;
     // the engine
     const g = this.gearbox;
     g.update(dt, m.car.speed, m.throttle, m.brake);
@@ -154,12 +156,12 @@ export class Sound {
     this.honk(m.car, m.horn, 'horn', 1, 0, now);
 
     // the city
-    const out = 1 - around.tunnel, hour = { morning: 0.8, noon: 1, dusk: 1, night: 0.6 }[m.time];
+    const out = 1 - around.tunnel, hour = by({ morning: 0.8, noon: 1, dusk: 1, night: 0.6 });
     L.sea.gain.turn(LOUD.sea * around.sea * out, now, 0.8); L.river.gain.turn(LOUD.river * around.river * out, now, 0.8);
     L.city.gain.turn(LOUD.city * (0.35 + 0.65 * around.town) * hour * out, now, 0.6);
-    L.crickets.gain.turn(LOUD.crickets * (day ? (m.time === 'dusk' ? 0.35 : 0) : 1) * clamp(around.green * 1.4) * out, now, 0.8);
-    if (out && this.random() < dt * (day ? 0.09 * around.sea + 0.07 * around.river + 0.012 : 0)) this.once(`gull${Math.floor(this.random() * 3)}` as SoundName, this.world, LOUD.gull * (0.25 + 0.75 * this.random() ** 2), this.random() * 1.6 - 0.8, 0.88 + 0.24 * this.random());
-    if (out && this.random() < dt * around.green * { morning: 0.6, noon: 0.3, dusk: 0.35, night: 0 }[m.time]) this.once(`bird${Math.floor(this.random() * 4)}` as SoundName, this.world, LOUD.bird * (0.2 + 0.8 * this.random() ** 2), this.random() * 1.8 - 0.9, 0.9 + 0.2 * this.random());
+    L.crickets.gain.turn(LOUD.crickets * by({ morning: 0, noon: 0, dusk: 0.35, night: 1 }) * clamp(around.green * 1.4) * out, now, 0.8);
+    if (out && this.random() < dt * day * (0.09 * around.sea + 0.07 * around.river + 0.012)) this.once(`gull${Math.floor(this.random() * 3)}` as SoundName, this.world, LOUD.gull * (0.25 + 0.75 * this.random() ** 2), this.random() * 1.6 - 0.8, 0.88 + 0.24 * this.random());
+    if (out && this.random() < dt * around.green * by({ morning: 0.6, noon: 0.3, dusk: 0.35, night: 0 })) this.once(`bird${Math.floor(this.random() * 4)}` as SoundName, this.world, LOUD.bird * (0.2 + 0.8 * this.random() ** 2), this.random() * 1.8 - 0.9, 0.9 + 0.2 * this.random());
     this.ringBells(dt, m, now, out);
     // in a tunnel the road echoes
     if (around.tunnel) {
@@ -237,7 +239,7 @@ export class Sound {
   private ringBells(dt: number, m: Moment, now: number, out: number) {
     const far = (b: Bell) => Math.hypot(b.x - m.ear.x, b.z - m.ear.z);
     this.quietBells -= dt;
-    if (!this.toll && this.quietBells < 0 && m.time !== 'night') {
+    if (!this.toll && this.quietBells < 0 && m.mix.night < 0.7) {
       const bell = this.bells.filter((b) => far(b) < 420).sort((a, b) => far(a) - far(b))[0];
       if (bell) { this.toll = { bell, left: 3 + Math.floor(this.random() * 5), at: now }; this.quietBells = 80 + 90 * this.random(); }
     }

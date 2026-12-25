@@ -151,7 +151,7 @@ vec3 tiles(vec3 wall, float seed, float w) {
         float shine = p.x + (y - here) * 0.8 + lit;
         fill = mix(fill, vec3(0.477, 0.627, 0.652), 0.45 * (cover(shine, 1.7, 2.2, w.x + w.y) + cover(shine, 2.35, 2.5, w.x + w.y)));
         #ifdef NIGHT
-        if (lit > 0.45) inside = room * mix(0.5, 1.0, lower);
+        if (lit > 0.45 && fract(lit * 91.7) < windows * 5.0) inside = room * mix(0.5, 1.0, lower);
         #endif
         if (old) {
           float wood = max(1.0 - arch(p, lo + vec2(0.1, 0.42), hi - 0.1, max(round_ - 0.1, 0.4), w), max(cover(abs(p.x), -1.0, 0.04, w.x), cover(p.y, hi.y - min(hi.x, 0.9) - 0.04, hi.y - min(hi.x, 0.9) + 0.04, w.y)));
@@ -296,7 +296,7 @@ uniform float windows;
     lampReach = vec2(0.8, 0.6) * clamp(vec2(1.1, 1.0) - (y - vLand.x) * vec2(0.17, 0.5), 0.0, 1.0);
     if (there && !gate) {
       float awake = fract(sin(column * 12.9898 + row * 78.233 + vLand.x * 3.7 + vGrid.x * 91.0) * 437.58);
-      totalEmissiveRadiance += room * inner.x * inner.y * (low ? (shop && fract(vLand.x * 7.3 + vGrid.x * 13.7) > 0.4 ? 0.7 : 0.0) : step(awake, windows) * (0.6 + awake) * step(fill.r, 0.5));
+      totalEmissiveRadiance += room * inner.x * inner.y * (low ? (shop && fract(vLand.x * 7.3 + vGrid.x * 13.7) > max(0.4, 1.0 - windows * 3.0) ? 0.7 : 0.0) : step(awake, windows) * (0.6 + awake) * step(fill.r, 0.5));
     }
     #endif
   }`);

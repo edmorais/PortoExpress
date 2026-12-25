@@ -25,7 +25,8 @@ export const en = {
   // on the road
   deliverTo: 'Deliver to',
   collectFrom: 'Collect from',
-  shiftTime: 'Shift',
+  timeOfDay: 'Time',
+  shiftTime: 'Shift ends in',
   earned: 'Earned',
   timeLeft: 'Time left',
   lateBy: 'Late',

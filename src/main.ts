@@ -7,7 +7,8 @@ import { City, SAFE_DISTANCE } from './city/city.ts';
 import { Ground } from './city/ground.ts';
 import { keepFlatFast } from './city/facades.ts';
 import { FILL_GAPS, farLandMaterial, grainMap, setLowDetail, smoothFences } from './city/materials.ts';
-import { cartoonSky, lampsLit, light, setLight, sunward, TIMES, type Time } from './city/light.ts';
+import { dayAt, HOUR, onClock, pace, readHour, TIMES, WORK, workingHour, type Time } from './city/day.ts';
+import { cartoonSky, lampsLit, light, moveSun, rehearse, setLight, sunward, turnLight } from './city/light.ts';
 import { Lamps } from './city/lamps.ts';
 import { FULL_REACH, LOW_REACH, setTreeReach, treesSeenFrom } from './city/trees.ts';
 import { Limit } from './city/limit.ts';
@@ -16,7 +17,7 @@ import { Terrain } from './city/terrain.ts';
 import { WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
 import { Ink } from './ink.ts';
-import { Shift, seeded, type ShiftEvent, type World } from './game/shift.ts';
+import { RULES, Shift, seeded, type ShiftEvent, type World } from './game/shift.ts';
 import { Streets, type Stop, type StreetData } from './game/streets.ts';
 import { Input } from './input.ts';
 import { LEVELS, QualityPicker } from './quality.ts';
@@ -34,14 +35,12 @@ import { Parked } from './traffic/parked.ts';
 import { knock, Traffic } from './traffic/traffic.ts';
 import { address, money, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap } from './ui/cityMap.ts';
-import { announce, fillWords, notice, showResults, showShift, showSpeed, showStreet } from './ui/hud.ts';
+import { announce, fillWords, notice, showResults, showShift, showSpeed, showStreet, showTime } from './ui/hud.ts';
 import { Marker } from './ui/marker.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 120;
 const VIEW_DISTANCE = LEVELS[0].view;
-/** How many people are out, by the time of day. */
-const BUSY: Record<Time, number> = { morning: 0.75, noon: 1, dusk: 1, night: 0.4 };
 /** The few notes that go with what happens in a shift. */
 const SIGNALS: Partial<Record<ShiftEvent['type'], SoundName>> = { collected: 'collected', delivered: 'delivered', ruined: 'ruined', late: 'late', lastMinute: 'hurry', overtime: 'hurry' };
 
@@ -57,8 +56,9 @@ const speaker = new Speaker(params.has('quiet') ? 0 : Number(recall('volume') ??
 setLanguage(firstLanguage(params.get('lang') ?? recall('language'), navigator.languages));
 fillWords(language(), 'keyboard');
 $('loading-text').textContent = text().loading;
-/** ?time=morning, noon, dusk or night. */
-let time: Time = TIMES.find((t) => t === params.get('time')) ?? 'noon';
+/** ?time=morning, noon, dusk, night or an hour such as 18:30 stops the clock there. Speed is always measured at noon. */
+const stopped = readHour(params.get('time')) ?? (params.has('drive') || params.has('bench') ? HOUR.noon : null);
+let hour = stopped ?? 10;
 const canvas = $<HTMLCanvasElement>('view');
 /** Without transparency, the browser needs less time to put the picture on the page. */
 const looks: WebGLContextAttributes = { alpha: false, antialias: !LEVELS[quality.level].low, depth: true, stencil: true, powerPreference: params.has('lowpower') ? 'low-power' : 'high-performance' };
@@ -108,7 +108,7 @@ async function start() {
   scene.add(land);
   const car = new Car(), model = new CarModel(), rig = new CameraRig(camera), input = new Input(), log = new FrameLog();
   scene.add(model.root, marker.root);
-  let low = false, scale = 1, shadowTiles = -1, qualityChanged = false;
+  let low = false, scale = 1, shadowTiles = -1, qualityChanged = false, rehearsed = false;
   const ink = new Ink();
   city.shade(renderer, sun);
   const lanes = new Lanes(roads, limit, city.walls), traffic = new Traffic(lanes, surfaces, params.has('seed') ? seeded(Number(params.get('seed'))) : Math.random), others = new Cars(scene);
@@ -123,21 +123,40 @@ async function start() {
   speaker.place(([['se', 0.84], ['clerigos', 1.12], ['marques', 1], ['camara', 1.26]] as const).map(([id, pitch]) => ({ ...position(LANDMARKS.find((l) => l.id === id)!, manifest.origin), pitch })));
   const ambience = new Ambience(roads, water, (x, z, reach) => city.trees(x, z, reach));
   /** What there is to hear since the last frame. */
-  const heard: Moment = { ear: { x: 0, z: 0, rx: 1, rz: 0, inside: false }, car, throttle: 0, brake: 0, handbrake: false, horn: false, impact: 0, struck: 'wall', touching: false, others: traffic.cars, people: people.all, cries: [], around: ambience.now, time };
+  const heard: Moment = { ear: { x: 0, z: 0, rx: 1, rz: 0, inside: false }, car, throttle: 0, brake: 0, handbrake: false, horn: false, impact: 0, struck: 'wall', touching: false, others: traffic.cars, people: people.all, cries: [], around: ambience.now, mix: dayAt(hour).mix };
   function listen(): Moment {
     const e = camera.matrixWorld.elements, c = input.controls;
     Object.assign(heard.ear, { x: camera.position.x, z: camera.position.z, rx: e[0], rz: e[2], inside: rig.view === 'bonnet' });
     ambience.update(car.x, car.z, car.y);
-    return Object.assign(heard, { throttle: c.throttle, brake: c.brake, handbrake: c.handbrake, horn: input.horn, time, cries: people.cries.map(({ x, z, look }) => { const who = dress(look); return { x, z, high: who.woman || who.child, pitch: who.child ? 1.22 : who.old ? 0.94 : 1 }; }) });
+    return Object.assign(heard, { throttle: c.throttle, brake: c.brake, handbrake: c.handbrake, horn: input.horn, cries: people.cries.map(({ x, z, look }) => { const who = dress(look); return { x, z, high: who.woman || who.child, pitch: who.child ? 1.22 : who.old ? 0.94 : 1 }; }) });
   }
-  function setTime(t: Time) {
-    time = t;
-    setLight(time, city.viewDistance);
-    lamps.on = lampsLit(time);
-    people.busy = BUSY[time];
-    shadowTiles = -1; // the shadows point another way now
+  let lightHour = -1, shadowHour = -1;
+  /** Changes the hour, and with it the light, the lamps, the sounds, and how many people and cars are out. */
+  function setHour(h: number, now = false) {
+    hour = onClock(h);
+    moveSun(hour);
+    if (!now && Math.abs(hour - lightHour) < 0.01) return; // the colours change too slowly to see that
+    const day = dayAt(hour);
+    setLight(day, city.viewDistance);
+    lamps.on = lampsLit();
+    people.busy = day.people;
+    traffic.busy = day.cars;
+    heard.mix = day.mix;
+    lightHour = hour;
   }
-  setTime(time);
+  const setTime = (t: Time) => setHour(HOUR[t], true);
+  setHour(hour, true);
+  /** T while driving around: hurries to the next time of day. */
+  let hurry: Time | null = null;
+  /** Lets time pass. */
+  function passTime(dt: number) {
+    if (shift && stopped === null) { hurry = null; setHour(workingHour(shift.left, RULES.length)); return; }
+    if (hurry) {
+      const left = onClock(HOUR[hurry] - hour), step = Math.min(left, dt * 2.5);
+      setHour(hour + step);
+      if (left - step < 0.001) hurry = null;
+    } else if (stopped === null) setHour(hour + dt * pace(hour, RULES.length));
+  }
   /** Draws the city as it is now. */
   function render() {
     city.look(camera);
@@ -222,7 +241,7 @@ async function start() {
       sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
       shadowTiles = -1;
     }
-    if (changed) setTime(time); // the haze ends where the city ends
+    if (changed) { setHour(hour, true); rehearsed = false; } // the haze ends where the city ends
     sizeChanged();
   }
 
@@ -257,6 +276,7 @@ async function start() {
   async function startShift() {
     shift = null;
     aim();
+    if (stopped === null) setHour(WORK[0], true);
     const p = position(DEPOT, manifest.origin);
     await travel(() => toRoad(p.x, p.z));
     shift = new Shift(world, car);
@@ -339,11 +359,20 @@ async function start() {
     figures.draw(people.all, camera, x, z, people.reach);
     // move the shadow area in whole texels, so shadow edges do not shimmer
     const texel = 180 / 2048, fx = x - Math.sin(yaw) * 45, fz = z - Math.cos(yaw) * 45;
-    if (!low || shadowTiles !== city.shown || Math.hypot(sun.target.position.x - fx, sun.target.position.z - fz) > 20) {
+    const redraw = !low || shadowTiles !== city.shown || Math.hypot(sun.target.position.x - fx, sun.target.position.z - fz) > 20;
+    // The sun moves on in small steps: if it moved a little in every frame, the edges of shadows would shimmer. Weak computers
+    // wait for a moment when the shadows are drawn again anyway, unless the car stands still for long.
+    const turned = Math.abs(hour - shadowHour) > (redraw ? 0.02 : 0.06);
+    if (turned) { turnLight(hour); shadowHour = hour; }
+    if (redraw || turned) {
       sun.target.position.set(Math.round(fx / texel) * texel, Math.round(y / 8) * 8, Math.round(fz / texel) * texel);
       sun.position.copy(sun.target.position).addScaledVector(sunward, 200);
       shadowTiles = city.shown;
       renderer.shadowMap.needsUpdate = true;
+    }
+    if (!rehearsed) {
+      rehearsed = true;
+      rehearse(() => { lamps.on = !lamps.on; render(); lamps.on = !lamps.on; });
     }
     render();
   }
@@ -382,7 +411,7 @@ async function start() {
     if (input.pressed.has('map')) { openMap(); return; }
     if (input.pressed.has('camera')) rig.toggle();
     if (input.pressed.has('reset')) toRoad(car.x, car.z);
-    if (input.pressed.has('time')) setTime(TIMES[(TIMES.indexOf(time) + 1) % TIMES.length]); // to try out, until the hours pass by themselves
+    if (input.pressed.has('time') && !shift) { const from = hurry ? HOUR[hurry] : hour; hurry = TIMES.find((t) => HOUR[t] > from + 0.1) ?? TIMES[0]; }
     if (input.pressed.has('stats')) $('stats').hidden = !$('stats').hidden;
 
     Object.assign(heard, { impact: 0, touching: false });
@@ -408,6 +437,7 @@ async function start() {
       if (built) people.step(dt, me, traffic.cars, parked.cars, seen);
       parked.update(car.x, car.z, city.shown);
     } else log.stalls++;
+    passTime(dt);
 
     const ground = terrain.at(car.x, car.z);
     if ((water.at(car.x, car.z) ? car.y < WATER + 1.2 : water.pond(car.x, car.z) && car.y < ground + 0.5) && !roads.onRoad(car.x, car.z, 3)) { notice(text().splash); toRoad(car.x, car.z); }
@@ -427,6 +457,7 @@ async function start() {
     people.cries.length = 0;
     showSpeed(car.speed);
     showShift(shift, car, now);
+    showTime(hour);
     if (log.frames % 2 === 0) map.small($<HTMLCanvasElement>('minimap'), car, target, shift?.phase === 'collect');
     if (log.frames % 20 === 0) { const p = roads.nearest(car.x, car.z, 12, false, car.y); showStreet(p ? streets.of(p.edge) : ''); }
 
@@ -466,7 +497,7 @@ async function start() {
     open('start');
   }
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, marker, map, startShift, tick, render, sunward, lamps, setTime, speaker, ambience, heard, listen, people, figures } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, marker, map, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

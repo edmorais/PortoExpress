@@ -114,6 +114,8 @@ export class Traffic {
   people: readonly Body[] = [];
   /** How many cars there are at most. */
   most = 40;
+  /** Fewer at night: the share of them that is out. */
+  busy = 1;
   /** How far away: further when the player drives fast. */
   private far = NEAR;
   readonly lanes: Lanes;
@@ -122,6 +124,8 @@ export class Traffic {
   private pool: number[] = [];
   private sums: number[] = [];
   private poolAt = { x: Infinity, z: 0, far: 0 };
+
+  private get wanted() { return Math.round(this.most * this.busy); }
 
   constructor(lanes: Lanes, surface: Surface, random: () => number) { this.lanes = lanes; this.surface = surface; this.random = random; }
 
@@ -132,9 +136,9 @@ export class Traffic {
     if (Math.abs(wish - this.far) > 25) this.far = wish;
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i], d = Math.hypot(c.x - player.x, c.z - player.z);
-      if (i >= this.most ? !seen(c.x, c.y, c.z) : d > this.far + 50 || (c.stuck > 20 && d > 30 && !seen(c.x, c.y, c.z))) cars.splice(i, 1);
+      if (i >= this.wanted ? !seen(c.x, c.y, c.z) : d > this.far + 50 || (c.stuck > 20 && d > 30 && !seen(c.x, c.y, c.z))) cars.splice(i, 1);
     }
-    for (let i = 0; i < 2 && cars.length < this.most; i++) this.add(player, seen);
+    for (let i = 0; i < 2 && cars.length < this.wanted; i++) this.add(player, seen);
     for (const c of cars) this.plan(c);
     const pulls = cars.map((c) => this.drive(c, player, dt));
     cars.forEach((c, i) => { c.move(dt, pulls[i]); this.stand(c, player, dt); this.grumble(c, player, dt); });
@@ -155,7 +159,7 @@ export class Traffic {
   fill(player: Body) {
     this.cars.length = 0;
     this.far = NEAR;
-    for (let i = 0; i < this.most * 8 && this.cars.length < this.most; i++) this.add(player, (x, _, z) => Math.hypot(x - player.x, z - player.z) < 25);
+    for (let i = 0; i < this.wanted * 8 && this.cars.length < this.wanted; i++) this.add(player, (x, _, z) => Math.hypot(x - player.x, z - player.z) < 25);
   }
 
   /** Puts one more car on a street around the player, if it finds a good place at once. */

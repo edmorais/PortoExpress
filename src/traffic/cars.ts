@@ -59,14 +59,15 @@ export class Cars {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.parts = { value: colours };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-attribute float part; attribute vec4 paint; attribute vec3 roof; uniform vec3 parts[${PARTS.length}]; varying vec3 vTint, vGlow;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+attribute float part; attribute vec4 paint; attribute vec3 roof; uniform vec3 parts[${PARTS.length}]; uniform float dark; varying vec3 vTint, vGlow;`).replace('#include <begin_vertex>', `#include <begin_vertex>
 int which = int(part + 0.5);
 vTint = which == ${PAINT} ? paint.rgb : which == ${ROOF} ? roof : parts[which];
 vGlow = vTint * 0.16;
 #ifdef NIGHT
-  vGlow = vTint * 0.03;
-  if (paint.a > 0.5 && which == ${LAMP}) vGlow = vec3(1.0, 0.87, 0.6) * 1.6;
-  if (paint.a > 0.5 && which == ${TAIL}) vGlow = vec3(0.75, 0.05, 0.03);
+  vGlow = vTint * mix(0.16, 0.03, dark);
+  float on = paint.a > 0.5 ? min(1.0, dark * 4.0) : 0.0;
+  if (which == ${LAMP}) vGlow = mix(vGlow, vec3(1.0, 0.87, 0.6) * 1.6, on);
+  if (which == ${TAIL}) vGlow = mix(vGlow, vec3(0.75, 0.05, 0.03), on);
 #endif
 if (paint.a > 1.5 && which == ${TAIL}) vGlow = vec3(2.2, 0.12, 0.05);`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint, vGlow;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');

@@ -46,9 +46,16 @@ export function announce(shift: Shift): ShiftEvent[] {
   return events;
 }
 
+/** The time in the city, in steps of five minutes: it passes too fast to count every one. */
+export function showTime(hour: number) {
+  const minutes = Math.floor(hour * 12 + 1e-6) * 5;
+  put('clock', `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, '0')}`);
+}
+
 export function showShift(shift: Shift | null, car: { x: number; z: number; yaw: number; speed: number }, now: number) {
   if (now > noticeUntil) put('notice', '');
-  $('job').hidden = $('day').hidden = !shift;
+  $('job').hidden = !shift;
+  for (const e of document.querySelectorAll<HTMLElement>('#day .at-work')) e.hidden = !shift;
   if (!shift) return;
   const t = text(), { target, job } = shift, carrying = shift.phase === 'deliver';
   const beginner = !shift.results.length || (shift.results.length === 1 && !carrying);

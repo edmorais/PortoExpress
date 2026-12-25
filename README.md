@@ -38,7 +38,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `?drive=foz,campanha` lets the autopilot drive between two places.
 - `?lang=pt` or `?lang=en` sets the language.
 - `?seed=3` always gives the same packages, and `?auto` lets the computer drive the shift.
-- `?time=morning`, `noon`, `dusk` or `night` sets the time of day. While driving, T switches to the next one.
+- `?time=morning`, `noon`, `dusk`, `night` or an hour such as `18:30` stops the clock at that time. Without it, a shift goes from 8:00 to 21:00. While you just drive around, T hurries to the next time of day.
 - `?traffic=0` drives without other cars, and `?traffic=100`, the most there can be, puts more of them around the player. `?auto` and `?drive` have none unless you ask.
 - `?people=0` empties the pavements, and `?people=130` is the most there can be. `?auto` and `?drive` have none unless you ask.
 - `?quiet` starts without sound.
@@ -59,7 +59,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `tools/streets.py` exports the street names and makes up the addresses.
 `tools/facades.py` decides where every building gets its doors, windows, shops, balconies and roof. The game paints them in `src/city/facades.ts`.
 `tools/old_town.py` gives Ribeira and the streets around Aliados their look of around 1900: stone fronts, glazed tiles, iron balconies, and roofs with dormers and domes. Around them, fewer and fewer buildings have it.
-`src/city/light.ts` holds the cartoon light and its colours for each time of day, and `src/ink.ts` draws the ink lines.
+`src/city/day.ts` holds the course of a day: the sun, the colours, the lamps, and how busy the city is at each hour. `src/city/light.ts` turns it into the cartoon light, and `src/ink.ts` draws the ink lines.
 `data/map-limit.json` is the line where the player has to stop, and the places where motorways turn back. `tools/limits.py` builds the barriers, fences and walls along it, so you can move the line and run `npm run map` again.
 `src/traffic/` holds the other cars: `lanes.ts` works out where they may drive, `traffic.ts` how they drive, and `parked.ts` where they park. `src/quality.ts` sets how many there are.
 `src/people/` holds the people on the pavements: `walks.ts` works out where they can walk, `people.ts` what they do and how they dodge, and `figures.ts` draws them.
