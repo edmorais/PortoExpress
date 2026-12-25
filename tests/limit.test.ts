@@ -3,11 +3,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { edges, follow, ground, kinds, limit, links, manifest, nodes, point, roads, terrain, tiles, walls, water } from './city.ts';
-import { UNIT } from '../src/city/tileFormat.ts';
+import { UNIT, WATER } from '../src/city/tileFormat.ts';
 import { Streets } from '../src/game/streets.ts';
 import { LANDMARKS, PLACES, position } from '../src/places.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 import { Car, TUNING } from '../src/car/physics.ts';
+import { fit, readOwned } from '../src/game/upgrades.ts';
+
+const FASTEST = fit(readOwned('all'));
 
 const line = limit.line, DT = 1 / 120;
 const corners: [number, number][] = [];
@@ -54,7 +57,8 @@ test('no car gets through at the end of a road, however fast', () => {
     const height = roads.nearest(...path[0], 12)?.y;
     let least = Infinity;
     for (const side of [-1, 1]) {
-      const pilot = new Autopilot(path, TUNING.topSpeed), car = new Car();
+      const pilot = new Autopilot(path, TUNING.topSpeed * FASTEST.topSpeed), car = new Car();
+      Object.assign(car.tune, FASTEST); // with everything from the workshop
       car.place(...pilot.start, pilot.startYaw, height);
       car.vx = -Math.sin(car.yaw) * 15; car.vz = -Math.cos(car.yaw) * 15;
       runs++;
@@ -64,6 +68,7 @@ test('no car gets through at the end of a road, however fast', () => {
         if (away < 4 || there) there += DT;
         // at the barrier: along it, looking for a gap
         car.step(DT, there > 0.4 ? { throttle: 1, brake: 0, steer: side, handbrake: false } : pilot.drive(car, DT), walls, ground);
+        if (water.at(car.x, car.z) && car.y < WATER + 1.2 && !roads.onRoad(car.x, car.z, 3)) break; // in the water, where the game puts it back on the road
         if (limit.passed(car.x, car.z) && !water.at(car.x, car.z)) { through.push(`${manifest.classes[kinds[e]]} ${bx.toFixed(0)},${bz.toFixed(0)} height ${nodes[n * 3 + 2].toFixed(1)}`); break; }
       }
     }

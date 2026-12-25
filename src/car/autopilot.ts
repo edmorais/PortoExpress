@@ -47,7 +47,7 @@ export class Autopilot {
     // the route is behind the car: turn round, always to the same side
     this.side = Math.abs(turn) < 1.7 ? 0 : this.side || Math.sign(turn) || 1;
     const wheel = this.side ? this.side : Math.atan((2 * 2.4 * Math.sin(turn)) / ahead);
-    const limit = Math.min(0.62, Math.atan((2.4 * 11 * 1.15) / Math.max(1, speed * speed)));
+    const limit = Math.min(0.62, Math.atan((2.4 * 11 * car.tune.grip * 1.15) / Math.max(1, speed * speed)));
     const steer = Math.max(-1, Math.min(1, wheel / limit));
 
     // also when it tries to turn round, but only slides along a wall

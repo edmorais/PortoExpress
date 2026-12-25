@@ -1,7 +1,7 @@
 # Porto Express
 
 A browser game about delivering packages by car through the real streets of Porto.
-See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you collect packages and deliver them to real streets before time runs out. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills, among traffic and parked cars. The river and the sea lie two metres below the quays.
+See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you collect packages, up to three at once (four with a roof rack), and deliver them to real streets before time runs out. Your savings buy upgrades in the workshop, such as a GPS or a better engine. Your boss asks for something every day, and six regular customers tell you their stories, one delivery at a time. All of this is kept in the browser. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills, among traffic and parked cars. The river and the sea lie two metres below the quays.
 
 ## Run it
 
@@ -26,6 +26,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 | Handbrake | Space | A |
 | Horn | H | press the left stick |
 | City map | M | X |
+| Another package | E, or 1 to 4 | LB |
 | Change camera | C | Y |
 | Back to the road | R | View |
 | Menu, and travel to other areas | Esc or P | Start |
@@ -38,6 +39,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `?drive=foz,campanha` lets the autopilot drive between two places.
 - `?lang=pt` or `?lang=en` sets the language.
 - `?seed=3` always gives the same packages, and `?auto` lets the computer drive the shift.
+- `?day=3` tries out the third day of work, or any other. `?savings=500` gives you money for the workshop, and `?upgrades=all`, `none` or a list such as `gps,tyres1` fits upgrades (`gps`, `boxes`, `tyres`, `engine`, `rack`). `?regulars=4` starts with four parts of every customer's story told, and `?regulars=graca2,bia5` only some (`graca`, `baltasar`, `tome`, `helena`, `quintela`, `bia`). Nothing is saved with any of these.
 - `?time=morning`, `noon`, `dusk`, `night` or an hour such as `18:30` stops the clock at that time. Without it, a shift goes from 8:00 to 21:00. While you just drive around, T hurries to the next time of day.
 - `?traffic=0` drives without other cars, and `?traffic=100`, the most there can be, puts more of them around the player. `?auto` and `?drive` have none unless you ask.
 - `?people=0` empties the pavements, and `?people=130` is the most there can be. `?auto` and `?drive` have none unless you ask.
@@ -47,8 +49,9 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 
 ## Changing the game
 
-- `src/text/en.ts` and `src/text/pt.ts` hold all the words.
-- `RULES` in `src/game/shift.ts` sets the times, distances, pay and damage, and `src/game/items.ts` lists the packages.
+- `src/text/en.ts` and `src/text/pt.ts` hold the words on the buttons and the display. `src/text/talk.en.ts` and `src/text/talk.pt.ts` hold everything that the boss and the customers say.
+- `src/game/regulars.ts` sets where the regular customers live and what they order, `src/ui/faces.ts` draws them, and `src/game/boss.ts` sets what the boss asks for.
+- `RULES` in `src/game/shift.ts` sets the times, distances, pay, damage and how many packages there are at once, `src/game/upgrades.ts` sets what upgrades cost and do, `src/game/progress.ts` keeps what is saved between visits, and `src/game/items.ts` lists the packages.
 - `src/places.ts` lists the landmarks and where shifts start.
 
 ## Road data

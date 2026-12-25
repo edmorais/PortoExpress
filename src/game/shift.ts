@@ -1,5 +1,7 @@
 import type { Plan } from '../city/roads.ts';
-import { ITEMS, type Item } from './items.ts';
+import { doneOf, requestOf, type Request } from './boss.ts';
+import { ITEMS, type Item, type ItemId } from './items.ts';
+import { order, PARTS, pleases, regular, type Friends, type RegularId } from './regulars.ts';
 import type { Stop } from './streets.ts';
 
 /** Rules of a shift. Metres, seconds, euros. */
@@ -9,6 +11,16 @@ export const RULES = {
   radius: 8, slow: 1.2, hold: 0.8,
   /** Straight-line distances. */
   collect: [80, 330], deliver: [400, 1600],
+  /** With several packages: the first address from where they are collected, and the others from each other. */
+  first: [350, 1200], apart: [220, 750],
+  /** With a roof rack there is one more, close to one of the others. */
+  extra: [110, 330],
+  /** The way past all of them should take less than this for each package. */
+  tour: 75,
+  /** How many packages there are in each round of the first day, the second, and all later days. The last number goes on. */
+  rounds: [[1, 2], [2], [2, 3]],
+  /** Near the end of the shift there are fewer: each takes about this long, with the way to collect them. */
+  each: 85,
   longest: 2600,
   /** Seconds at typical speeds: anything further takes too much of the shift. */
   slowest: 240,
@@ -21,12 +33,18 @@ export const RULES = {
   late: 90, latePay: 0.3,
   /** Knocks softer than this do nothing, in m/s. Harder ones cost this much of the package for every m/s. */
   softest: 2.5, damage: 0.024,
-  /** After the shift, the last package may be at most this late. */
+  /** After the shift, the last packages may be at most this late. */
   overtime: 60,
   landmarks: 0.25,
+  /** How often one of the packages is for a regular customer, if one lives near enough. Each comes up once a day at most. */
+  regulars: 0.75,
+  /** They tip more for every part of their story: a share of the pay. At the end of it there is a present. */
+  friendTip: 0.06, gift: 25,
 };
 
 export interface Job {
+  /** 1 to 4 among those in the car. */
+  number: number;
   item: Item;
   from: Stop | null;
   to: Stop;
@@ -36,13 +54,20 @@ export interface Job {
   left: number;
   /** 1 is perfect, 0 is ruined. */
   condition: number;
+  /** For a regular customer: how many packages have pleased them before. */
+  visits?: number;
 }
-export interface Result { job: Job; ruined: boolean; pay: number; tip: number }
-export type ShiftEvent = { type: 'collected'; job: Job } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late' | 'lastMinute' | 'overtime' | 'over' } | { type: 'knock'; loss: number };
+/** gift: a present from a regular customer. */
+export interface Result { job: Job; ruined: boolean; pay: number; tip: number; gift: number }
+export type ShiftEvent = { type: 'collected'; jobs: Job[] } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late'; job: Job } | { type: 'overtime'; packages: number } | { type: 'lastMinute' | 'over' } | { type: 'request'; bonus: number } | { type: 'knock'; loss: number };
+/** The quickest order for some stops, and when one arrives at each. */
+interface Tour { order: number[]; arrive: number[]; seconds: number; metres: number[] }
 
 export interface World {
   stops: Stop[];
   landmarks: Stop[];
+  /** Where the regular customers live. */
+  regulars?: Stop[];
   plan(from: { x: number; z: number }, to: { x: number; z: number }): Plan | null;
   random(): number;
 }
@@ -53,84 +78,162 @@ export function payFor(job: Job): { pay: number; tip: number } {
   const full = (RULES.basePay + (RULES.perKm * job.metres) / 1000) * job.item.pay;
   const late = Math.max(0, -job.left) / RULES.late;
   const pay = full * job.condition * Math.max(RULES.latePay, 1 - late * (1 - RULES.latePay));
-  const tip = pay * RULES.tip * Math.max(0, Math.min(1, job.left / job.limit / RULES.tipFrom));
+  const known = pleases(job) ? RULES.friendTip * Math.min(PARTS, job.visits ?? 0) : 0, quick = job.to.regular ? regular(job.to.regular).tip : 1;
+  const tip = pay * (RULES.tip * quick * Math.max(0, Math.min(1, job.left / job.limit / RULES.tipFrom)) + known);
   return { pay: cents(pay), tip: cents(tip) };
 }
 
-/** One working day: collect a package, deliver it, get paid, repeat until the time is up. */
+/** Does the rest of a piece of work at once. */
+function finish<T>(work: Generator<void, T>): T { for (;;) { const step = work.next(); if (step.done) return step.value; } }
+/** Every order in which some things can be done. */
+const orders = (n: number): number[][] => (n < 2 ? [[0]] : orders(n - 1).flatMap((o) => Array.from({ length: n }, (_, i) => [...o.slice(0, i), n - 1, ...o.slice(i)])));
+
+/** How many packages there are in the next round. fetched: rounds so far on this day. left: seconds of the shift. room: for how many more the car has space. */
+export function roundSize(day: number, fetched: number, left: number, room = 0) {
+  const sizes = RULES.rounds[Math.min(day, RULES.rounds.length) - 1];
+  return Math.max(1, Math.min(sizes[Math.min(fetched, sizes.length - 1)], Math.floor((left - 20) / RULES.each))) + (left > RULES.each ? room : 0);
+}
+
+/** One working day: collect a few packages at one address, take each to its own, in any order, and repeat until the time is up. */
 export class Shift {
   phase: 'collect' | 'deliver' | 'over' = 'deliver';
+  /** The packages of this round that are not delivered yet: in the car, or waiting to be collected. */
+  jobs: Job[];
+  /** The one the arrow points to. All of them can be delivered. */
   job: Job;
   left = RULES.length;
   money = 0;
   results: Result[] = [];
-  /** 0 to 1 while the car stands on the spot. */
+  /** 0 to 1 while the car stands on the spot of this package. */
   held = 0;
+  at: Job | null = null;
+  readonly day: number;
+  /** From the workshop: how much of a knock reaches the packages, and how many more there are in a round. */
+  private fittings: { care: number; room: number };
+  /** What the boss wants today, and whether it is done. */
+  readonly request: Request | null;
+  requested = false;
+  private friends: Friends;
+  private met = new Set<RegularId>();
   readonly events: ShiftEvent[] = [];
   private world: World;
   private knock = 0;
   private knockTime = 0;
   private recent: Stop[] = [];
-  private at: { x: number; z: number };
+  private rounds = 0;
+  private car: { x: number; z: number };
+  /** The next round is worked out bit by bit on the way to the last address of this one: all at once, it would make the picture stop. */
+  private next: { near: Stop; work: Generator<void, Job[]>; jobs: Job[] | null; wait: number } | null = null;
 
-  /** Starts with the first package already in the car. */
-  constructor(world: World, depot: { x: number; z: number }) {
+  /** Starts with the first packages already in the car. day: the first is 1, and later days are harder. */
+  constructor(world: World, depot: { x: number; z: number }, day = 1, fittings = { care: 1, room: 0 }, friends: Friends = {}) {
+    this.fittings = fittings;
+    this.friends = friends;
+    this.request = requestOf(day, fittings.room);
     this.world = world;
-    this.at = depot;
-    this.job = this.nextJob(depot, false);
+    this.day = day;
+    this.car = depot;
+    this.jobs = finish(this.nextRound(depot, false, RULES.length));
+    this.job = this.jobs[0];
   }
 
   /** Where to go now. */
-  get target(): Stop { return this.phase === 'collect' ? this.job.from! : this.job.to; }
-  get load() { return this.phase === 'deliver' ? this.job.item.weight : 0; }
-  get late() { return this.phase === 'deliver' && this.job.left < 0; }
+  get target(): Stop { return this.stopOf(this.job); }
+  get load() { return this.phase === 'deliver' ? Math.min(1, this.jobs.reduce((sum, j) => sum + j.item.weight, 0)) : 0; }
+  /** How much of the boss's request is done. */
+  get asked() { return this.request ? doneOf(this.request.kind, this) : 0; }
+  stopOf(job: Job): Stop { return this.phase === 'collect' ? job.from! : job.to; }
+
+  /** Points the arrow at another package in the car: the one with this number, or the next one. */
+  choose(number?: number) {
+    if (this.phase !== 'deliver') return;
+    const i = number === undefined ? (this.jobs.indexOf(this.job) + 1) % this.jobs.length : this.jobs.findIndex((j) => j.number === number);
+    if (i >= 0) this.job = this.jobs[i];
+  }
 
   update(dt: number, car: { x: number; z: number; speed: number }) {
     if (this.phase === 'over') return;
-    this.at = { x: car.x, z: car.z };
+    this.car = { x: car.x, z: car.z };
     const before = this.left;
     this.left -= dt;
     this.knockTime -= dt;
     if (before > 60 && this.left <= 60) this.events.push({ type: 'lastMinute' });
     if (this.phase === 'collect' && this.left <= 0) return this.end();
     if (this.phase === 'deliver') {
-      const had = this.job.left;
-      this.job.left -= dt;
-      if (had >= 0 && this.job.left < 0) this.events.push({ type: 'late' });
-      if (before > 0 && this.left <= 0) this.events.push({ type: 'overtime' });
-      if (this.left <= 0 && this.job.left < -RULES.overtime) return this.end();
+      for (const job of this.jobs) {
+        const had = job.left;
+        job.left -= dt;
+        if (had >= 0 && job.left < 0) this.events.push({ type: 'late', job });
+      }
+      if (before > 0 && this.left <= 0) this.events.push({ type: 'overtime', packages: this.jobs.length });
+      if (this.left <= 0 && this.jobs.every((j) => j.left < -RULES.overtime)) return this.end();
+      if (this.jobs.length === 1 && this.left > 0) this.prepare(dt);
     }
-    const { x, z } = this.target;
-    const there = Math.hypot(car.x - x, car.z - z) < RULES.radius && Math.abs(car.speed) < RULES.slow;
-    this.held = there ? this.held + dt / RULES.hold : 0;
+    const there = Math.abs(car.speed) < RULES.slow ? this.jobs.find((j) => { const { x, z } = this.stopOf(j); return Math.hypot(car.x - x, car.z - z) < RULES.radius; }) ?? null : null;
+    this.held = there && there === this.at ? this.held + dt / RULES.hold : 0;
+    this.at = there;
     if (this.held < 1) return;
     this.held = 0;
+    this.at = null;
     if (this.phase === 'collect') {
       this.phase = 'deliver';
-      this.events.push({ type: 'collected', job: this.job });
-    } else this.finish(false);
+      this.events.push({ type: 'collected', jobs: [...this.jobs] });
+    } else this.finish(there!, false);
   }
 
-  /** Tell the shift about a crash: the change in speed in m/s. A long scrape counts as one knock. */
+  /** Tell the shift about a crash: the change in speed in m/s. A long scrape counts as one knock, and everything in the car feels it. */
   hit(speed: number) {
     if (this.phase !== 'deliver') return;
     if (this.knockTime <= 0) this.knock = RULES.softest;
     if (speed <= this.knock) return;
-    const loss = Math.min(this.job.condition, (speed - this.knock) * RULES.damage * this.job.item.fragile);
+    const hard = (speed - this.knock) * RULES.damage * this.fittings.care, broken: Job[] = [];
     this.knock = speed;
     this.knockTime = 0.6;
-    this.job.condition -= loss;
-    if (this.job.condition < 0.005) this.finish(true);
-    else this.events.push({ type: 'knock', loss });
+    let worst = 0;
+    for (const job of this.jobs) {
+      const loss = Math.min(job.condition, hard * job.item.fragile);
+      job.condition -= loss;
+      if (job.condition < 0.005) broken.push(job);
+      else worst = Math.max(worst, loss);
+    }
+    if (worst) this.events.push({ type: 'knock', loss: worst });
+    for (const job of broken) this.finish(job, true);
   }
 
-  private finish(ruined: boolean) {
-    const result: Result = { job: this.job, ruined, ...(ruined ? { pay: 0, tip: 0 } : payFor(this.job)) };
+  /** One route every tenth of a second. */
+  private prepare(dt: number) {
+    const near = this.jobs[0].to, way = Math.hypot(near.x - this.car.x, near.z - this.car.z);
+    this.next ??= { near, work: this.nextRound(near, true, this.left - way / 8), jobs: null, wait: 0.5 };
+    if (this.next.jobs || (this.next.wait -= dt) > 0) return;
+    this.next.wait = 0.1;
+    const step = this.next.work.next();
+    if (step.done) this.next.jobs = step.value;
+  }
+
+  private finish(job: Job, ruined: boolean) {
+    const gift = !ruined && job.visits === PARTS - 1 && pleases(job) ? RULES.gift : 0;
+    const result: Result = { job, ruined, ...(ruined ? { pay: 0, tip: 0 } : payFor(job)), gift };
     this.results.push(result);
-    this.money = cents(this.money + result.pay + result.tip);
+    this.money = cents(this.money + result.pay + result.tip + gift);
+    this.jobs = this.jobs.filter((j) => j !== job);
     this.events.push({ type: ruined ? 'ruined' : 'delivered', result });
+    if (this.request && !this.requested && this.asked >= this.request.many) {
+      this.requested = true;
+      this.money = cents(this.money + this.request.bonus);
+      this.events.push({ type: 'request', bonus: this.request.bonus });
+    }
+    if (this.jobs.length) {
+      const away = (j: Job) => Math.hypot(j.to.x - this.car.x, j.to.z - this.car.z);
+      if (job === this.job) this.job = this.jobs.reduce((a, b) => (away(b) < away(a) ? b : a));
+      return;
+    }
     if (this.left <= 0) return this.end();
-    this.job = this.nextJob(this.at, true);
+    const { next } = this;
+    this.next = null;
+    // a package that broke far from its address: look for the next ones here instead
+    const here = next && Math.hypot(next.near.x - this.car.x, next.near.z - this.car.z) < RULES.collect[1];
+    this.jobs = here ? next.jobs ?? finish(next.work) : finish(this.nextRound(this.car, true, this.left));
+    this.job = this.jobs[0];
     this.phase = 'collect';
   }
 
@@ -139,27 +242,93 @@ export class Shift {
     this.events.push({ type: 'over' });
   }
 
-  /** A package from somewhere near (or already in the car) to somewhere further away. */
-  private nextJob(near: { x: number; z: number }, collect: boolean): Job {
-    const { random } = this.world;
-    const item = ITEMS[Math.floor(random() * ITEMS.length)];
-    const from = collect ? this.pick(near, RULES.collect, 1500).stop : null;
-    const { stop: to, plan } = this.pick(from ?? near, RULES.deliver, RULES.longest);
-    const limit = Math.round(((plan.seconds * RULES.slack + RULES.setOff) * item.time) / 5) * 5;
-    return { item, from, to, metres: plan.metres, limit, left: limit, condition: 1 };
+  /** Some packages from one place near here (or already in the car), each to another address, not too far from each other. */
+  private *nextRound(near: { x: number; z: number }, collect: boolean, left: number): Generator<void, Job[]> {
+    const size = roundSize(this.day, this.rounds++, left, this.fittings.room), extra = size > 1 ? this.fittings.room : 0;
+    const from = collect ? yield* this.pick(near, RULES.collect, 1500) : null, start = from ?? near;
+    const guest = yield* this.guest(start, size > 1 ? RULES.first : RULES.deliver, collect);
+    let best: { stops: Stop[]; tour: Tour } | null = null;
+    // a few tries: the way past all of them should not be much too long
+    for (let tries = 0; tries < 4; tries++) {
+      const stops: Stop[] = [guest ?? (yield* this.pick(start, size > 1 ? RULES.first : RULES.deliver, RULES.longest))];
+      while (stops.length < size) {
+        const beside = stops[Math.floor(this.world.random() * stops.length)], range = stops.length < size - extra ? RULES.apart : RULES.extra;
+        stops.push(yield* this.pick(beside, range, RULES.longest, (s) => [start, ...stops].every((o) => Math.hypot(o.x - s.x, o.z - s.z) > range[0])));
+      }
+      const tour = yield* this.tour(start, stops);
+      if (tour && (!best || tour.seconds < best.tour.seconds)) best = { stops, tour };
+      if (best && (size === 1 || best.tour.seconds < RULES.tour * size)) break;
+    }
+    if (!best) throw new Error('no way past all the addresses');
+    const visits = guest ? this.friends[guest.regular!] ?? 0 : 0, items = this.items(size, guest && order(regular(guest.regular!), visits, this.world.random)), { stops, tour } = best;
+    if (guest) this.met.add(guest.regular!);
+    const jobs = stops.map((to, i): Job => {
+      // in time for the quickest order, with something to spare for those who choose another
+      const seconds = (tour.arrive[i] + tour.seconds) / 2, item = items[i], who = to.regular && regular(to.regular);
+      const limit = Math.round(((seconds * RULES.slack + RULES.setOff * (tour.order.indexOf(i) + 1)) * item.time * (who?.time ?? 1)) / 5) * 5;
+      return { number: 0, item, from, to, metres: tour.metres[i], limit, left: limit, condition: 1, ...(who && { visits }) };
+    });
+    const away = (j: Job) => Math.hypot(j.to.x - start.x, j.to.z - start.z);
+    jobs.sort((a, b) => away(a) - away(b)).forEach((j, i) => { j.number = i + 1; });
+    return jobs;
   }
 
-  private pick(near: { x: number; z: number }, [least, most]: number[], longest: number) {
+  /** Sometimes one of the packages is for a regular customer. Those with more to tell come up more often. */
+  private *guest(start: { x: number; z: number }, [least, most]: number[], collect: boolean): Generator<void, Stop | null> {
+    const { regulars, plan, random } = this.world;
+    if (!regulars?.length || (this.day === 1 && !collect) || random() > RULES.regulars) return null;
+    const near = regulars.filter((s) => { const d = Math.hypot(s.x - start.x, s.z - start.z); return !this.met.has(s.regular!) && d > least && d < most * 1.3; });
+    const weigh = (s: Stop) => ((this.friends[s.regular!] ?? 0) < PARTS ? 3 : 1);
+    while (near.length) {
+      let left = random() * near.reduce((sum, s) => sum + weigh(s), 0), i = 0;
+      while (i < near.length - 1 && (left -= weigh(near[i])) > 0) i++;
+      const [stop] = near.splice(i, 1), route = plan(start, stop);
+      yield;
+      if (route && route.metres < RULES.longest && route.seconds < RULES.slowest) { this.recent = [...this.recent.slice(-8), stop]; return stop; }
+    }
+    return null;
+  }
+
+  /** Different things that fit in the car together. first: one that is ordered. */
+  private items(size: number, first: ItemId | null = null): Item[] {
+    for (let tries = 0; ; tries++) {
+      const left = [...ITEMS], items = Array.from({ length: size }, (_, i) => left.splice(i === 0 && first ? left.findIndex((o) => o.id === first) : Math.floor(this.world.random() * left.length), 1)[0]);
+      if (size === 1 || tries > 20 || items.reduce((sum, i) => sum + i.weight, 0) <= 1) return items;
+    }
+  }
+
+  /** The quickest way past some stops. */
+  private *tour(start: { x: number; z: number }, stops: Stop[]): Generator<void, Tour | null> {
+    const { plan } = this.world, first: Plan[] = [], between: number[][] = stops.map(() => []);
+    for (const [i, a] of stops.entries()) {
+      const p = plan(start, a);
+      if (!p) return null;
+      first.push(p);
+      yield;
+      for (const [j, b] of stops.entries()) if (i !== j) { between[i][j] = plan(a, b)?.seconds ?? Infinity; yield; }
+    }
+    let best: Tour | null = null;
+    for (const order of orders(stops.length)) {
+      const arrive: number[] = [];
+      let t = 0;
+      order.forEach((i, k) => { t += k ? between[order[k - 1]][i] : first[i].seconds; arrive[i] = t; });
+      if (t < (best?.seconds ?? Infinity)) best = { order, arrive, seconds: t, metres: first.map((p) => p.metres) };
+    }
+    return best;
+  }
+
+  private *pick(near: { x: number; z: number }, [least, most]: number[], longest: number, also: (s: Stop) => boolean = () => true): Generator<void, Stop> {
     const { stops, landmarks, plan, random } = this.world;
-    const fits = (wide: number) => (s: Stop) => { const d = Math.hypot(s.x - near.x, s.z - near.z); return d > least && d < most * wide && !this.recent.includes(s); };
+    const fits = (wide: number) => (s: Stop) => { const d = Math.hypot(s.x - near.x, s.z - near.z); return d > least && d < most * wide && !this.recent.includes(s) && also(s); };
     for (let wide = 1; wide < 30; wide *= 1.6) {
       const ordinary = stops.filter(fits(wide)), known = landmarks.filter(fits(wide));
       for (let tries = 0; tries < 12 && ordinary.length + known.length; tries++) {
         const list = known.length && (random() < RULES.landmarks || !ordinary.length) ? known : ordinary;
         const stop = list[Math.floor(random() * list.length)], route = plan(near, stop);
+        yield;
         if (!route || route.metres > longest * wide || route.seconds > RULES.slowest * (wide < 10 ? Math.min(wide, 1.25) : wide) || route.metres > 2.4 * Math.hypot(stop.x - near.x, stop.z - near.z) + 200) continue;
         this.recent = [...this.recent.slice(-8), stop];
-        return { stop, plan: route };
+        return stop;
       }
     }
     throw new Error('no address to go to');

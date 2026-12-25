@@ -1,8 +1,8 @@
 import type { Limit } from '../city/limit.ts';
 import type { Roads, Water } from '../city/roads.ts';
-import type { Stop, Streets } from '../game/streets.ts';
+import type { Streets } from '../game/streets.ts';
 
-const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', PICKUP = '#b36b00';
+const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', PICKUP = '#b36b00', ROUTE = '#2467c9';
 /** Colour and least width in pixels, per class of road, from the bottom up. */
 const LOOK: [name: string, colour: string, least: number][] = [
   ['service', '#e0d0b4', 0.7], ['residential', '#fffaf0', 1.2], ['unclassified', '#fffaf0', 1.2], ['tertiary', '#fffaf0', 2],
@@ -10,6 +10,8 @@ const LOOK: [name: string, colour: string, least: number][] = [
 ];
 
 interface Point { x: number; z: number }
+/** A place to go to. number: which package goes there, when there are several. */
+export interface Goal extends Point { number: number; aimed: boolean; collect: boolean; label: string }
 
 /** Draws the small map on the screen and the large one. */
 export class CityMap {
@@ -20,6 +22,8 @@ export class CityMap {
   private limit: Limit;
   private patch = document.createElement('canvas');
   private patchAt = { x: Infinity, z: 0, scale: 0 };
+  /** Where the goals are on the large map, in pixels of the page. */
+  private spots: { x: number; y: number; number: number }[] = [];
 
   constructor(roads: Roads, water: Water, streets: Streets, classes: string[], limit: Limit) {
     this.roads = roads; this.water = water; this.streets = streets; this.classes = classes; this.limit = limit;
@@ -80,7 +84,7 @@ export class CityMap {
   }
 
   /** The map in the corner: the car in the middle, pointing up. */
-  small(canvas: HTMLCanvasElement, car: Point & { yaw: number; speed: number }, goal: Stop | null, collect: boolean) {
+  small(canvas: HTMLCanvasElement, car: Point & { yaw: number; speed: number }, goals: Goal[], route: [number, number][] = []) {
     const pixel = Math.min(2, devicePixelRatio), size = Math.round(canvas.clientWidth * pixel);
     if (!size) return;
     if (canvas.width !== size) canvas.width = canvas.height = size;
@@ -101,15 +105,8 @@ export class CityMap {
     c.rotate(car.yaw);
     c.scale(zoom, zoom);
     c.drawImage(patch, (this.patchAt.x - car.x - covers) * scale, (this.patchAt.z - car.z - covers) * scale);
+    trace(c, route.map(([x, z]) => [(x - car.x) * scale, (z - car.z) * scale]), (4.5 * pixel) / zoom, pixel);
     c.setTransform(1, 0, 0, 1, size / 2, size / 2);
-    if (goal) {
-      const dx = (goal.x - car.x) * scale * zoom, dz = (goal.z - car.z) * scale * zoom, cos = Math.cos(car.yaw), sin = Math.sin(car.yaw);
-      let gx = dx * cos - dz * sin, gy = dx * sin + dz * cos;
-      const d = Math.hypot(gx, gy), rim = size / 2 - 11 * pixel;
-      if (d > rim) { gx *= rim / d; gy *= rim / d; }
-      dot(c, gx, gy, (d > rim ? 5.5 : 7) * pixel, collect ? PICKUP : GOAL, pixel);
-    }
-    arrow(c, 0, 0, 0, 8 * pixel, pixel);
     // north
     const nx = Math.sin(car.yaw), ny = -Math.cos(car.yaw), r = size / 2 - 10 * pixel;
     c.fillStyle = INK;
@@ -117,39 +114,65 @@ export class CityMap {
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.strokeStyle = LAND; c.lineWidth = 3 * pixel;
     c.strokeText('N', nx * r, ny * r); c.fillText('N', nx * r, ny * r);
+    for (const goal of [...goals].sort((a, b) => Number(a.aimed) - Number(b.aimed))) {
+      const dx = (goal.x - car.x) * scale * zoom, dz = (goal.z - car.z) * scale * zoom, cos = Math.cos(car.yaw), sin = Math.sin(car.yaw);
+      let gx = dx * cos - dz * sin, gy = dx * sin + dz * cos;
+      const d = Math.hypot(gx, gy), rim = size / 2 - 11 * pixel;
+      if (d > rim) { gx *= rim / d; gy *= rim / d; }
+      dot(c, gx, gy, (goal.number ? (goal.aimed ? 9 : 7) : d > rim ? 5.5 : 7) * pixel, goal.collect ? PICKUP : GOAL, pixel, goal.number);
+    }
+    arrow(c, 0, 0, 0, 8 * pixel, pixel);
   }
 
-  /** The large map: north up, with the car, the goal and the names of the main streets. */
-  large(canvas: HTMLCanvasElement, car: Point & { yaw: number }, goal: Stop | null, label: string, collect: boolean) {
+  /** The large map: north up, with the car, the goals and the names of the main streets. */
+  large(canvas: HTMLCanvasElement, car: Point & { yaw: number }, goals: Goal[], route: [number, number][] = []) {
     const pixel = Math.min(2, devicePixelRatio), width = Math.round(canvas.clientWidth * pixel), height = Math.round(canvas.clientHeight * pixel);
     canvas.width = width; canvas.height = height;
-    const g = goal ?? car, span = Math.max(1700, Math.abs(g.x - car.x) * 1.45 + 300), tall = Math.max(1000, Math.abs(g.z - car.z) * 1.45 + 300);
-    const scale = Math.min(width / span, height / tall);
-    const x0 = (g.x + car.x) / 2 - width / 2 / scale, z0 = (g.z + car.z) / 2 - height / 2 / scale;
+    const all = [car, ...goals, ...route.map(([x, z]) => ({ x, z }))], xs = all.map((p) => p.x), zs = all.map((p) => p.z), [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const scale = Math.min(width / Math.max(1700, (east - west) * 1.45 + 300), height / Math.max(1000, (south - north) * 1.45 + 300));
+    const x0 = (west + east) / 2 - width / 2 / scale, z0 = (north + south) / 2 - height / 2 / scale;
     const c = canvas.getContext('2d', { alpha: false })!;
     this.paint(c, x0, z0, width, height, scale, pixel);
     const at = (p: Point): [number, number] => [(p.x - x0) * scale, (p.z - z0) * scale];
-    const [cx, cy] = at(car), [gx, gy] = at(g), taken: [number, number, number][] = [[cx, cy, 16 * pixel]];
-    if (goal) {
+    const [cx, cy] = at(car), taken: [number, number, number][] = [[cx, cy, 16 * pixel]], font = `700 ${15 * pixel}px system-ui, sans-serif`;
+    for (const g of goals) taken.push([...at(g), 12 * pixel]);
+    this.spots = goals.map((g) => { const [x, y] = at(g); return { x: x / pixel, y: y / pixel, number: g.number }; });
+    c.font = font;
+    // each label goes above its dot, or below it where another one is in the way
+    const labels = goals.map((g) => {
+      const [gx, gy] = at(g), half = c.measureText(g.label).width / 2 + 6 * pixel, x = Math.max(half, Math.min(width - half, gx));
+      const dots = (y: number): [number, number, number][] => Array.from({ length: 9 }, (_, i) => [x + (i / 4 - 1) * half, y, 11 * pixel]);
+      const free = (y: number) => y > 14 * pixel && y < height - 14 * pixel && dots(y).every(([u, v, r]) => taken.every(([p, q, s]) => (p === gx && q === gy) || Math.hypot(u - p, v - q) > r + s));
+      const y = [gy - 24 * pixel, gy + 24 * pixel, gy - 44 * pixel, gy + 44 * pixel].find(free) ?? (gy < 40 * pixel ? gy + 24 * pixel : gy - 24 * pixel);
+      taken.push(...dots(y));
+      return { x, y };
+    });
+    const aimed = goals.find((g) => g.aimed);
+    trace(c, route.map(([x, z]) => at({ x, z })), 5 * pixel, pixel);
+    if (aimed && !route.length) {
       c.setLineDash([7 * pixel, 7 * pixel]);
-      c.strokeStyle = collect ? PICKUP : GOAL; c.lineWidth = 2 * pixel;
-      c.beginPath(); c.moveTo(cx, cy); c.lineTo(gx, gy); c.stroke();
+      c.strokeStyle = aimed.collect ? PICKUP : GOAL; c.lineWidth = 2 * pixel;
+      c.beginPath(); c.moveTo(cx, cy); c.lineTo(...at(aimed)); c.stroke();
       c.setLineDash([]);
-      c.font = `700 ${15 * pixel}px system-ui, sans-serif`;
-      const wide = c.measureText(label).width;
-      for (let i = 0; i <= 8; i++) taken.push([gx + (i / 8 - 0.5) * wide, gy - 20 * pixel, 13 * pixel]);
     }
     this.names(c, x0, z0, width, height, scale, pixel, taken);
     arrow(c, cx, cy, -car.yaw, 10 * pixel, pixel);
-    if (!goal) return;
-    dot(c, gx, gy, 8 * pixel, collect ? PICKUP : GOAL, pixel);
-    c.font = `700 ${15 * pixel}px system-ui, sans-serif`;
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    const half = c.measureText(label).width / 2 + 6 * pixel, x = Math.max(half, Math.min(width - half, gx)), y = gy < 40 * pixel ? gy + 22 * pixel : gy - 22 * pixel;
-    c.strokeStyle = '#fff'; c.lineWidth = 5 * pixel; c.lineJoin = 'round';
-    c.strokeText(label, x, y);
-    c.fillStyle = collect ? PICKUP : GOAL;
-    c.fillText(label, x, y);
+    for (const [i, g] of goals.entries()) {
+      const colour = g.collect ? PICKUP : GOAL, { x, y } = labels[i];
+      dot(c, ...at(g), (g.number ? (g.aimed ? 12 : 9) : 8) * pixel, colour, pixel, g.number);
+      c.font = font;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.strokeStyle = '#fff'; c.lineWidth = 5 * pixel; c.lineJoin = 'round';
+      c.strokeText(g.label, x, y);
+      c.fillStyle = colour;
+      c.fillText(g.label, x, y);
+    }
+  }
+
+  /** The number of the package whose address is at a point of the large map, or 0. */
+  spotAt(x: number, y: number) {
+    const near = this.spots.map((s) => ({ ...s, d: Math.hypot(s.x - x, s.y - y) })).sort((a, b) => a.d - b.d)[0];
+    return near && near.d < 32 ? near.number : 0;
   }
 
   private names(c: CanvasRenderingContext2D, x0: number, z0: number, width: number, height: number, scale: number, pixel: number, taken: [number, number, number][]) {
@@ -197,10 +220,25 @@ export class CityMap {
   }
 }
 
-function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string, pixel: number) {
+/** The route of the GPS. */
+function trace(c: CanvasRenderingContext2D, line: [number, number][], width: number, pixel: number) {
+  if (line.length < 2) return;
+  c.beginPath();
+  for (const [x, y] of line) c.lineTo(x, y);
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = '#fff'; c.lineWidth = width + 2.5 * pixel; c.stroke();
+  c.strokeStyle = ROUTE; c.lineWidth = width; c.stroke();
+}
+
+function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string, pixel: number, number = 0) {
   c.beginPath(); c.arc(x, y, r, 0, 7);
   c.fillStyle = colour; c.fill();
   c.strokeStyle = '#fff'; c.lineWidth = 2 * pixel; c.stroke();
+  if (!number) return;
+  c.fillStyle = '#fff';
+  c.font = `700 ${Math.round(r * 1.4)}px system-ui, sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(String(number), x, y + r * 0.06);
 }
 
 function arrow(c: CanvasRenderingContext2D, x: number, y: number, angle: number, r: number, pixel: number) {

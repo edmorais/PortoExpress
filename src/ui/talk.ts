@@ -1,0 +1,85 @@
+import { PARTS, pleases, REGULARS, type Friends } from '../game/regulars.ts';
+import type { Shift, ShiftEvent } from '../game/shift.ts';
+import { price, talk } from '../text/index.ts';
+import { face, type Speaker } from './faces.ts';
+
+/** Something that somebody says. The words are looked up when they are shown, in the language of that moment. */
+export interface Line { who: Speaker; words: () => string }
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const nameOf = (who: Speaker) => (who === 'boss' ? talk().boss.name : talk().regulars[who].name);
+
+/** Shows one line after another. Long ones stay longer. */
+export class Talking {
+  private lines: Line[] = [];
+  private left = 0;
+  private turned: () => void;
+
+  /** turned: somebody else begins to talk, or says something more. */
+  constructor(turned: () => void) { this.turned = turned; }
+
+  say(...lines: Line[]) {
+    // somebody at the door goes before the boss on the radio
+    if (lines.some((l) => l.who !== 'boss')) this.hush();
+    this.lines.push(...lines);
+    if (this.lines.length > 4) this.lines.splice(1, this.lines.length - 4); // who talks too much is not heard
+    if (this.left <= 0) this.next();
+  }
+  hush() { this.lines = []; this.left = 0; $('talk').hidden = true; }
+  get busy() { return this.left > 0; }
+
+  /** Only while the game goes on, so that nobody talks behind a menu. */
+  update(dt: number) {
+    if (this.left <= 0) return;
+    this.left -= dt;
+    if (this.left > 0) return;
+    this.lines.shift();
+    this.next();
+    if (this.lines.length) this.turned();
+  }
+  /** In another language. */
+  again() { if (this.left > 0) this.write(this.lines[0]); }
+
+  private next() {
+    const [line] = this.lines;
+    $('talk').hidden = !line;
+    this.left = line ? 2 + line.words().length / 18 : 0;
+    if (line) this.write(line);
+  }
+  private write({ who, words }: Line) {
+    $('talk-face').innerHTML = face(who);
+    $('talk-name').textContent = nameOf(who);
+    $('talk-words').textContent = words();
+  }
+}
+
+/** Another one every time. */
+let turn = 0;
+const some = <T>(list: T[], day: number) => list[(day + turn++) % list.length];
+const boss = (words: () => string): Line => ({ who: 'boss', words });
+
+/** What the boss says at the start of a day. fitted: what was bought since the last one. */
+export function goodMorning(shift: Shift, fitted: (keyof ReturnType<typeof talk>['boss']['upgrades'])[]): Line[] {
+  const { day, request } = shift, lines: Line[] = [];
+  if (day <= talk().boss.mornings.length) lines.push(boss(() => talk().boss.mornings[day - 1]));
+  if (fitted.length) lines.push(boss(() => talk().boss.upgrades[fitted[fitted.length - 1]]));
+  if (request) lines.push(boss(() => { const l = talk().boss.requests[request.kind]; return l[Math.floor(day / 4) % l.length](request.kind === 'money' ? price(request.many) : String(request.many), price(request.bonus)); }));
+  return lines;
+}
+
+/** What somebody says about what has just happened. before: how the regular customers were at the start of the day. */
+export function comments(e: ShiftEvent, shift: Shift, before: Friends): Line[] {
+  if (e.type === 'request') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.requestDone[line](price(e.bonus)))]; }
+  if (e.type === 'ruined') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.ruined[line])]; }
+  if (e.type !== 'delivered' || !e.result.job.to.regular) return [];
+  const { job } = e.result, id = job.to.regular!, visits = job.visits ?? 0, happy = pleases(job);
+  const lines: Line[] = [{ who: id, words: () => {
+    const c = talk().regulars[id];
+    return !happy ? (job.left < 0 ? c.late : c.battered) : visits < PARTS ? c.story[visits] : c.later[(visits - PARTS) % c.later.length];
+  } }];
+  const today = shift.results.filter((r) => r.job.to.regular && pleases(r.job) && !r.ruined).map((r) => r.job.to.regular!), now = (r: { id: typeof id }) => (before[r.id] ?? 0) + (today.includes(r.id) ? 1 : 0);
+  if (!Object.keys(before).length && shift.results.filter((r) => r.job.to.regular).length === 1) lines.push(boss(() => talk().boss.regulars));
+  else if (happy && visits === PARTS - 1 && REGULARS.every((r) => now(r) >= PARTS)) lines.push(boss(() => talk().boss.everyone));
+  return lines;
+}
+export const splash = (day: number): Line => { const line = some([0, 1], day); return boss(() => talk().boss.splash[line]); };

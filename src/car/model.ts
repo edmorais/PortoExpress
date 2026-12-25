@@ -20,6 +20,8 @@ export class CarModel {
     vertexShader: 'varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 p; void main() { vec2 q = smoothstep(1.0, 0.55, abs(p)); gl_FragColor = vec4(0.03, 0.03, 0.06, 0.6 * q.x * q.y); }',
   }));
+  private rack = new Group();
+  private boxes: Mesh[] = [];
   private roll = 0;
   private pitch = 0;
 
@@ -59,9 +61,35 @@ export class CarModel {
       this.root.add(steer);
       this.wheels.push({ steer, spin, front: z < 0 });
     }
+    // bars across the roof, with room for the packages
+    const card = paintOf(0xc9955a), tape = paintOf(0xe8cf9e), on = (g: BufferGeometry, m: MeshLambertMaterial, x: number, y: number, z: number, to: Mesh | Group = this.rack) => {
+      const mesh = new Mesh(g, m);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = mesh.receiveShadow = true;
+      to.add(mesh);
+      return mesh;
+    };
+    for (const z of [0.12, 1.02]) {
+      on(new BoxGeometry(1.24, 0.05, 0.08), trim, 0, 1.51, z);
+      for (const s of [-1, 1]) on(new BoxGeometry(0.07, 0.12, 0.1), trim, s * 0.55, 1.46, z);
+    }
+    for (const s of [-1, 1]) on(new BoxGeometry(0.05, 0.05, 1.3), metal, s * 0.5, 1.55, 0.57);
+    for (const [x, z, wide, tall, long] of [[-0.2, 0.86, 0.56, 0.3, 0.5], [0.26, 0.8, 0.3, 0.22, 0.42], [0.02, 0.28, 0.72, 0.2, 0.44]]) {
+      const box = on(new BoxGeometry(wide, tall, long), card, x, 1.575 + tall / 2, z);
+      on(new BoxGeometry(wide + 0.01, tall + 0.01, 0.07), tape, 0, 0, 0, box);
+      this.boxes.push(box);
+    }
+    this.rack.visible = false;
+    this.body.add(this.rack);
     this.blob.position.y = 0.02;
     this.blob.visible = false;
     this.root.add(this.body, this.blob);
+  }
+
+  /** rack: whether there is one. packages: how many are in the car. All but one of them travel on the roof. */
+  carry(rack: boolean, packages: number) {
+    this.rack.visible = rack;
+    for (const [i, b] of this.boxes.entries()) b.visible = i < packages - 1;
   }
 
   setLowDetail(low: boolean) {

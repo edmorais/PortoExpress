@@ -51,6 +51,8 @@ export class Car {
   steer = 0; // front wheel angle, positive to the right
   /** 0 is empty, 1 is fully loaded: slower to pull away, stop and turn. */
   load = 0;
+  /** What the workshop did to the car, compared with a new one. */
+  tune = { power: 1, topSpeed: 1, grip: 1, braking: 1 };
   /** Change in speed from the hardest hit in the last step, in m/s, and what it was. */
   impact = 0;
   struck: 'wall' | 'post' | 'car' | 'ground' = 'wall';
@@ -65,7 +67,7 @@ export class Car {
   }
 
   step(dt: number, input: Controls, walls: WallMap, road: Surface = FLAT) {
-    const T = TUNING, heavy = 1 - 0.3 * this.load;
+    const T = TUNING, { tune } = this, heavy = 1 - 0.3 * this.load, brakes = T.braking * tune.braking * heavy, top = T.topSpeed * tune.topSpeed;
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
     let forward = this.vx * fx + this.vz * fz;
     let side = this.vx * rx + this.vz * rz;
@@ -73,11 +75,11 @@ export class Car {
 
     // engine, brakes and drag
     if (input.throttle > 0) {
-      if (forward < -0.3) forward = Math.min(0, forward + T.braking * heavy * input.throttle * dt);
-      else forward += T.acceleration * heavy * input.throttle * Math.max(0, 1 - (forward / T.topSpeed) ** 2) * dt;
+      if (forward < -0.3) forward = Math.min(0, forward + brakes * input.throttle * dt);
+      else forward += T.acceleration * tune.power * heavy * input.throttle * Math.max(0, 1 - (forward / top) ** 2) * dt;
     }
     if (input.brake > 0) {
-      if (forward > 0.3) forward = Math.max(0, forward - T.braking * heavy * input.brake * dt);
+      if (forward > 0.3) forward = Math.max(0, forward - brakes * input.brake * dt);
       else forward = Math.max(-T.reverseSpeed, forward - T.reverseAcceleration * heavy * input.brake * dt);
     }
     const idle = input.throttle === 0 && input.brake === 0;
@@ -86,8 +88,8 @@ export class Car {
     if (speed > 0.3 || !idle) forward -= T.hillPull * this.slope * dt;
 
     // steering: the faster you go, the less the wheels turn
-    const grip = input.handbrake ? T.handbrakeGrip : T.grip;
-    const limit = Math.min(T.maxSteer, Math.atan((T.wheelbase * T.grip * 1.15) / Math.max(1, speed * speed)));
+    const grip = (input.handbrake ? T.handbrakeGrip : T.grip) * tune.grip;
+    const limit = Math.min(T.maxSteer, Math.atan((T.wheelbase * T.grip * tune.grip * 1.15) / Math.max(1, speed * speed)));
     this.steer = approach(this.steer, input.steer * limit, T.steerSpeed * limit * dt);
     const wanted = (-forward / T.wheelbase) * Math.tan(this.steer) * (input.handbrake ? 1.5 : 1);
     this.yawRate += (wanted - this.yawRate) * Math.min(1, T.yawResponse * heavy * dt);

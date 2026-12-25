@@ -1,17 +1,20 @@
 import type { Roads } from '../city/roads.ts';
 import { LANDMARKS, position, type LandmarkId } from '../places.ts';
+import { REGULARS, type RegularId } from './regulars.ts';
 
 /** Written by tools/streets.py. */
 export interface StreetData { names: string[]; edges: number[]; stops: number[] }
 
 /** Somewhere to collect or deliver a package. The car stops at x, z; the door is where the customer is. */
-export interface Stop { x: number; z: number; doorX: number; doorZ: number; street: string; number: number; landmark?: LandmarkId }
+export interface Stop { x: number; z: number; doorX: number; doorZ: number; street: string; number: number; landmark?: LandmarkId; regular?: RegularId }
 
 /** Street names and addresses. */
 export class Streets {
   readonly names: string[];
   readonly stops: Stop[] = [];
   readonly landmarks: Stop[] = [];
+  /** Where the regular customers live. */
+  readonly regulars: Stop[] = [];
   /** Which name every piece of road has. 0 is none. */
   readonly name: Uint16Array;
 
@@ -22,6 +25,14 @@ export class Streets {
     for (let i = 0; i < data.stops.length; i += 6) {
       const [x, z, doorX, doorZ, name, number] = data.stops.slice(i, i + 6);
       if (roads.nearest(x / 10, z / 10, 9, true)) this.stops.push({ x: x / 10, z: z / 10, doorX: doorX / 10, doorZ: doorZ / 10, street: data.names[name], number });
+    }
+    for (const r of REGULARS) {
+      const at = position(r, origin), away = (s: Stop) => Math.hypot(s.x - at.x, s.z - at.z);
+      const home = this.stops.filter((s) => s.street === r.street).reduce<Stop | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
+      if (!home) continue;
+      home.regular = r.id;
+      this.regulars.push(home);
+      this.stops.splice(this.stops.indexOf(home), 1);
     }
     for (const l of LANDMARKS) {
       const at = position(l, origin), p = streetNear(roads, this, at.x, at.z, classes);

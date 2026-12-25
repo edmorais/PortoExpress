@@ -44,13 +44,13 @@ export class Marker {
     this.root.visible = true;
   }
 
-  /** away: distance to the car. held: 0 to 1 while the car stands in the ring. */
-  update(now: number, away: number, held: number) {
+  /** away: distance to the car. held: 0 to 1 while the car stands in the ring. aimed: the arrow points here. Others are fainter. */
+  update(now: number, away: number, held: number, aimed = true) {
     const far = Math.min(1, away / 150), near = Math.max(0, Math.min(1, (away - 5) / 14)); // out of the way when the car is there
     this.beam.scale.set(1 - 0.75 * far, 5 + 45 * far, 1 - 0.75 * far);
-    this.beam.material.uniforms.strength.value = (0.25 + 0.75 * near) * (1 + 1.2 * far);
+    this.beam.material.uniforms.strength.value = (0.25 + 0.75 * near) * (1 + 1.2 * far) * (aimed ? 1 : 0.45);
     this.gem.position.y = 5 + 9 * far + 0.35 * Math.sin(now / 350);
-    this.gem.scale.setScalar(Math.max(0.001, near * (1 + 2.5 * far)));
+    this.gem.scale.setScalar(Math.max(0.001, near * (1 + 2.5 * far) * (aimed ? 1 : 0.6)));
     this.gem.rotation.y = now / 900;
     this.fill.scale.setScalar(Math.max(0.001, held));
     this.fill.material.opacity = 0.45;

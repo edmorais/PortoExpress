@@ -45,6 +45,8 @@ export class Person implements Body {
   friend: Person | null = null;
   place = 0;
   chatting = false;
+  /** Waits for the player with a package, and looks at the car. */
+  waits = false;
   /** Seconds since something was in the way, and since they got anywhere. */
   aside = 0; held = 0;
   /** The closest they have come to the next place. */
@@ -116,6 +118,26 @@ export class People {
     this.gather(car);
     for (let i = 0; i < this.wanted * 6 && this.all.length < this.wanted; i++) this.add(car, (x, _, z) => Math.hypot(x - car.x, z - car.z) < 5);
   }
+
+  /** Somebody who waits at this door for the player. Nobody if there is no pavement. */
+  meet(look: number, x: number, y: number, z: number): Person | null {
+    const { walks } = this, at = { x: 0, z: 0 };
+    let best: Place | null = null, least = 9;
+    for (const e of walks.roads.within(x - 14, z - 14, x + 14, z + 14)) for (const s of [-1, 1]) for (const q of walks.open(e) ? walks.side(e, s) : []) {
+      if (!q || Math.abs(q.y - y) > 2) continue;
+      walks.spot(q, 0.8, at);
+      const d = Math.hypot(at.x - x, at.z - z);
+      if (d < least) { least = d; best = q; }
+    }
+    if (!best) return null;
+    const p = new Person(best, best, 1, 0.8, 1.2, look);
+    walks.spot(best, 0.8, at);
+    p.x = at.x; p.z = at.z; p.y = best.y; p.state = 'stand'; p.time = Infinity; p.waits = true;
+    this.all.unshift(p);
+    return p;
+  }
+  /** The package has arrived, or will never come. */
+  part(p: Person, seconds: number) { p.waits = false; if (p.state === 'stand') p.time = seconds; }
 
   private remove(i: number) {
     const [gone] = this.all.splice(i, 1);
@@ -319,6 +341,7 @@ export class People {
         if (d < p.best - 0.12) { p.best = d; p.held = 0; } else p.held += dt;
         if (p.held > 3) { p.held = 0; p.best = Infinity; p.share = this.random(); if (p.state === 'walk') { p.way = -p.way; p.from = p.to; p.to = this.walks.next(p.from, p.way) ?? p.from; } else { this.settle(p); break; } }
         if (d > (p.to.links ? 0.35 : 0.5)) break;
+        if (p.waits) { p.state = 'stand'; p.time = Infinity; p.lost = 0; break; } // back at the door
         if (p.state === 'walk') p.lost = 0;
         p.state = 'walk'; p.best = Infinity; p.held = 0;
         const before = p.from;
@@ -392,7 +415,8 @@ export class People {
     } else if (p.state === 'walk' || p.state === 'cross' || p.state === 'home') {
       const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 }), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1, v = p.pace * (p.state === 'cross' ? 1.25 : 1);
       wx = (dx / d) * v; wz = (dz / d) * v;
-    } else if (p.state === 'wait' && p.link) facing = Math.atan2(p.x - p.link.to.x, p.z - p.link.to.z);
+    } else if (p.waits && p.state === 'stand') { facing = Math.atan2(p.x - car.x, p.z - car.z); p.chatting = near < 22; }
+    else if (p.state === 'wait' && p.link) facing = Math.atan2(p.x - p.link.to.x, p.z - p.link.to.z);
     const straight = wx;
     if (p.state !== 'flee' && near < 60) [wx, wz] = this.around(p, wx, wz, car, cars, parked);
     if (wx !== straight || f) p.aside = 0.6; else p.aside -= dt;

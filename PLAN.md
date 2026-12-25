@@ -1,6 +1,6 @@
 # Porto Express: game plan
 
-Status, 25 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics.
+Status, 25 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet.
 
 ## The game
 
@@ -178,6 +178,51 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 Several packages at once, upgrades including the GPS, saved progress, free roam, the boss and regular customers, in both languages.
 **Done when:** there is a reason to keep playing across many shifts.
 
+**Several packages at once (first version, `src/game/shift.ts`)**
+
+- **A round:** one address gives you one to three packages, each for another address. You deliver them in any order, and then collect the next ones. A new round is chosen on the way to the last address, so the picture never stops for it.
+- **More with every day:** the first day has one package and then two at a time. The second day starts with two. From the third day on there are rounds of three. Near the end of a shift the rounds get smaller.
+- **Choosing:** every address has its own ring, and stopping in any of them counts. The arrow points to one, and E, the keys 1 to 4, LB or a click on the large map choose another. Both maps show the numbers of the packages. The clock stops while the large map is open.
+- **Clocks and crashes:** each package has its own time, enough for the quickest order with something to spare. A crash is felt by everything in the car, and heavy things add up.
+- **Does the order matter?** In a model of 24 shifts on the third day, at typical speeds, the best order earns about €69, always going to the nearest one €61, and the worst order €41. The worst way around is about 1.4 times as long as the best.
+- **Checks:** 120 rounds of three from all over the city, where the best order is always in time, and whole shifts by the computer, with and without traffic.
+
+**Saved progress (first version, `src/game/progress.ts`)**
+
+- **What is kept:** finished days, savings, the best shift, and how many packages arrived, in this browser only. The start screen shows the day and the savings, and has a button to start again from the first day.
+- **When:** at the end of a shift. If the page is closed in the middle of one, that shift is lost.
+
+**Upgrades (first version, `src/game/upgrades.ts` and `src/game/gps.ts`)**
+
+- **The workshop:** a screen where savings buy upgrades. It opens from the start screen, from the results of a day, and from the menu when no shift is going on. The button says so when there is enough money for something.
+- **What there is:**
+
+| Upgrade | Price | What it does |
+|---|---|---|
+| GPS | €90 | Draws a route to the chosen package on both maps, and a new one after a wrong turn |
+| Padded boxes | €60, then €140 | A crash does 35% less damage, then 60% less |
+| Better tyres and brakes | €110, then €220 | At the second level the car stops from 50 km/h in 5.8 m, not 7.1, and turns tighter |
+| Tuned engine | €130, then €260 | At the second level it reaches 50 km/h in 1.5 s, not 2.1. The top speed goes from 146 to 156 km/h |
+| Roof rack | €240 | One more package in every round, 110 to 330 m from another one. The boxes can be seen on the roof |
+
+- **How long it takes:** everything costs €1,250. With the boss's bonuses and the regular customers, that is about 15 days of work at typical speeds, and 22 for a slow driver. The first upgrade is possible after one or two days.
+- **What the rack is worth:** in the model of the third day, at typical speeds, the best order earns about €91 with it and €69 without. With a package as far away as the others it was worth almost nothing, because the drive took too long.
+- **The GPS chooses streets, not the order.** Which package comes next is still up to the player.
+- **Checks:** buying, saving and old saves, how the car drives, the GPS on 35 trips with wrong turns, and that the fastest car cannot break out at any of the 162 road ends. The computer also played whole days with everything fitted, with and without traffic. On built-in Intel graphics the route costs less than 1 ms per frame.
+
+**The boss and the regular customers (first version, `src/game/boss.ts` and `src/game/regulars.ts`)**
+
+- **Dona Odete, the boss:** she runs the company from an office with a cat, and talks to the player over the radio. She introduces the first three days, comments on new upgrades, ruined packages and cars in the river, and sums up every day.
+- **Her request:** from the second day on she asks for one thing a day and pays €12 extra for it. It is packages on time, a number of packages, packages without a scratch, or an amount of money, in turns. With a roof rack she asks for more. The display shows how far it is.
+- **Six regular customers:** Dona Graça (Rua de São João), Baltasar (Rua de Fernandes Tomás), Tomé (Rua da Torrinha), Professora Helena (Rua da Constituição), Senhor Quintela (Rua de General Torres, in Gaia) and Bia (Rua do Bonfim). All are invented. Baltasar is in a hurry and tips well, Dona Graça has time, and Senhor Quintela notices every scratch.
+- **Their stories:** each has five parts. A part is told when a package arrives in time and in good condition, and its contents belong to the story. Every part adds 6% to the tip, and the last one comes with a present of €25. After that they still order, and have a few more things to say.
+- **On the street:** they wait at their door, turn towards the car, talk with their hands when it is close, and jump aside like everybody else. They look like their portraits.
+- **The list of customers** shows who the player knows, how much of each story, and the last thing they said. Those not met yet are only a street.
+- **How often:** in a model of four careers of 24 days, one or two of the four to six packages a day are for a regular customer. The stories end between day 9 and day 24, and slow drivers have some left. Typical and fast drivers manage about 20 of 23 requests, slow ones about 8.
+- **The words** are in `src/text/talk.pt.ts` and `src/text/talk.en.ts`: 109 lines each, none longer than 140 letters.
+- **Checks:** stories, tips, presents and saving, both languages line by line, who says what and when, and that all six wait at their door, are never hit and come back. The computer also played three different days with traffic, and earned €32, €60 and €99. On the poorest one it got stuck for two minutes while turning round in a narrow street, because it does not know about parked cars.
+- **Next:** Eduardo plays some days and judges the prices, the pace and the words. Then stage 6.
+
 ### 6. Landmarks and finish
 The final hatchback, detailed bridges and landmarks, added one area at a time.
 **Done when:** each area has been reviewed and approved.
@@ -211,7 +256,7 @@ This is a summary, not legal advice. Check it with a specialist before a paid re
 
 1. How will the game make money, given that itch.io only allows donations for browser games?
 2. Which real sources should we use to check the shape of each landmark?
-3. Who will check the final Portuguese dialogue and humour?
+3. Who will check the final Portuguese dialogue and humour? There is a first version of all of it now, in `src/text/talk.pt.ts`.
 
 ## Sources
 

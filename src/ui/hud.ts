@@ -1,7 +1,12 @@
-import { RULES, type Result, type Shift, type ShiftEvent } from '../game/shift.ts';
-import { address, clock, distance, money, percent, text, type Language } from '../text/index.ts';
+import { RULES, type Job, type Shift, type ShiftEvent } from '../game/shift.ts';
+import { address, clock, distance, money, price, percent, talk, text, type Language } from '../text/index.ts';
 import type { Text } from '../text/en.ts';
 import type { Device } from '../input.ts';
+import type { Progress } from '../game/progress.ts';
+import { canBuy, priceOf, UPGRADES } from '../game/upgrades.ts';
+import { verdict } from '../game/boss.ts';
+import { PARTS, REGULARS } from '../game/regulars.ts';
+import { face } from './faces.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const shown = new Map<string, string>();
@@ -22,6 +27,7 @@ export function fillWords(language: Language, device: Device) {
   for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.textContent = t.places[b.dataset.place as keyof Text['places']];
   $('how').replaceChildren(...t.how.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
   for (const e of document.querySelectorAll('.controls, #hint')) e.textContent = t.hints[device];
+  $('switch').textContent = t.another[device];
 }
 
 let noticeUntil = 0;
@@ -31,17 +37,22 @@ export function notice(words: string, bad = false, seconds = 3) {
   noticeUntil = performance.now() + seconds * 1000;
 }
 
+/** What has just come into the car. */
+export const onBoard = (jobs: Job[]) => (jobs.length > 1 ? text().several(jobs.length) : text().collected(text().items[jobs[0].item.id]));
+
 /** Announces what has happened in the shift since the last frame, and returns it. */
 export function announce(shift: Shift): ShiftEvent[] {
   const t = text(), events = shift.events.splice(0);
   for (const e of events) {
-    if (e.type === 'collected') notice(t.collected(t.items[e.job.item.id]));
+    if (e.type === 'collected') notice(onBoard(e.jobs), false, 4);
     else if (e.type === 'ruined') notice(t.ruined(t.items[e.result.job.item.id]), true, 4);
     else if (e.type === 'knock') { if (e.loss > 0.01) notice(t.knock(percent(e.loss)), true, 1.6); }
     else if (e.type === 'delivered') {
-      const { job, pay, tip } = e.result;
-      notice((job.left < 0 ? t.deliveredLate : job.condition < 0.7 ? t.deliveredBroken : t.delivered)(money(pay + tip)), false, 4);
-    } else if (e.type !== 'over') notice(t[e.type], e.type === 'late', 4);
+      const { job, pay, tip, gift } = e.result;
+      notice((job.left < 0 ? t.deliveredLate : job.condition < 0.7 ? t.deliveredBroken : t.delivered)(money(pay + tip + gift) + (gift ? `, ${t.present}` : '')), false, 4);
+    } else if (e.type === 'late') notice(shift.jobs.length > 1 ? t.lateOne(t.items[e.job.item.id]) : t.late, true, 4);
+    else if (e.type === 'overtime') notice(e.packages > 1 ? t.overtimeSeveral : t.overtime, false, 4);
+    else if (e.type === 'lastMinute') notice(t.lastMinute, false, 4);
   }
   return events;
 }
@@ -55,17 +66,20 @@ export function showTime(hour: number) {
 export function showShift(shift: Shift | null, car: { x: number; z: number; yaw: number; speed: number }, now: number) {
   if (now > noticeUntil) put('notice', '');
   $('job').hidden = !shift;
+  $('request').hidden = !shift?.request;
   for (const e of document.querySelectorAll<HTMLElement>('#day .at-work')) e.hidden = !shift;
   if (!shift) return;
   const t = text(), { target, job } = shift, carrying = shift.phase === 'deliver';
-  const beginner = !shift.results.length || (shift.results.length === 1 && !carrying);
+  const beginner = shift.day === 1 && (!shift.results.length || (shift.results.length === 1 && !carrying)), several = shift.jobs.length > 1;
   const dx = target.x - car.x, dz = target.z - car.z, cos = Math.cos(car.yaw), sin = Math.sin(car.yaw);
   if (beginner && now > noticeUntil - 100 && Math.hypot(dx, dz) < 35 && Math.abs(car.speed) > RULES.slow) notice(t.stopHere, false, 0.6);
   $('arrow').style.rotate = `${Math.atan2(dx * cos - dz * sin, -dx * sin - dz * cos)}rad`;
   $('job').classList.toggle('collect', !carrying);
   put('job-do', `${carrying ? t.deliverTo : t.collectFrom} · ${distance(Math.hypot(dx, dz))}`);
-  put('job-where', address(target));
-  put('job-what', t.items[job.item.id]);
+  put('job-address', address(target));
+  put('job-number', String(job.number));
+  $('job-number').hidden = !carrying || !several;
+  put('job-what', carrying || !several ? t.items[job.item.id] : `${t.packages(shift.jobs.length)}: ${shift.jobs.map((j) => t.items[j.item.id]).join(', ')}`);
   $('job-state').hidden = !carrying;
   if (carrying) {
     put('job-time-label', job.left < 0 ? t.lateBy : t.timeLeft);
@@ -76,24 +90,86 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
     bar.style.scale = `${job.condition.toFixed(3)} 1`;
     bar.classList.toggle('low', job.condition < 0.5);
   }
+  $('others').hidden = !carrying || !several;
+  if (carrying && several) {
+    const others = shift.jobs.filter((j) => j !== job);
+    for (const [i, row] of [...document.querySelectorAll<HTMLElement>('#others li')].entries()) {
+      const j = others[i];
+      row.hidden = !j;
+      if (!j) continue;
+      put(`other-${i}-number`, String(j.number));
+      put(`other-${i}-where`, `${address(j.to)} · ${distance(Math.hypot(j.to.x - car.x, j.to.z - car.z))}`);
+      put(`other-${i}-time`, j.left < 0 ? `${t.lateBy} ${clock(j.left)}` : clock(j.left));
+      $(`other-${i}-time`).classList.toggle('bad', j.left < 15);
+    }
+  }
   put('shift-time', clock(Math.max(0, shift.left)));
   $('shift-time').classList.toggle('bad', shift.left < 60);
   put('money', money(shift.money));
+  if (shift.request) {
+    const { kind, many, bonus } = shift.request, amount = (n: number) => (kind === 'money' ? price(Math.floor(n)) : String(n));
+    put('request', `${t.request}: ${shift.requested ? t.requestDone(price(bonus)) : t.requests[kind](amount(shift.asked), amount(many))}`);
+    $('request').classList.toggle('done', shift.requested);
+  }
+}
+
+/** The list of upgrades. The buttons say what they buy in data-buy. */
+export function showWorkshop(p: Progress) {
+  const t = text(), make = <K extends keyof HTMLElementTagNameMap>(tag: K, words: string, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), { textContent: words }, props);
+  $('shop-savings').textContent = t.savings(money(p.savings));
+  $('shop-list').replaceChildren(...UPGRADES.map(({ id, prices }) => {
+    const row = document.createElement('li'), { name, what } = t.upgrades[id], level = p.upgrades[id] ?? 0, cost = priceOf(p.upgrades, id);
+    const title = make('h2', name, { id: `shop-${id}` });
+    if (level && prices.length > 1) title.append(make('small', t.level(level, prices.length)));
+    row.append(title, make('p', what));
+    if (cost === null) row.append(make('span', t.fitted, { className: 'fitted' }));
+    else {
+      const b = make('button', t.buy(price(cost)), { disabled: !canBuy(p, id) });
+      b.dataset.buy = id;
+      b.setAttribute('aria-describedby', title.id);
+      row.append(b);
+    }
+    return row;
+  }));
+}
+
+/** The list of regular customers, with the last thing they said. */
+export function showCustomers(p: Progress) {
+  const t = text();
+  $('customers-list').replaceChildren(...REGULARS.map(({ id, street }) => {
+    const row = document.createElement('li'), about = document.createElement('div'), visits = p.regulars[id] ?? 0, { name, about: who, story, later } = talk().regulars[id];
+    const add = <K extends keyof HTMLElementTagNameMap>(tag: K, words: string) => { const e = Object.assign(document.createElement(tag), { textContent: words }); about.append(e); return e; };
+    row.innerHTML = face(id, !visits);
+    add('h2', visits ? `${name} ` : t.unknown);
+    if (!visits) add('p', street);
+    else {
+      about.firstElementChild!.append(Object.assign(document.createElement('small'), { textContent: street }));
+      add('p', who);
+      const trust = add('div', ''), known = Math.min(PARTS, visits);
+      trust.className = 'trust'; trust.role = 'img'; trust.ariaLabel = t.trust(known, PARTS);
+      for (let i = 0; i < PARTS; i++) trust.append(Object.assign(document.createElement('i'), { className: i < known ? 'known' : '' }));
+      add('q', visits <= PARTS ? story[visits - 1] : later[(visits - PARTS - 1) % later.length]);
+    }
+    row.append(about);
+    return row;
+  }));
 }
 
 export const showSpeed = (speed: number) => put('speed-value', String(Math.round(Math.abs(speed) * 3.6)));
 export function showStreet(name: string) { put('street', name); $('street').hidden = !name; }
 
-/** What to say about a shift: 0 is poor, 3 is excellent. */
-export function verdict(earned: number, results: Result[]) {
-  const good = results.filter((r) => !r.ruined && r.job.left >= 0 && r.job.condition >= 0.7).length;
-  return earned < 25 ? 0 : earned < 50 ? 1 : earned < 75 || good < results.length ? 2 : 3;
-}
-
-export function showResults(shift: Shift, newBest: boolean) {
+/** after: what is saved after this shift, or null if it does not count. */
+export function showResults(shift: Shift, newBest: boolean, after: Progress | null) {
   const t = text();
+  $('over-title').textContent = t.dayOver(shift.day);
+  $('savings').textContent = after ? t.savings(money(after.savings)) : '';
+  $('tomorrow').textContent = (after && t.tomorrow[shift.day - 1]) ?? '';
   $('takings').textContent = money(shift.money);
-  $('verdict').textContent = `${t.verdicts[verdict(shift.money, shift.results)]} ${newBest ? t.newBest : ''}`;
+  const { name, verdicts } = talk().boss, said = verdicts[verdict(shift.money, shift.results)];
+  $('verdict-face').innerHTML = face('boss');
+  $('verdict-name').textContent = `${name}:`;
+  $('verdict-words').textContent = said[shift.day % said.length];
+  $('new-best').textContent = newBest ? t.newBest : '';
   if (!shift.results.length) { $('results').textContent = t.noDeliveries; return; }
   const table = document.createElement('table'), row = (part: HTMLTableSectionElement, kind: 'th' | 'td', cells: string[]) => {
     const r = part.insertRow();
@@ -101,8 +177,9 @@ export function showResults(shift: Shift, newBest: boolean) {
   };
   row(table.createTHead(), 'th', [t.columnPackage, t.columnTo, t.columnTime, t.columnState, t.columnPay]);
   const body = table.createTBody();
-  for (const { job, ruined, pay, tip } of shift.results) {
-    row(body, 'td', [t.items[job.item.id], address(job.to), ruined ? '–' : job.left >= 0 ? t.onTime : t.wasLate(clock(job.left)), percent(job.condition), money(pay + tip)]);
+  for (const { job, ruined, pay, tip, gift } of shift.results) {
+    row(body, 'td', [t.items[job.item.id], address(job.to), ruined ? '–' : job.left >= 0 ? t.onTime : t.wasLate(clock(job.left)), percent(job.condition), money(pay + tip + gift)]);
   }
+  if (shift.requested) row(body, 'td', [t.request, talk().boss.name, '', '', money(shift.request!.bonus)]);
   $('results').replaceChildren(table);
 }

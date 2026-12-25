@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { seeded } from '../src/game/shift.ts';
-import { dress } from '../src/people/figures.ts';
+import { Streets } from '../src/game/streets.ts';
+import { dress, lookOf } from '../src/people/figures.ts';
 import { People, LOOKS, type Driver, type Person } from '../src/people/people.ts';
 import { Walks, type Place } from '../src/people/walks.ts';
 import { LANDMARKS, PLACES, position } from '../src/places.ts';
@@ -95,6 +97,33 @@ test('the player never touches anybody, however they drive', () => {
     jumped += fled.size;
   }
   assert.ok(jumped > 200, `only ${jumped} had to jump`);
+});
+
+test('regular customers wait at their door, jump aside like everybody else, and come back', () => {
+  const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes), looks = new Set<string>();
+  assert.equal(streets.regulars.length, 6);
+  for (const s of streets.regulars) {
+    const people = new People(walks, ground, walls, crowds, seeded(4)), y = height(s.x, s.z), id = s.regular!, away = driver(s.x + 40, s.z, y);
+    people.most = 0;
+    const p = people.meet(lookOf(id), s.doorX, y, s.doorZ)!;
+    assert.ok(p, `${id} has nowhere to stand`);
+    assert.ok(Math.hypot(p.x - s.doorX, p.z - s.doorZ) < 7 && Math.hypot(p.x - s.x, p.z - s.z) < 9, `${id} waits ${Math.hypot(p.x - s.x, p.z - s.z).toFixed(1)} m from where the car stops`);
+    looks.add(JSON.stringify(dress(p.look)));
+    const home = { x: p.x, z: p.z }, step = (car: Driver, seconds: number) => { for (let t = 0; t < seconds; t += DT) { car.x += car.vx * DT; car.z += car.vz * DT; people.step(DT, car, [], [], () => true); assert.ok(!inside(p, car) || p.state === 'inside', `${id} was hit`); } };
+    step(away, 3);
+    assert.deepEqual([p.state, p.x, p.z], ['stand', home.x, home.z]);
+    // straight at them along the street, and past
+    const road = roads.nearest(s.x, s.z, 20, true)!, a = roads.edges[road.edge * 2] * 3, b = roads.edges[road.edge * 2 + 1] * 3, ex = roads.nodes[b] - roads.nodes[a], ez = roads.nodes[b + 1] - roads.nodes[a + 1], l = Math.hypot(ex, ez), car = driver(home.x - (ex / l) * 24, home.z - (ez / l) * 24, y);
+    car.yaw = Math.atan2(-ex, -ez); car.vx = (ex / l) * 12; car.vz = (ez / l) * 12;
+    step(car, 5);
+    car.vx = car.vz = 0;
+    step(car, 25);
+    assert.ok(people.all.includes(p) && p.state === 'stand' && Math.hypot(p.x - home.x, p.z - home.z) < 12, `${id} did not come back: ${p.state}, ${Math.hypot(p.x - home.x, p.z - home.z).toFixed(1)} m`);
+    people.part(p, 2);
+    step(car, 12);
+    assert.ok(!p.waits && Math.hypot(p.x - home.x, p.z - home.z) > 1.5, `${id} should walk away with the package`);
+  }
+  assert.equal(looks.size, 6);
 });
 
 test('people keep calm when the car stands, and look different', () => {
