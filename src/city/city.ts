@@ -5,7 +5,7 @@ import { buildingShape, groundMaterial, landMaterial, railings, structureMateria
 import { Pieces, sidesOf, type Part } from './pieces.ts';
 import { setPoints, type Terrain } from './terrain.ts';
 import { treeMesh, treeReach } from './trees.ts';
-import { FENCE, RAILING, TUNNEL_WALL, UNIT, isMarking, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
+import { FENCE, FINE, RAILING, TUNNEL_WALL, UNIT, isLandmark, isMarking, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
 import { WallMap } from './walls.ts';
 
 const MAX_REQUESTS = 6;
@@ -24,21 +24,22 @@ const CLOSE_TREES = 120;
 interface Cut { near?: Pieces; far?: Pieces; houses?: Pieces; structures?: Pieces }
 interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; trees?: Mesh; shrubs?: Mesh; railings?: Mesh; cut: Cut; details: boolean; retryAt: number }
 
-/** Sorts triangles: level and sloping ones first, then upright ones, fences, painted lines, tunnel walls and railings. Returns how many index values each part has. */
+/** Sorts triangles: level and sloping ones first, then upright ones, fences, painted lines, tunnel walls, landmarks, their details, and railings. Returns how many index values each part has. */
 function flatFirst({ position: p, color, index }: MeshData) {
-  const flat: number[] = [], upright: number[] = [], fences: number[] = [], lines: number[] = [], tunnels: number[] = [], railings: number[] = [];
+  const flat: number[] = [], upright: number[] = [], fences: number[] = [], lines: number[] = [], tunnels: number[] = [], landmarks: number[] = [], details: number[] = [], railings: number[] = [];
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i] * 4, b = index[i + 1] * 4, c = index[i + 2] * 4;
     const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     if (color[a + 3] === FENCE) fences.push(index[i], index[i + 1], index[i + 2]);
     else if (color[a + 3] === RAILING) railings.push(index[i], index[i + 1], index[i + 2]);
+    else if (isLandmark(color[a + 3])) (FINE.includes(color[a + 3]) ? details : landmarks).push(index[i], index[i + 1], index[i + 2]);
     else if (isMarking(color[a + 3])) lines.push(index[i], index[i + 1], index[i + 2]);
     else if (color[a + 3] === TUNNEL_WALL) tunnels.push(index[i], index[i + 1], index[i + 2]);
     else (Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz) ? flat : upright).push(index[i], index[i + 1], index[i + 2]);
   }
   let at = 0;
-  return [flat, upright, fences, lines, tunnels, railings].map((part) => { index.set(part, at); at += part.length; return part.length; });
+  return [flat, upright, fences, lines, tunnels, landmarks, details, railings].map((part) => { index.set(part, at); at += part.length; return part.length; });
 }
 
 /** Loads city tiles around the player and drops them again when they are far away. */
@@ -130,7 +131,7 @@ export class City {
       const { near, far, houses, structures } = s.cut;
       (s.near!.visible ? near : far)?.see(this.sides, x, z, this.viewDistance, true);
       houses?.see(this.sides, x, z, this.viewDistance, s.details);
-      structures?.see(this.sides, x, z, this.viewDistance, true);
+      structures?.see(this.sides, x, z, this.viewDistance, s.details);
     }
   }
 
@@ -142,7 +143,7 @@ export class City {
       sun.shadow.updateMatrices(sun);
       sidesOf(view.multiplyMatrices(sun.shadow.camera.projectionMatrix, sun.shadow.camera.matrixWorldInverse), sides);
       const cuts = this.slots.filter((s) => s.state === 'shown');
-      for (const { cut, details } of cuts) { cut.houses?.castShadows(sides, details); cut.structures?.castShadows(sides, true); }
+      for (const { cut, details } of cuts) { cut.houses?.castShadows(sides, details); cut.structures?.castShadows(sides, details); }
       draw.apply(map, given);
       for (const { cut } of cuts) { cut.houses?.back(); cut.structures?.back(); }
     };
@@ -217,7 +218,7 @@ export class City {
         const first = new Mesh(shape, [buildingShape]);
         first.renderOrder = -1;
         group.add(first);
-      } else s.cut.structures = cut(shape, data, parts.map((count, material) => ({ count, material })));
+      } else s.cut.structures = cut(shape, data, parts.map((count, i) => ({ count, material: Math.min(i, structureMaterials.length - 1), fine: i === structureMaterials.length })));
     }
     if (trees.length) {
       s.trees = treeMesh(trees, false);

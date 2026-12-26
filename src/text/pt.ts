@@ -82,11 +82,12 @@ export const pt: Text = {
     computer: 'Computador', bread: 'Pão fresco', painting: 'Quadro', washer: 'Máquina de lavar', papers: 'Documentos urgentes', fish: 'Peixe fresco',
   },
   places: {
-    aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas',
+    aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',
   },
   landmarks: {
     saoBento: 'Estação de São Bento', clerigos: 'Torre dos Clérigos', casaMusica: 'Casa da Música', bolhao: 'Mercado do Bolhão', camara: 'Câmara Municipal', campanhaStation: 'Estação de Campanhã',
     se: 'Sé do Porto', cristal: 'Jardins do Palácio de Cristal', santoAntonio: 'Hospital de Santo António', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
     matosinhosMarket: 'Mercado de Matosinhos', stadium: 'Estádio', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
+    pilar: 'Mosteiro da Serra do Pilar', beiraRio: 'Mercado Beira-Rio', bomJesus: 'Igreja do Bom Jesus', matosinhosHall: 'Câmara de Matosinhos',
   },
 };

@@ -7,6 +7,7 @@ import { LampPosts } from '../src/city/lampPosts.ts';
 import { Limit } from '../src/city/limit.ts';
 import { Roads, Water } from '../src/city/roads.ts';
 import { Terrain } from '../src/city/terrain.ts';
+import { Zones } from '../src/people/zones.ts';
 
 const read = (name: string) => {
   const b = readFileSync(new URL(`../public/city/${name}`, import.meta.url));
@@ -16,6 +17,8 @@ export const manifest: Manifest = JSON.parse(Buffer.from(read('manifest.json')).
 export const water = new Water(read('water.bin'), manifest);
 export const terrain = new Terrain(read('terrain.bin'), read('distant.bin'), manifest, water);
 export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water);
+/** Pedestrian streets, squares and paths. */
+export const zones = new Zones(read('walks.bin'), terrain);
 /** The player stops at this line: roads outside are only scenery. */
 export const limit = new Limit(manifest);
 export const walls = new WallMap(manifest.tileSize);
@@ -23,6 +26,16 @@ export const walls = new WallMap(manifest.tileSize);
 export const ground = new Ground(manifest.tileSize, terrain, water, roads);
 export const tiles = manifest.tiles.map(([ix, iz]) => [ix, iz, parseTile(read(`${ix}_${iz}.bin`), manifest.tileSize)] as const);
 for (const [ix, iz, tile] of tiles) { walls.add(`${ix}_${iz}`, tile); ground.add(`${ix}_${iz}`, tile); }
+
+/** Whether a place is inside a landmark, for example in the courtyard of the market, where no car can get. */
+export const inLandmark = (x: number, z: number, name = '') => manifest.landmarks.some((l) => {
+  const o = l.outline;
+  let inside = false;
+  for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) {
+    if ((!name || l.name === name) && o[i + 1] > z !== o[j + 1] > z && x < ((o[j] - o[i]) * (z - o[i + 1])) / (o[j + 1] - o[i + 1]) + o[i]) inside = !inside;
+  }
+  return inside;
+});
 
 /** Street lamps. The car runs into their posts, as in the game. */
 export const lamps = new LampPosts(roads, terrain, walls, manifest.classes);

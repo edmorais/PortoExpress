@@ -92,12 +92,13 @@ export const en = {
     computer: 'Computer', bread: 'Fresh bread', painting: 'Painting', washer: 'Washing machine', papers: 'Urgent papers', fish: 'Fresh fish',
   } satisfies Record<ItemId, string> as Record<ItemId, string>,
   places: {
-    aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas',
+    aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',
   } satisfies Record<PlaceId, string> as Record<PlaceId, string>,
   landmarks: {
     saoBento: 'São Bento station', clerigos: 'Clérigos Tower', casaMusica: 'Casa da Música', bolhao: 'Bolhão market', camara: 'City Hall', campanhaStation: 'Campanhã station',
     se: 'Porto Cathedral', cristal: 'Crystal Palace gardens', santoAntonio: 'Santo António hospital', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
     matosinhosMarket: 'Matosinhos market', stadium: 'The stadium', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
+    pilar: 'Serra do Pilar monastery', beiraRio: 'Beira-Rio market', bomJesus: 'Bom Jesus church', matosinhosHall: 'Matosinhos town hall',
   } satisfies Record<LandmarkId, string> as Record<LandmarkId, string>,
 };
 export type Text = typeof en;

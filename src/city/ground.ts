@@ -1,6 +1,6 @@
 import type { Roads, Water } from './roads.ts';
 import type { Terrain } from './terrain.ts';
-import { UNIT, WATER, isMarking, type TileData } from './tileFormat.ts';
+import { UNIT, WATER, isLandmark, isMarking, type TileData } from './tileFormat.ts';
 
 /** Surfaces that lean less than this can be driven on, others are walls. Also in tools/export_map.py. */
 export const LEVEL = 0.35;
@@ -78,7 +78,7 @@ export class Ground {
       if (ny > 0) corners.push(q[a], q[a + 1], q[a + 2], q[b], q[b + 1], q[b + 2], q[c], q[c + 1], q[c + 2]);
       else corners.push(q[a], q[a + 1], q[a + 2], q[c], q[c + 1], q[c + 2], q[b], q[b + 1], q[b + 2]);
     };
-    for (let i = 0; i < index.length; i += 3) if (!isMarking(color[index[i] * 4 + 3])) take(p, index[i] * 4, index[i + 1] * 4, index[i + 2] * 4);
+    for (let i = 0; i < index.length; i += 3) if (!isMarking(color[index[i] * 4 + 3]) && !isLandmark(color[index[i] * 4 + 3])) take(p, index[i] * 4, index[i + 1] * 4, index[i + 2] * 4);
     for (let i = 0; i < rim.length; i += 12) take(rim, i, i + 4, i + 8);
     const cell = (v: number) => Math.max(0, Math.min(side - 1, Math.floor((v + half) / CELL)));
     const each = (visit: (cell: number, triangle: number) => void) => {

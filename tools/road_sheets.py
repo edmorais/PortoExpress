@@ -27,7 +27,6 @@ CORNER = 1.0          # extra room between a barrier and a road that turns off
 CEILING = 4.5         # clear height of a tunnel
 LAMP_EVERY = 14.0
 PILLAR_EVERY = 26.0
-LONG_SPAN = 95.0      # distance between the piers of other high bridges in the river
 SAME = 1.5            # surfaces closer together in height than this are one road
 WELD = .3             # and closer than this, one point
 SNAP = .05            # corners closer together than this, seen from above, become one
@@ -57,6 +56,8 @@ class RoadSheets:
         self.holes = []       # ((x, z) * 3): openings in the ground
         self.light = OUTSIDE
         self.pillars = self.portals = self.steps = self.blocked = self.slits = 0
+        self.feet, self.shade = [], []   # ((x, z) * 3): where bridges stand on the ground, and where they are too low for trees
+        self.hanging = []     # ((x, z) * 3, y): the undersides of bridges, for houses below them
         self.spans = build_bridges(self)
         self.special = [net.raised(e) or net.sunken(e) for e in net.edges]
         self.shapes, self.creases, self.lines, self.butt = [], [], [], set()
@@ -688,15 +689,12 @@ class RoadSheets:
                 self.quad(*p, GLOW)
         self.light = OUTSIDE
 
-    def pier_allowed(self, name, p, q):
-        """False where a high bridge has no pillar between points p and q, because it spans the river there."""
+    def pier_allowed(self, name, p):
+        """False where a bridge over the river has its own pillars or an arch (see river_bridges.py)."""
         if name not in self.spans:
             return True
-        (cx, cz), (dx, dz), low, high, arched = self.spans[name]
-        s, t = ((v[0] - cx) * dx + (v[1] - cz) * dz for v in (p, q))
-        if not low < s < high:
-            return True
-        return not arched and math.floor(s / LONG_SPAN + .5) != math.floor(t / LONG_SPAN + .5)
+        (cx, cz), (dx, dz), low, high = self.spans[name]
+        return not low < (p[0] - cx) * dx + (p[1] - cz) * dz < high
 
     def supports(self, line, first, full):
         net, since, name = self.net, PILLAR_EVERY / 2, self.net.names[self.net.edges[first].way]
@@ -704,7 +702,7 @@ class RoadSheets:
             e, p, q, y, h = net.edges[first + i], net.pos[line[i]], net.pos[line[i + 1]], net.y[line[i]], net.h[line[i]]
             dx, dz = net.direction(e)
             since += math.dist(p, q)
-            if not e.open or h < 3.5 or since < PILLAR_EVERY or not self.pier_allowed(name, p, q):
+            if not e.open or h < 3.5 or since < PILLAR_EVERY or not self.pier_allowed(name, p):
                 continue
             spots = [(p[0] - dz * o, p[1] + dx * o) for o in ((-full * .55, full * .55) if full > 4.5 else (0,))]
             if any(self.blocks_road(x, z, y) for x, z in spots):

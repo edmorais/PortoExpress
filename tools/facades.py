@@ -18,6 +18,7 @@ The old centre has styles of its own: see old_town.py.
 import math
 from collections import defaultdict
 import numpy as np
+import lodges
 from old_town import GRAND, PLASTER, TILED, OldTown
 
 # ways to paint a wall: also in src/city/facades.ts
@@ -34,6 +35,8 @@ BAY = {PLASTER: (1.9, 2.4), TILED: (1.9, 2.4), GRAND: (2.8, 3.5), CLASSIC: (2.0,
 CAP = {PLASTER: .5, TILED: .5, GRAND: .9, CLASSIC: .5, MODERN: .4, BALCONY: .4, RIBBON: .5, HALL: .5}
 SHOPS = {'residential': .10, 'unclassified': .14, 'tertiary': .42, 'secondary': .5, 'primary': .4}
 GRAVEL = ['#b9b2a6', '#a8a49c', '#c4b8a6', '#9f9c97', '#b0a590']   # flat roofs
+CHALK = ['#f6f3ea', '#efe9dc', '#e2d8c5', '#f9f7f1', '#d6ccba']      # walls of small buildings that stand alone
+LID = ['#dcd7cb', '#d5cebf', '#c9bfac', '#dfdcd2', '#beb4a2']        # and their roofs
 FOOT, TOP, BARS = '#000000', '#ffffff', 203   # the code that tells the game to draw bars: also in src/city/tileFormat.ts. Dark corners are at the foot of a railing
 EAVES = .35            # how far a tiled roof sticks out
 SIGHT = 16             # a street further away than this is not in front of a building
@@ -73,11 +76,12 @@ def cells(row, low, high, wide):
 
 
 class Facades(OldTown):
-    def __init__(self, bounds, faces, colours, owner, base, whole, terrain, net, stops, linear, forts=()):
+    def __init__(self, bounds, faces, colours, owner, base, whole, terrain, net, stops, linear, forts=(), blocks=(), lodges=()):
         """base: ground floor height per triangle. whole: the triangles after this many are around openings for roads.
         stops: places on walls where packages are delivered (n,2). linear: turns a colour into numbers for the game.
-        forts: numbers of buildings without any windows."""
-        self.colours, self.linear, self.forts = colours.copy(), linear, list(forts)
+        forts: numbers of buildings without any windows. blocks: those of small ones that stand alone, see small_buildings.py.
+        lodges: those of the wine lodges, see lodges.py."""
+        self.colours, self.linear, self.forts, self.blocks, self.lodges = colours.copy(), linear, list(forts), list(blocks), list(lodges)
         self.bounds, self.faces, self.owner, self.base, self.terrain, self.net = bounds, faces, owner, base, terrain, net
         self.walls(); self.look(); self.streets()
         self.openings(whole)
@@ -292,6 +296,8 @@ class Facades(OldTown):
             self.kind[(self.storeys >= 6) | ((self.area > 420) & (self.storeys >= 3)) | ((wide > 30) & (self.storeys >= 3))] = 'block'
             self.kind[(self.area > 450) & (self.storeys < 3)] = 'hall'
             self.kind[(self.area < 20) | (high < 2.6)] = 'hut'
+            self.kind[self.lodges] = 'lodge'
+            self.kind[self.blocks] = 'kiosk'
             self.kind[self.forts] = 'fort'
         return self.kind
 
@@ -337,6 +343,11 @@ class Facades(OldTown):
         blocked = np.bincount(self.wall_owner, np.where((length < NARROW) & (self.end - self.start > 4), 1, 0), n)
         self.old = (kind == 'house') & (luck[:, 1] < np.where(blocked > 0, .92, .5))
         self.old_centre()
+        lodges.look(self)
+        # small ones that stand alone: white or the colour of stone
+        own = np.flatnonzero((self.kind == 'kiosk')[self.owner])
+        for hit, paint in ((own[self.is_wall[own]], CHALK), (own[~self.is_wall[own]], LID)):
+            self.colours[hit, :3] = np.array([self.linear(h) for h in paint], np.uint8)[(luck[self.owner[hit], 6] * len(paint)).astype(int)]
 
     def style(self, w):
         o = self.wall_owner[w]
@@ -345,11 +356,13 @@ class Facades(OldTown):
             return MODERN if w == self.front[o] else BLANK
         if kind == 'fort':
             return BLANK
+        if kind == 'kiosk':   # no windows, and a door only where packages are delivered
+            return MODERN if w in self.address else BLANK
         if self.centre[o]:
             return self.old_style(o)
         if kind == 'hall':
             return HALL
-        if self.old[o]:
+        if self.old[o] or kind == 'lodge':
             return CLASSIC
         if kind == 'house':
             return MODERN
@@ -391,7 +404,7 @@ class Facades(OldTown):
                     first, storeys = above - below * rise, rows_above + below + 1
             n, bay, origin = 1, min(12.75, max(.5, wide[w])), self.start[w]
             if room >= NARROW and body > 1.9 and style != BLANK:
-                low, high = BAY[style]
+                low, high = lodges.BAY if self.kind[o] == 'lodge' else BAY[style]
                 target = low + (high - low) * luck[4]
                 space = room - (.3 if room < 3 else 1.3 if style == GRAND and room > 6 else .85 if style in OLD else .7)   # old houses have stone at both ends
                 n = 1 if style == GRAND and self.tower[o] else max(1, int(space / target + .4))
@@ -432,7 +445,7 @@ class Facades(OldTown):
                 left, right, kind = level, level, CLOSED
             else:
                 near = self.street[w]
-                if style == BLANK or style == HALL or self.kind[o] == 'hut':
+                if style == BLANK or style == HALL or self.kind[o] in ('hut', 'kiosk'):
                     kind = CLOSED
                 elif shop and n > 1 and near < 9 and 2.4 < floor + first - max(left, right) < (6 if style == GRAND else 5) and max(gaps) < .8:
                     kind = SHOP
@@ -537,6 +550,9 @@ class Facades(OldTown):
             if under:
                 continue
             self.roof(o, tris, c, side, long, y, closed)
+        for o in np.flatnonzero(self.kind == 'lodge').tolist():
+            if o in of and not raised(*self.middle[o].tolist()):
+                lodges.roof(self, o, of[o], float(high[o]))
         self.old_roofs(of, high, raised)
         # other flat roofs are not tiled
         plain = ~self.is_wall & np.isin(self.owner, np.flatnonzero(level)) & self.kept
@@ -642,6 +658,8 @@ class Facades(OldTown):
         def bars(p, q, low, high):
             self.rails.append((((p[0], low, p[1]), (q[0], low, q[1]), (q[0], high, q[1])), (FOOT, FOOT, TOP), BARS))
             self.rails.append((((p[0], low, p[1]), (q[0], high, q[1]), (p[0], high, p[1])), (FOOT, TOP, TOP), BARS))
+        for w in np.flatnonzero((self.kind == 'lodge')[self.wall_owner] & (self.grid[:, 3] != BLANK) & (self.level < -1e8)).tolist():
+            lodges.gates(self, w, source[w])
         for w in np.flatnonzero((self.street < 14) & (self.street > 2.2) & (self.grid[:, 3] != BLANK) & (self.level < -1e8)).tolist():
             cells, n, up, style = self.grid[w].tolist()
             door, every, kind, _ = self.door[w].tolist()

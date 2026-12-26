@@ -65,11 +65,11 @@ function leaning(shader: WebGLProgramParametersWithUniforms) {
  */
 const deeper = (metres: string) => (shader: WebGLProgramParametersWithUniforms) => {
   shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
-  float down = ${metres}, over = dot(cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz, objectNormal) / objectNormal.y;
+  float down = ${metres}, over = dot(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz, objectNormal) / objectNormal.y;
   gl_Position.z -= projectionMatrix[3][2] * down / (max(over, 0.3) + down);`);
 };
 /** Asphalt first, then pavements and paths, then grass. */
-const paintDeeper = deeper('(max(color.r, color.b) < 0.14 && color.g < 0.14 ? 0.0 : color.g > color.r * 1.15 ? 0.015 : 0.0075)'), landDeeper = deeper('0.022');
+const paintDeeper = deeper('(max(color.r, color.b) < 0.14 && color.g < 0.14 ? 0.0 : color.g > color.r * 1.15 ? 0.015 : 0.0075)'), landDeeper = deeper('0.022'), shapeDeeper = deeper('0.03');
 
 /**
  * Everything drawn after the buildings (ground, then land, then sky) only fills pixels nobody has
@@ -100,7 +100,8 @@ export const groundMaterial = paint;
 /** Sits a touch behind the painted ground, which has the same shape, and 3 cm lower: points are rounded to whole steps of 2 cm. */
 export const terrainShape = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
 terrainShape.onBeforeCompile = (shader) => {
-  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= 1.5;');
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${LEAN}\ntransformed.y -= 1.5;`);
+  shapeDeeper(shader); // like the layers, or it would hide their colours at the top of steep slopes, which are then black
 };
 /** The shape of the buildings, also drawn first, so that no wall is painted that another one hides. */
 export const buildingShape = new MeshBasicMaterial({ colorWrite: false });
@@ -190,14 +191,38 @@ structure.onBeforeCompile = lines.onBeforeCompile = (shader, renderer) => {
 const inside = upright.clone();
 inside.onBeforeCompile = structured;
 inside.side = FrontSide;
-/** For the five parts that flatFirst() in city.ts makes. */
-export const structureMaterials = [structure, upright, bars, lines, inside];
+/**
+ * Landmarks: stone that floodlights shine on at night, windows that light up one by one in the evening, and clocks. The
+ * fourth colour value says which: see tools/model_kit.py.
+ */
+const landmark = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide }), /* glsl */ `
+  float kind = floor(vColor.a * 255.0 + 0.5);
+  if (kind > 215.5) diffuseColor.rgb *= 0.4 + 0.6 * worn(spots(vLocal.xz + vLocal.y * 0.75, 32.0));
+`);
+const weathered = landmark.onBeforeCompile;
+landmark.onBeforeCompile = (shader, renderer) => {
+  weathered(shader, renderer);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 room;\nuniform float windows, dark;')
+    .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+  if (kind < 215.5) reflectedLight.indirectDiffuse += mirror * 0.14 * (1.0 - dark); // the sky in the glass
+  #ifdef NIGHT
+  vec3 side = facing();
+  if (kind < 215.5) { if ((kind - 204.0) * 0.09 < windows) reflectedLight.indirectDiffuse = room * (0.55 + 0.45 * fract(kind * 0.37)); }
+  else if (kind < 222.5) reflectedLight.indirectDiffuse += vec3(0.62, 0.36, 0.09) * dark * (side.y < -0.5 ? 1.2 : 0.8 + 0.3 * step(0.6, abs(side.x)) - 0.4 * step(0.6, side.y));
+  else if (kind > 233.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * dark;
+  else if (kind > 228.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.72, 0.4) * dark * (side.y < -0.5 ? 1.0 : 0.5 + 0.25 * step(0.6, abs(side.x)) - 0.35 * step(0.6, side.y));
+  #endif`);
+};
+/** For the parts that flatFirst() in city.ts makes. The last one is also for the small details of landmarks. */
+export const structureMaterials = [structure, upright, bars, lines, inside, landmark];
 
 /** With anti-aliasing, bars narrower than a pixel become see-through instead of speckled. */
 export function smoothFences(antialias: boolean) { bars.alphaToCoverage = railings.alphaToCoverage = antialias; }
 
 // everything in the city has the light of light.ts. Fences and railings have no shadows on them: they would stand in their own
 for (const m of [groundMaterial, landMaterial, structure, upright, lines, inside]) cartoon(m, 'vec2(1.0)', true, true);
+cartoon(landmark);
 cartoon(bars, 'vec2(1.0)', false);
 cartoon(railings, 'vec2(1.0)', false);
 cartoon(farLandMaterial, '');

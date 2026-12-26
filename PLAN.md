@@ -1,6 +1,6 @@
 # Porto Express: game plan
 
-Status, 25 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet.
+Status, 26 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. He approved the bridges over the Douro too. The final hatchback is what is left of stage 6.
 
 ## The game
 
@@ -52,7 +52,7 @@ Checked in `blender/Porto.blend`:
 ## Technical approach
 
 - **Game:** TypeScript, Three.js and Vite, built to plain static files.
-- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 369 files, about 415 MB in total, including raised roads, tunnels, hills, the coast, walls and trees. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
+- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 369 files, about 420 MB in total, including raised roads, tunnels, hills, the coast, walls and trees. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
 - **Loading:** tiles load around the car, up to 2.2 km away, or 850 m on the weakest computers. Simple shapes for distant tiles turned out not to be needed. Each tile is sorted into 16 squares, and only the squares in view are drawn (`src/city/pieces.ts`).
 - **Roads:** the network comes from a fresh OpenStreetMap extract, which includes names, directions, bridges and tunnels. It is aligned to the Blender map using the coordinates stored in the file.
 - **Terrain:** roads and buildings are placed on a softened height map: real heights, lowered to 60%. Streets are smoothed along their length and kept to slopes of about 13%, so that they are not bumpy. Cliffs without streets stay steep. Bridges and tunnels keep their own heights.
@@ -83,17 +83,16 @@ Elevation tested on Ribeira first, then applied to the whole map. The VCI and ot
 - **Hills:** the whole map, from the DGT ground model, up to 96 m above the river. Streets, houses and bridges follow them. At first the slopes were limited everywhere, which pulled down the streets above the river cliffs: Rua de Alexandre Herculano was up to 24 m too low, and 73 km of streets were more than 5 m too low. Now only streets are limited, and about 8 km are, mostly steep lanes on the cliffs themselves.
 - **Smooth roads:** streets are level from side to side: the sideways slope is under 0.6% on 95% of them. Before, it was under 6.7%. The ground has a point every 10 m where that matters, and every 20 m elsewhere, so a street beside a cliff or the river can be level while the ground next to it is steep. The survey had caught parts of bridge decks, so streets climbed under the Arrábida: the ground under bridges is now as high as beside them. The ground has no hard creases, ramps are rounded where they meet bridges and the ground, and the car has suspension. On the drive from Ribeira to Antas the strongest jolt fell from 13.2 to 2.6 m/s².
 - **Tunnels:** 46 tunnels and underpasses are underground, 3.8 km in total, the deepest about 18 m below the hill above it. They have open ramps cut into the ground, portals, walls, ceilings and lamps. The autopilot drives all of them both ways. A tunnel goes underground if a street passes over it at ground level, or if it is longer than 60 m. Túnel da Ribeira and Túnel Goelas de Pau go through a hill, so they run straight from the street at one end to the street at the other, and need no ramps down. The rest stay at ground level: nothing passes over them, the road above is already raised, or they are tiny or right at the edge of the map.
-- **No railways:** the tracks are left out, and so are 42 bridges and short underpasses that only crossed tracks, paths or streams. They are ordinary streets now. The upper deck of Luís I stays, with its metro rails.
+- **No railways:** the tracks are left out, and so are 42 bridges and short underpasses that only crossed tracks, paths or streams. They are ordinary streets now. The upper deck of Luís I stays, with its metro rails. The two railway bridges over the Douro came back in stage 6 as something to look at.
 - **One closed surface:** all raised roads, ramps, cuttings and tunnels that touch are now cut into one mesh (`tools/road_sheets.py`). Before, every road was built separately, so there were holes and overlaps where they joined, for example at the Túnel dos Almadas. Each edge now either joins its neighbour or gets a barrier, a retaining wall or a tunnel wall. Where two roads run side by side at different heights, each keeps to its own half.
 - **What you see is what you hit:** the car drives on the drawn surface (`src/city/ground.ts`), and the walls that stop it come from the drawn faces of roads and buildings. Only fences, garden walls and trees have their own, simpler walls. The car climbs kerbs up to 45 cm.
 - **Passages under buildings:** ceilings at different heights are joined by a step, and the walls carry on across the narrow slit between two neighbouring buildings. Parts of buildings that hang over a street have an underside.
 - **No flicker:** most of it came from the windows, which the graphics card paints: on walls at exactly 45 degrees, and on single windows, neighbouring pixels disagreed about what to draw. Buildings that overlap also had walls in the same plane. The smaller one now stands 8 cm further back. Where two tunnels touch, each wall is only drawn on the side of its own tunnel.
-- **River bridges:** Arrábida and Infante are about 42 to 46 m above the quays, and Freixo 20 m, and the water is 2 m lower still. This is about 60% of the real height, like the hills, so the high bridges meet the streets on top of the cliffs. Luís I has both its decks on an iron arch, the lower one at 5 m and the upper one at 37 m. Cars can use both, although in reality the upper deck is for the metro and pedestrians. Arrábida has a tall concrete arch, and Infante a thin, flat one between the cliffs. The detailed models come later.
+- **River bridges:** Arrábida and Infante are about 42 to 46 m above the quays, and Freixo 20 m, and the water is 2 m lower still. This is about 60% of the real height, like the hills, so the high bridges meet the streets on top of the cliffs. Luís I has both its decks on an iron arch, the lower one at 5 m and the upper one at 37 m. Cars can use both, although in reality the upper deck is for the metro and pedestrians. Arrábida has a tall concrete arch, and Infante a thin, flat one between the cliffs. Since stage 6 all of them are detailed models.
 - **Buildings:** where a road goes through a building, about 1,200 buildings have a real passage with inner walls, a ceiling and a stone frame. About 330 that are too low for that have an open gap. Holes in roofs are mended, walls on slopes reach the ground on every side, and roofs that hung in the air stand on the building below or on posts.
 - **Sidewalks:** there is always a strip of sidewalk between a building and the road, up to 1 m wide and at least 35 cm in the tightest lanes (`tools/pavements.py`). It is painted over the asphalt, so nothing moves and cars can drive on it. Before, 23% of the places along the walls were right beside asphalt; now 0.14% are.
 - **The old centre:** Ribeira and the streets around Aliados, from Miragaia to Santa Catarina, look as they did around 1900 (`tools/old_town.py`). About 4,300 buildings changed, 490 of them large ones. Narrow houses have tall windows in granite frames, iron balconies, and plaster or glazed tiles in three patterns. The large buildings are of stone, with arches on the ground floor, long balconies, cornices, slate roofs with dormers, and a few domes on street corners. Shops have wooden fronts. Around this area the old style thins out: about 28% of the walls 1.2 km away, 8% at 2.5 km, and almost none beyond 4 km.
 - **Missing buildings:** where OpenStreetMap also describes parts of a building, such as a tower on its roof, the Blender map often had only those parts. 234 buildings were missing for this reason or because they are newer, among them the Palácio do Comércio, NorteShopping, Banco de Portugal and Alameda Shop & Spot. Their outlines, courtyards and heights now come from OpenStreetMap (`tools/more_buildings.py`). 60 of them have no height there, so theirs is a guess from the kind of building. Lanes of car parks inside these buildings are left out.
-- **City Hall:** the Blender map has only its tower, which stood alone at the top of Aliados. The rest is a simple block on the true outline, with a clock on the tower, until the landmarks are made in stage 6.
 - **Doors, windows and roofs:** they are made by rule (`tools/facades.py`), and nearly all of them are painted on the walls by the graphics card. Each wall has its own plan, so windows are evenly spaced and never cut by a corner, walls against a neighbour stay blank, and doors stand on the pavement, facing the street. Old houses in a row have tall windows with stone frames and iron balconies. Blocks of flats have wide windows, blinds, garages and balconies. Shops are mostly on the busier streets, with signs and awnings but no names. Most houses that had a flat roof now have a tiled one, some with a chimney. Large halls and some side walls have few windows or none. In all: about 67,000 doors, 82,600 balconies, 31,800 iron balconies and 15,500 tiled roofs. 99% of the addresses have a door within 8 m.
 - **Water:** the river, the docks and the sea lie 2 m below the quays, with stone quay walls and sloping beaches. Where the survey is lower than 4 m, water belongs to the river or the sea. Higher water is a pond or a stream, which is painted on the ground.
 - **Sea:** it reaches the horizon, with the beaches, the breakwaters and the sand spit at the river mouth. The coastline comes from the DGT ground model: low ground connected to the western edge of the map is sea. The survey also caught waves, so low patches far from higher ground count as water.
@@ -166,7 +165,7 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 
 **People (made, `src/people/`; Eduardo likes how they look)**
 
-- **Where they walk:** along both sides of the streets, between the kerb and the houses, around corners and across streets. The game works out these places from the roads and the walls when somebody first comes by. Inside the edge of the map, 98% of the streets have room. In old streets without a pavement, people keep close to the wall. Squares, parks and streets only for walking are not in the road file, so they stay empty for now.
+- **Where they walk:** along both sides of the streets, between the kerb and the houses, around corners and across streets. The game works out these places from the roads and the walls when somebody first comes by. Inside the edge of the map, 98% of the streets have room. In old streets without a pavement, people keep close to the wall. Pedestrian streets, squares and park paths come from the map itself (`tools/walks.py`, `src/people/zones.ts`). There people use the whole width, and there are more of them, for example in Rua de Cedofeita, Rua de Santa Catarina and Rua das Flores. When there are not enough people for everything, at least about 40% of them come to the streets with cars, so that squares do not empty the pavements.
 - **What they do:** walk alone or in pairs, stop, chat in small groups, wait at the kerb, and cross when no car is near. After six seconds of waiting they step out if the cars have room to stop, and the cars brake. There are more people around the sights and the centre, and fewer in the morning and at night.
 - **They always dodge:** they see where the player's car will be in the next 1.3 seconds, or 2.3 if it blows its horn, and jump aside. If a house is in the way, they jump through its door and come out later. As a last resort they leap over the car, so nobody is ever hit. There is no penalty.
 - **Look:** one low-poly body in the comic look. Height, clothes, hair, skirts, bags, hats and backpacks come from one number, for about 4,000 different people. The graphics card moves the arms and legs.
@@ -227,6 +226,84 @@ Several packages at once, upgrades including the GPS, saved progress, free roam,
 The final hatchback, detailed bridges and landmarks, added one area at a time.
 **Done when:** each area has been reviewed and approved.
 
+| Area | State |
+|---|---|
+| Historic centre, with Dom Luís I | Approved |
+| Boavista and west | Reviewed. The small buildings Eduardo asked for are changed |
+| Stadium and east | Approved |
+| Gaia and Matosinhos | Approved. The riverside looks older now, as Eduardo asked |
+| The other bridges over the Douro | Approved |
+| The final hatchback | To do |
+
+**Historic centre**
+
+- **Seven buildings:** the church and tower of Clérigos, City Hall, São Bento station with its hall over the platforms, the cathedral, the Bolhão market with its courtyards, Santo Ildefonso with its blue tiles, and the Teatro São João (`tools/landmarks_centre.py`). They are simplified to what one notices from a passing car, in the same flat colours and ink lines as the rest. There are no names, coats of arms or signs on them.
+- **Shapes:** outlines and most heights come from OpenStreetMap. Everything in between follows what the buildings look like in photographs on Wikimedia Commons, which were only looked at: nothing from them is in the project. Some proportions are therefore estimates.
+- **Dom Luís I:** a lattice arch that gets deeper towards its feet, the upper deck on a long iron girder with towers, the lower one hanging from the arch, and stone gates at both ends of the lower road (`tools/river_bridges.py`). The deck is at 37 m, like the streets it meets, so the arch is flatter than the real one, which rises 44.6 m.
+- **At night:** stone and iron are lit by floodlights, the clocks shine, and the windows light up one by one.
+- **In the city:** the shapes of the Blender map make room where a landmark stands. Each landmark is solid along its whole outline, keeps its sidewalk, and packages can go there.
+- **Cost:** about 118,000 triangles together, 2 MB more to download, and at most 2.5 ms more per frame on built-in Intel graphics, seen from right in front of City Hall. Balusters, window bars and thin iron are only drawn nearby.
+- **Checks:** height, place, solid outline and no street inside for every landmark, both towers of the bridge, and all the earlier checks of roads, walls, traffic and shifts.
+
+**Boavista and the west**
+
+- **Boavista:** Casa da Música with its slanting walls and large windows, the monument with the lion and the eagle in the middle of the Rotunda, and the Bessa stadium with its four stands, chequered seats and floodlights (`tools/landmarks_west.py`).
+- **On the way to the sea:** the pavilion of the Palácio de Cristal with its copper dome, the old building of the Santo António hospital, and the villa and museum of Serralves.
+- **By the sea:** the Edifício Transparente, the Castelo do Queijo, the fort of São João Baptista, the pergola and the lighthouse of Felgueiras.
+- **Statue at City Hall:** the last plain block in front of it is now a statue on a pedestal.
+- **Made the same way** as the historic centre: outlines from OpenStreetMap, looks from photographs that were only looked at, no names, logos or coats of arms. I found no photograph of the old front of Santo António, so that one follows written descriptions and the usual pattern of such buildings, and needs the closest look.
+- **Solid:** the outlines stop the car, also the masts of the stadium. Under the slanting walls of Casa da Música one can drive up to its foot.
+- **The stadium's grass** lies higher than in reality, because the ground model rises inside the stadium.
+- **Cost:** about 48,000 triangles together, less than 1 MB more to download, and 0.3 to 2.2 ms more per frame on built-in Intel graphics. The hospital costs the most.
+- **Checks:** the same as for the historic centre, for all thirteen.
+- **Not done:** the modern part of the hospital, the Bom Sucesso market, the church of Foz and the Alfândega still have the plain shapes of the map.
+
+**The stadium and the east**
+
+- **Around the stadium:** the Dragão stadium with its open corners, roof and blue seats, the arena beside it, the church of Antas with its bell tower, and the tall Antas tower (`tools/landmarks_east.py`). There are no club signs, and the artwork in front of the arena is left out on purpose.
+- **Bonfim and Campanhã:** the church of Bonfim on its terrace, Campanhã station with its platforms, roofs and footbridge, and the bus terminal with its planted roof.
+- **By the river:** the Freixo palace with its four towers and double stairs.
+- **Made the same way** as the other areas. The west front of the Antas church and the details of the station, terminal and arena are partly guessed.
+- **Cost:** about 57,000 triangles together, and no difference in speed that could be measured on built-in Intel graphics.
+- **Fine gaps closed:** hairline gaps around windows showed as rows of dark dots nearby. The modelling kit now covers them, also on the landmarks of the centre and the west.
+- **Checks:** the same as for the other areas, for all nine.
+- **Not done:** the old mill beside the palace and the Military Museum keep the plain shapes of the map. The station has no tracks or trains, because the railways were taken out in stage 2.
+
+**Gaia and Matosinhos**
+
+- **Gaia:** the round church, cloister and barracks of Serra do Pilar above the bridge, the churches of Santa Marinha and Corpus Christi, the Beira-Rio market, the cable car with its two stations, masts and cabins, and six wine boats with barrels on the river (`tools/landmarks_gaia.py`).
+- **Wine lodges:** the Blender map had most of old Gaia as high as blocks of flats, because OpenStreetMap has no heights there and the map filled them in by chance. The 90 or so largest buildings are now long, low and white, with wide gates and rows of tiled roofs, and the houses between them have two to four floors (`tools/lodges.py`). Their exact heights and gates are made up. Buildings with a height in OpenStreetMap keep it.
+- **Matosinhos:** the cruise terminal with its curved ribbons, the old harbour crane, the frames of the bridge that opens for ships, the market with its vault, the town hall, and the church of Bom Jesus with the six chapels and the bandstand in its garden (`tools/landmarks_matosinhos.py`).
+- **Places:** Gaia is a new place to start in, and packages can go to the monastery, the Beira-Rio market, the town hall of Matosinhos and Bom Jesus.
+- **Made the same way** as the other areas. The boats have no flags or names, and no lodge has a name on it. The net sculpture on the roundabout in Matosinhos and the reliefs on the market are works of art, so they are left out on purpose.
+- **Partly guessed:** the back of the monastery and of the town hall, the inside of the cruise terminal's hollow, the works of the harbour crane, and the chapels.
+- **Standing still:** the cabins of the cable car do not move, and the bridge at the harbour never opens. The player's limit is in the middle of it.
+- **Holes in hillsides, all over the city:** at the top edge of steep ground, seen from below, you could look straight through the hill. The colours of the ground were pushed too far back there and disappeared behind its shape. In 22 of 332 views of steep ground from the driver's seat something was missing. Now it is none, and none in 800 random views either.
+- **Cost:** about 65,000 triangles together, less than 2 MB more to download. On built-in Intel graphics a frame takes about 6 ms longer on the riverside of Gaia, a tenth more, and the same as before in three other places. That riverside belongs to the slow places to work on before the release.
+- **Checks:** the same as for the other areas, for all twelve. New ones: old Gaia is low with tiled roofs, the boats float, the cable car hangs above everything, and the channel in the harbour is free of pillars.
+- **Not done:** the wall with arches below the monastery, the cranes and ships in the harbour, and the library beside the town hall. The big hotel below the monastery is in the map with its real height, and keeps its plain shape.
+
+**The riverside of Gaia looks older**
+
+- **What changed:** old Gaia now reaches along the whole bank, from below the Infante bridge to opposite Massarelos, with houses of two to four floors, old fronts and tiled roofs. The houses in the fishing village of Afurada got old fronts too. Until now, blocks of flats kept a modern front everywhere, and about 250 buildings on the western bank kept heights that the Blender map had made up.
+- **What stays modern:** buildings of six floors or more, which are the big hotel below the monastery and one block behind the hill.
+
+**The other bridges over the Douro**
+
+- **Arrábida:** two ribs of concrete, 268 m long, that carry the road on slender columns, with a pair of towers at each end. **Infante:** a deep box on a very flat arch made of straight pieces, which gets wider towards the cliffs. **Freixo:** two boxes side by side, deepest above their round pillars (`tools/river_bridges.py`).
+- **The two bridges for trains** were missing, because the game has no railways. Now both are there to look at (`tools/rail_bridges.py`): **Maria Pia** from 1877, an iron arch like a crescent moon, and **São João** from 1991, a long box of light concrete on two tall pillars in the river. Their tracks end where the hills begin, behind walls that are always higher than the hill beside them, so nobody can drive onto them.
+- **Where they stand:** the lines and most pillars come from OpenStreetMap, the shapes from photographs that were only looked at. A few pillars moved a little, to leave streets and houses free. The arch of Maria Pia is 148 m wide instead of 160 m for the same reason, and São João is about 3 m higher than it should be next to the lowered hills, so that cars fit under its southern end.
+- **At night:** the arches of Arrábida, Infante and Maria Pia are lit, like Dom Luís I. Freixo and São João are not.
+- **Cost:** about 19,000 triangles together, less than 1 MB more to download, and no difference in speed that could be measured on built-in Intel graphics in five places by the river.
+- **Checks:** `tests/river.test.ts` makes sure that every bridge is there, that no house sticks into one, that the river stays free below them, and that a car cannot get onto the two for trains, from hill to hill. A car driven at every foot of every bridge from all sides was stopped each time.
+- **Not done:** the new metro bridge beside Arrábida, which was still being built when the map data was made.
+
+**Small buildings that stand alone**
+
+- **What changed:** buildings of one storey with nothing at their sides are plain blocks, white or in the colour of stone, without windows. The metrobus stops in Avenida da Boavista are among them (`tools/small_buildings.py`).
+- **The rule:** at most 200 m², or up to 700 m² where OpenStreetMap says it is something simple such as a shed. Where packages are delivered, the block keeps a door.
+- **Roofs on posts,** such as those of petrol stations, are low blocks too. The Blender map had many of them as high as houses.
+
 ### 7. Release
 Credits, testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.
 
@@ -255,7 +332,7 @@ This is a summary, not legal advice. Check it with a specialist before a paid re
 ## Open questions
 
 1. How will the game make money, given that itch.io only allows donations for browser games?
-2. Which real sources should we use to check the shape of each landmark?
+2. Are OpenStreetMap and photographs on Wikimedia Commons good enough to check the landmarks, or are there drawings or photographs of your own to use?
 3. Who will check the final Portuguese dialogue and humour? There is a first version of all of it now, in `src/text/talk.pt.ts`.
 
 ## Sources
@@ -265,4 +342,8 @@ This is a summary, not legal advice. Check it with a specialist before a paid re
 - [OSMF: attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines)
 - [OSMF: produced work guideline](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline)
 - [DGT: LiDAR webinar, July 2025](https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-artigos/Apresentacoes/2025/5-Webinar_LiDAR_15jul2025.pdf)
+- [Structurae: Dom Luís I Bridge](https://structurae.net/en/structures/dom-luis-i-bridge)
+- [FEUP: the bridges of Porto](https://paginas.fe.up.pt/~azr/pontes/techdata.htm)
+- [Infopédia: Igreja dos Clérigos](https://www.infopedia.pt/$igreja-dos-clerigos)
+- [Infopédia: Sé Catedral do Porto](https://www.infopedia.pt/$se-catedral-do-porto)
 - [GMT: downloading Portugal's LiDAR data](https://www.generic-mapping-tools.org/GMTjl_doc/tutorials/dgt_lidar/dgt_lidar.html)

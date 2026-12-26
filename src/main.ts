@@ -24,6 +24,7 @@ import { LEVELS, QualityPicker } from './quality.ts';
 import { dress, Figures, lookOf } from './people/figures.ts';
 import { People, type Person } from './people/people.ts';
 import { Walks } from './people/walks.ts';
+import { Zones } from './people/zones.ts';
 import { DEPOT, LANDMARKS, PLACES, position } from './places.ts';
 import type { SoundName } from './sound/recipes.ts';
 import type { Moment } from './sound/sound.ts';
@@ -112,12 +113,13 @@ const file = async (name: string) => {
 };
 
 async function start() {
-  const [manifest, roadData, waterData, terrainData, distantData, streetData] = await Promise.all([
+  const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData] = await Promise.all([
     file('manifest.json').then((r) => r.json() as Promise<Manifest>),
     file('roads.bin').then((r) => r.arrayBuffer()),
     file('water.bin').then((r) => r.arrayBuffer()),
     file('terrain.bin').then((r) => r.arrayBuffer()),
     file('distant.bin').then((r) => r.arrayBuffer()),
+    file('walks.bin').then((r) => r.arrayBuffer()),
     file('streets.json').then((r) => r.json() as Promise<StreetData>),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), roads = new Roads(roadData, manifest.classes, terrain, water);
@@ -137,7 +139,7 @@ async function start() {
   const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false };
   const lamps = new Lamps(scene, roads, terrain, city.walls, manifest.classes);
   const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 }));
-  const people = new People(new Walks(lanes, surfaces, city.walls, water, limit), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random), figures = new Figures(scene);
+  const people = new People(new Walks(lanes, surfaces, city.walls, water, limit, new Zones(walkData, terrain)), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random), figures = new Figures(scene);
   traffic.people = people.onRoad;
   const parked = new Parked(lanes, surfaces, city.walls, limit, [position(DEPOT, manifest.origin)]);
   // the churches that ring, each with a bell of its own

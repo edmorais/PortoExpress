@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { manifest, terrain, tiles } from './city.ts';
 import { LEVEL } from '../src/city/ground.ts';
-import { FENCE, RAILING, UNIT, WATER, isMarking } from '../src/city/tileFormat.ts';
+import { FENCE, RAILING, UNIT, WATER, isLandmark, isMarking } from '../src/city/tileFormat.ts';
 
 const LAMP = 0, WIDE = 700000, DEEP = 500000;
 const TOUCH = 0.1; // walls of buildings can stand this far back, see apart() in tools/export_map.py
@@ -43,7 +43,7 @@ test('roads, tunnels and passages have no open edges', () => {
     const ox = (ix + 0.5) * size, oz = (iz + 0.5) * size;
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [index[i] * 4, index[i + 1] * 4, index[i + 2] * 4], code = color[a + 3];
-      if (code === FENCE || code === RAILING || code === LAMP || isMarking(code)) continue;
+      if (code === FENCE || code === RAILING || code === LAMP || isMarking(code) || isLandmark(code)) continue; // landmarks are solid inside, see landmarks.test.ts
       const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, level = Math.abs(ny) > LEVEL * Math.hypot(nx, ny, nz);
       const [d, e, f] = [a, b, c].map((v) => point(p[v] + ox, p[v + 1], p[v + 2] + oz));

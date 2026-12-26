@@ -24,6 +24,11 @@ const AHEAD = 1.3, WARNED = 2.3, ROOM = 0.55, TICK = 0.1;
 export const FADE = 12;
 /** Nobody starts to cross if a car gets there earlier than this many seconds after them. */
 const SPARE = 0.9;
+/** How many more people there are than beside an ordinary street, and at least how many per metre, in
+ *  pedestrian streets, on squares and on paths. */
+const LIVELY = [[5, 0.06], [1.8, 0.02], [0.35, 0.004]];
+/** How many of them come to the streets with cars at least, so that squares do not empty the pavements. */
+const PAVEMENTS = 0.4;
 
 export class Person implements Body {
   x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0;
@@ -123,7 +128,7 @@ export class People {
   meet(look: number, x: number, y: number, z: number): Person | null {
     const { walks } = this, at = { x: 0, z: 0 };
     let best: Place | null = null, least = 9;
-    for (const e of walks.roads.within(x - 14, z - 14, x + 14, z + 14)) for (const s of [-1, 1]) for (const q of walks.open(e) ? walks.side(e, s) : []) {
+    for (const e of walks.within(x - 14, z - 14, x + 14, z + 14)) for (const s of [-1, 1]) for (const q of walks.open(e) ? walks.side(e, s) : []) {
       if (!q || Math.abs(q.y - y) > 2) continue;
       walks.spot(q, 0.8, at);
       const d = Math.hypot(at.x - x, at.z - z);
@@ -147,10 +152,11 @@ export class People {
   // ---------------------------------------------------------------- who is where
   /** People per metre of street. */
   private density(e: number, x: number, z: number) {
-    const kind = this.walks.roads.kinds[e];
+    const zone = this.walks.zone(e), kind = zone < 0 ? this.walks.roads.kinds[e] : 1;
     let many = kind ? 0.012 : 0.006;
     for (const c of this.crowds) { const d2 = (c.x - x) ** 2 + (c.z - z) ** 2; if (d2 < 640000) many += 0.075 * c.many * Math.exp(-d2 / 65000); }
-    return Math.min(0.16, many) * (kind > 2 ? 1.3 : 1);
+    many = Math.min(0.16, many);
+    return zone < 0 ? many * (kind > 2 ? 1.3 : 1) : Math.max(LIVELY[zone][1], many * LIVELY[zone][0]);
   }
 
   /** The streets around the player, and how many people belong there. */
@@ -159,15 +165,19 @@ export class People {
     if (Math.hypot(x - this.poolAt.x, z - this.poolAt.z) < 15 && this.poolAt.reach === reach) return;
     this.poolAt = { x, z, reach };
     this.pool.length = this.sums.length = 0;
-    const r = this.walks.roads, n = r.nodes;
-    let sum = 0;
-    for (const e of r.within(car.x - reach, car.z - reach, car.x + reach, car.z + reach)) {
+    const sum = [0, 0]; // beside streets, and where no cars go
+    for (const e of this.walks.within(car.x - reach, car.z - reach, car.x + reach, car.z + reach)) {
       if (!this.walks.open(e)) continue;
-      const a = r.edges[e * 2] * 3, b = r.edges[e * 2 + 1] * 3, mx = (n[a] + n[b]) / 2, mz = (n[a + 1] + n[b + 1]) / 2;
+      const [x0, , z0, x1, , z1] = this.walks.ends(e), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       if (Math.hypot(mx - car.x, mz - car.z) > reach) continue;
-      this.pool.push(e); this.sums.push((sum += Math.hypot(n[a] - n[b], n[a + 1] - n[b + 1]) * this.density(e, mx, mz)));
+      const many = Math.hypot(x0 - x1, z0 - z1) * this.density(e, mx, mz);
+      this.pool.push(e); this.sums.push(many); sum[this.walks.zone(e) < 0 ? 0 : 1] += many;
     }
-    this.wanted = Math.min(this.most, Math.round(sum * this.busy * (this.most / 80)));
+    const scale = this.busy * (this.most / 80), [streets, zones] = sum, all = streets + zones;
+    this.wanted = Math.min(this.most, Math.round(all * scale));
+    // when there cannot be enough people for everything
+    const share = Math.max(streets / all, Math.min((streets * scale) / this.most, PAVEMENTS)), less = all * scale > this.most && zones && share ? (streets * (1 - share)) / (share * zones) : 1;
+    for (let i = 0, at = 0; i < this.pool.length; i++) this.sums[i] = at += this.sums[i] * (this.walks.zone(this.pool[i]) < 0 ? 1 : less);
   }
 
   private add(car: Driver, seen: (x: number, y: number, z: number) => boolean) {
@@ -226,9 +236,14 @@ export class People {
   private onwards(p: Person) {
     this.choose(p);
     // along the kerb where a corner of a house is in the way
-    const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 });
-    if (p.share > 0.1 && this.free(p.x, p.z, (t.x - p.x) * 1.05, (t.z - p.z) * 1.05, p.y).far < 1) { p.share = 0.01; p.aside = 3; }
+    if (p.share > 0.1 && this.blocked(p)) {
+      p.share = 0.01; p.aside = 3;
+      // in a wide street it can be far to the kerb: go there first
+      if (p.from.room > 1 && this.blocked(p)) { p.to = p.from; p.link = null; }
+    }
   }
+  /** Whether a wall is in the way to the next place. */
+  private blocked(p: Person) { const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 }); return this.free(p.x, p.z, (t.x - p.x) * 1.05, (t.z - p.z) * 1.05, p.y).far < 1; }
   private choose(p: Person) {
     const { walks, random } = this, on = walks.next(p.from, p.way);
     p.link = null;
@@ -253,9 +268,9 @@ export class People {
 
   /** Finds the way back after a jump. */
   private settle(p: Person) {
-    const { walks } = this, r = walks.roads, at = { x: 0, z: 0 };
+    const { walks } = this, at = { x: 0, z: 0 };
     let best: Place | null = null, least = 14;
-    for (const e of r.within(p.x - 12, p.z - 12, p.x + 12, p.z + 12)) for (const s of [-1, 1]) for (const q of walks.side(e, s)) {
+    for (const e of walks.within(p.x - 12, p.z - 12, p.x + 12, p.z + 12)) for (const s of [-1, 1]) for (const q of walks.side(e, s)) {
       if (!q || Math.abs(q.y - p.y) > 2) continue;
       walks.spot(q, p.share, at);
       const d = Math.hypot(at.x - p.x, at.z - p.z);
@@ -419,7 +434,8 @@ export class People {
     else if (p.state === 'wait' && p.link) facing = Math.atan2(p.x - p.link.to.x, p.z - p.link.to.z);
     const straight = wx;
     if (p.state !== 'flee' && near < 60) [wx, wz] = this.around(p, wx, wz, car, cars, parked);
-    if (wx !== straight || f) p.aside = 0.6; else p.aside -= dt;
+    if (wx !== straight || f) p.aside = 0.6;
+    else if ((p.aside -= dt) <= 0 && p.aside > -dt && (p.state === 'walk' || p.state === 'cross') && this.blocked(p)) p.aside = 0.6; // still behind a corner
     const k = 1 - Math.exp(-dt / quick);
     p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k;
     let mx = p.vx * dt, mz = p.vz * dt;

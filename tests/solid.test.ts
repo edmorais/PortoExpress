@@ -2,7 +2,7 @@
 // and what looks like a wall stops the car.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ground, manifest, roads, terrain, tiles, walls } from './city.ts';
+import { ground, manifest, roads, terrain, tiles, walls, inLandmark } from './city.ts';
 import { LEVEL } from '../src/city/ground.ts';
 import { TUNING } from '../src/car/physics.ts';
 import { FENCE, RAILING, UNIT, type MeshData } from '../src/city/tileFormat.ts';
@@ -97,18 +97,27 @@ test('what looks like a wall is one', () => {
         if (l < 200 || Math.abs(ny) > LEVEL * l) continue;
         // the middle of the face at the height of a car in front of it
         const x = ox + ((p[a] + p[b] + p[c]) / 3) * UNIT, z = oz + ((p[a + 2] + p[b + 2] + p[c + 2]) / 3) * UNIT;
+        if (inLandmark(x, z)) continue; // out of reach: landmarks.test.ts checks that their outlines stop the car
         for (const side of [1, -1]) {
           const px = x + (side * nx * 0.9) / m, pz = z + (side * nz * 0.9) / m, s = ground.drawn(px, pz, high - 0.5);
-          if (s === -Infinity || low > s + 1.2) continue;
+          if (s === -Infinity || low > s + 1.2 || inLandmark(px, pz)) continue;
           // not on the ceiling of a passage or the arch of a bridge
           if (Math.abs(s - terrain.at(px, pz)) > 1.5 && Math.abs(s - roads.surface(px, pz, s + 1)) > 1) continue;
+          // a face can lean, so look at where a car touches it: the middle of the line at that height
+          const y = Math.max(low + 0.01, Math.min(high - 0.01, s + (TUNING.bodyLow + TUNING.bodyHigh) / 2)) / UNIT;
+          let tx = 0, tz = 0;
+          for (const [i, j] of [[a, b], [b, c], [c, a]]) {
+            const u = (y - p[i + 1]) / (p[j + 1] - p[i + 1]);
+            if (u >= 0 && u < 1) { tx += (p[i] + u * (p[j] - p[i])) / 2; tz += (p[i + 2] + u * (p[j + 2] - p[i + 2])) / 2; }
+          }
+          tx = ox + tx * UNIT; tz = oz + tz * UNIT;
           let solid = false;
-          walls.near(x, z, 0.8, (x0, z0, x1, z1, bottom, top) => {
-            const ex = x1 - x0, ez = z1 - z0, u = Math.max(0, Math.min(1, ((x - x0) * ex + (z - z0) * ez) / (ex * ex + ez * ez)));
-            if (top > s + TUNING.bodyLow && bottom < s + TUNING.bodyHigh && Math.hypot(x - x0 - ex * u, z - z0 - ez * u) < 0.6) solid = true;
+          walls.near(tx, tz, 0.8, (x0, z0, x1, z1, bottom, top) => {
+            const ex = x1 - x0, ez = z1 - z0, u = Math.max(0, Math.min(1, ((tx - x0) * ex + (tz - z0) * ez) / (ex * ex + ez * ez)));
+            if (top > s + TUNING.bodyLow && bottom < s + TUNING.bodyHigh && Math.hypot(tx - x0 - ex * u, tz - z0 - ez * u) < 0.6) solid = true;
           });
           faces++;
-          if (!solid) { faults.add(`${what} without a wall`, x, z, high - s, s); break; }
+          if (!solid) { faults.add(`${what} without a wall`, tx, tz, high - s, s); break; }
           if (what === 'building') break; // their backs are inside
         }
       }

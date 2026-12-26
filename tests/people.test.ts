@@ -10,9 +10,9 @@ import { LANDMARKS, PLACES, position } from '../src/places.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Parked } from '../src/traffic/parked.ts';
 import { Traffic, type Body } from '../src/traffic/traffic.ts';
-import { ground, limit, manifest, roads, walls, water } from './city.ts';
+import { ground, limit, manifest, roads, walls, water, zones } from './city.ts';
 
-const DT = 1 / 30, lanes = new Lanes(roads, limit, walls), walks = new Walks(lanes, ground, walls, water, limit);
+const DT = 1 / 30, lanes = new Lanes(roads, limit, walls), walks = new Walks(lanes, ground, walls, water, limit, zones);
 const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 })), spots = PLACES.map((p) => ({ id: p.id, ...position(p, manifest.origin) }));
 const driver = (x: number, z: number, y: number): Driver => ({ x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false });
 const height = (x: number, z: number) => roads.nearest(x, z, 300, true)!.y;

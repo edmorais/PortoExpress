@@ -11,6 +11,9 @@ export const FENCE = 204;
 export const RAILING = 203;
 /** The walls of a tunnel. They can only be seen from its own side, because another tunnel can be right behind them. */
 export const TUNNEL_WALL = 132;
+/** Landmarks: windows from 205, then iron, stone and roofs. The numbers in FINE are small details. See tools/model_kit.py. */
+export const isLandmark = (code: number) => code >= 205 && code <= 235;
+export const FINE = [221, 226, 231];
 export const isMarking = (code: number) => code === 250 || code === 120;
 
 export interface MeshData {
@@ -58,6 +61,8 @@ export interface Manifest {
   origin: [number, number]; // latitude, longitude
   /** The line around the part of the map that is open to the player: x, z, x, z, … Older maps do not have it. */
   limit?: number[];
+  /** Outlines of the detailed landmarks: x, z, x, z, … Some have two, one of them for the steps. Only for the tests. */
+  landmarks: { name: string; outline: number[] }[];
   /** Where motorways turn back at that line: x, z of their points. Only for the tests. */
   turns: [number, number][][];
   classes: string[];

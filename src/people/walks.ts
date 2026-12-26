@@ -2,12 +2,16 @@
  * Where people walk: along both sides of the streets, between the kerb and the houses. Every few metres there is a place
  * to walk to. Places know the next ones around the corner and on the other side of the street. They are worked out when
  * somebody first comes by, because they depend on the houses, which load around the player.
+ *
+ * Pedestrian streets, squares and paths (zones.ts) work the same way, with both sides beginning in the middle. Their numbers
+ * follow on those of the roads.
  */
 import type { Surface } from '../car/physics.ts';
 import type { Limit } from '../city/limit.ts';
 import type { Roads, Water } from '../city/roads.ts';
 import type { WallMap } from '../city/walls.ts';
 import type { Lanes } from '../traffic/lanes.ts';
+import { WIDE, type Zones } from './zones.ts';
 
 /** A place on the pavement. x, z: at the kerb. nx, nz: from the street to the houses. room: how many metres one can walk
  *  further that way. */
@@ -26,6 +30,9 @@ const FAST = 6, MOST = 9000;
 
 export class Walks {
   readonly roads: Roads;
+  private zones?: Zones;
+  /** The number of the first piece that is no road. */
+  private first: number;
   private lanes: Lanes;
   private walls: WallMap;
   private water: Water;
@@ -33,27 +40,47 @@ export class Walks {
   private surface: Surface;
   private sides = new Map<number, (Place | null)[]>();
 
-  constructor(lanes: Lanes, surface: Surface, walls: WallMap, water: Water, limit: Limit) {
+  constructor(lanes: Lanes, surface: Surface, walls: WallMap, water: Water, limit: Limit, zones?: Zones) {
+    this.zones = zones; this.first = lanes.roads.kinds.length;
     this.roads = lanes.roads; this.lanes = lanes; this.surface = surface; this.walls = walls; this.water = water; this.limit = limit;
   }
 
   /** Whether people walk along a road at all. */
-  open(e: number) { const r = this.roads; return r.kinds[e] < FAST && !r.covered[e] && !r.slipRoad(e); }
+  open(e: number) { const r = this.roads; return e >= this.first || (r.kinds[e] < FAST && !r.covered[e] && !r.slipRoad(e)); }
+
+  /** What sort of place for people only it is: see zones.ts. -1: a road. */
+  zone(e: number) { return e < this.first ? -1 : this.zones!.kinds[e - this.first]; }
+  /** Where a piece begins and ends: x, height, z. */
+  ends(e: number): [number, number, number, number, number, number] {
+    const r = this.roads, z = this.zones;
+    if (e >= this.first && z) { const a = z.pieces[(e - this.first) * 2], b = z.pieces[(e - this.first) * 2 + 1], p = z.points; return [p[a * 2], z.y[a], p[a * 2 + 1], p[b * 2], z.y[b], p[b * 2 + 1]]; }
+    const a = r.edges[e * 2], b = r.edges[e * 2 + 1], n = r.nodes;
+    return [n[a * 3], r.y[a], n[a * 3 + 1], n[b * 3], r.y[b], n[b * 3 + 1]];
+  }
+  /** Everything to walk along that comes near a rectangle, roads first. */
+  within(x0: number, z0: number, x1: number, z1: number): number[] {
+    const out = this.roads.within(x0, z0, x1, z1);
+    if (this.zones) for (const e of this.zones.within(x0, z0, x1, z1)) out.push(e + this.first);
+    return out;
+  }
+  /** The point at the end of a piece, and the pieces that meet there. */
+  private node(e: number, end: number) { return e < this.first ? this.roads.edges[e * 2 + end] : this.zones!.pieces[(e - this.first) * 2 + end]; }
+  private at(e: number, node: number): ArrayLike<number> { return e < this.first ? this.roads.at(node) : this.zones!.at(node).map((p) => p + this.first); }
 
   /** The places along one side of a road, from its first point to its last. side: 1 to the right, -1 to the left. null: no room. */
   side(e: number, side: number): (Place | null)[] {
     const known = this.sides.get(e * 2 + (side > 0 ? 1 : 0));
     if (known) return known;
-    const r = this.roads, n = r.nodes, a = r.edges[e * 2], b = r.edges[e * 2 + 1], x0 = n[a * 3], z0 = n[a * 3 + 1], long = this.lanes.length(e * 2), out: (Place | null)[] = [];
+    const r = this.roads, [x0, y0, z0, x1, y1, z1] = this.ends(e), long = Math.hypot(x1 - x0, z1 - z0), out: (Place | null)[] = [];
     if (!this.open(e) || long < 0.05) return out;
-    const dx = (n[b * 3] - x0) / long, dz = (n[b * 3 + 1] - z0) / long, nx = -dz * side, nz = dx * side, count = Math.max(1, Math.round(long / STEP));
-    if (!this.walls.has(x0, z0) || !this.walls.has(n[b * 3], n[b * 3 + 1])) return out; // try again when the houses are there
+    const dx = (x1 - x0) / long, dz = (z1 - z0) / long, nx = -dz * side, nz = dx * side, count = Math.max(1, Math.round(long / STEP));
+    if (!this.walls.has(x0, z0) || !this.walls.has(x1, z1)) return out; // try again when the houses are there
     // the middle of a roundabout, which lies to the left of the traffic
-    const island = r.roundabout(e) && (side < 0) === r.allows(e, a);
-    const others = island ? [] : r.within(Math.min(x0, n[b * 3]) - 14, Math.min(z0, n[b * 3 + 1]) - 14, Math.max(x0, n[b * 3]) + 14, Math.max(z0, n[b * 3 + 1]) + 14).filter((o) => o !== e && !r.covered[o]);
+    const island = e < this.first && r.roundabout(e) && (side < 0) === r.allows(e, r.edges[e * 2]);
+    const others = island ? [] : r.within(Math.min(x0, x1) - 14, Math.min(z0, z1) - 14, Math.max(x0, x1) + 14, Math.max(z0, z1) + 14).filter((o) => o !== e && !r.covered[o]);
     for (let i = 0; i < count; i++) {
       const s = ((i + 0.5) * long) / count;
-      out.push(island ? null : this.place(e, side, i, x0 + dx * s, r.y[a] + ((r.y[b] - r.y[a]) * s) / long, z0 + dz * s, nx, nz, others));
+      out.push(island ? null : this.place(e, side, i, x0 + dx * s, y0 + ((y1 - y0) * s) / long, z0 + dz * s, nx, nz, others));
     }
     if (this.sides.size > MOST) this.sides.clear();
     this.sides.set(e * 2 + (side > 0 ? 1 : 0), out);
@@ -62,21 +89,21 @@ export class Walks {
 
   /** One place, beside a point in the middle of the road. */
   private place(e: number, side: number, at: number, mx: number, my: number, mz: number, nx: number, nz: number, others: number[]): Place | null {
-    const r = this.roads, half = r.half[e] / 10, full = r.full[e] / 10, reach = full + WALL, parked = this.lanes.rows(e)[side > 0 ? 1 : 0];
+    const r = this.roads, zone = this.zone(e), half = zone < 0 ? r.half[e] / 10 : 0, full = zone < 0 ? r.full[e] / 10 : WIDE[zone], reach = full + WALL, parked = zone < 0 ? this.lanes.rows(e)[side > 0 ? 1 : 0] : 0;
     let free = reach;
     for (const up of [0.35, 1.1]) free = Math.min(free, reach * this.walls.firstHit(mx, mz, mx + nx * reach, mz + nz * reach, my + up));
     let near = Math.max(half + KERB, parked ? parked + PARKED : 0), far = Math.min(free - WALL, Math.max(full - EDGE, near));
     if (far < near) {
       // an old street without pavement: along the wall, if the cars leave enough room
-      if (parked || free >= reach || far < 1) return null;
+      if (zone >= 0 || parked || free >= reach || far < 1) return null;
       near = far;
     }
-    if (near < half + 0.1) for (const back of [0, 1]) {
+    if (zone < 0 && near < half + 0.1) for (const back of [0, 1]) {
       const run = e * 2 + back;
       if (r.allows(e, r.edges[run])) for (let k = 0; k < this.lanes.lanes(run); k++) if (Math.abs(near * side - this.lanes.offset(run, k) * (back ? -1 : 1)) < LANE) return null;
     }
     const y = this.stands(mx + nx * near, my, mz + nz * near);
-    if (y === null || !this.clear(mx + nx * near, y, mz + nz * near, others, nx, nz)) return null;
+    if (y === null || !(zone < 0 ? this.clear(mx + nx * near, y, mz + nz * near, others, nx, nz) : this.clear(mx + nx * near, y, mz + nz * near, others))) return null;
     while (far > near + 0.05 && (this.stands(mx + nx * far, my, mz + nz * far) === null || !this.clear(mx + nx * far, y, mz + nz * far, others))) far = Math.max(near, far - 0.4);
     return { edge: e, side, at, x: mx + nx * near, y, z: mz + nz * near, nx, nz, room: Math.max(0, far - near) };
   }
@@ -107,16 +134,15 @@ export class Walks {
   next(p: Place, way: number): Place | null {
     const list = this.side(p.edge, p.side), beside = list[p.at + way];
     if (p.at + way >= 0 && p.at + way < list.length) return beside && this.walkable(p, beside, true) ? beside : null;
-    const r = this.roads, node = r.edges[p.edge * 2 + (way > 0 ? 1 : 0)], arms = r.at(node);
+    const node = this.node(p.edge, way > 0 ? 1 : 0), arms = this.at(p.edge, node);
     if (arms.length !== 2) return null;
-    const e = arms[0] === p.edge ? arms[1] : arms[0], forth = r.edges[e * 2] === node, side = (way > 0) === forth ? p.side : -p.side, there = this.side(e, side), to = forth ? there[0] : there[there.length - 1];
+    const e = arms[0] === p.edge ? arms[1] : arms[0], forth = this.node(e, 0) === node, side = (way > 0) === forth ? p.side : -p.side, there = this.side(e, side), to = forth ? there[0] : there[there.length - 1];
     return to && this.walkable(p, to, true) ? to : null;
   }
   /** Which way the numbers go on after next(). */
   way(from: Place, to: Place, way: number): number {
     if (from.edge === to.edge) return way;
-    const r = this.roads, node = r.edges[from.edge * 2 + (way > 0 ? 1 : 0)];
-    return r.edges[to.edge * 2] === node ? 1 : -1;
+    return this.node(to.edge, 0) === this.node(from.edge, way > 0 ? 1 : 0) ? 1 : -1;
   }
 
   /** wide: with room for the shoulder on the side of the houses. */
@@ -128,7 +154,7 @@ export class Walks {
   /** Where one can go at the end of a pavement: around corners and across streets. */
   links(p: Place): Link[] {
     if (p.links) return p.links;
-    const r = this.roads, near = r.within(p.x - CORNER, p.z - CORNER, p.x + CORNER, p.z + CORNER).filter((e) => !r.covered[e] && this.lies(e, p, CORNER + 6)), found: Link[] = [], from = this.next(p, 1), back = this.next(p, -1);
+    const r = this.roads, near = this.within(p.x - CORNER, p.z - CORNER, p.x + CORNER, p.z + CORNER).filter((e) => !r.covered[e] && this.lies(e, p, CORNER + 6)), streets = near.filter((e) => e < this.first), found: Link[] = [], from = this.next(p, 1), back = this.next(p, -1);
     for (const e of near) for (const side of [-1, 1]) for (const to of this.side(e, side)) {
       if (!to || to === p || to === from || to === back) continue;
       const long = Math.hypot(to.x - p.x, to.z - p.z);
@@ -140,7 +166,7 @@ export class Walks {
       // not if another place lies on the way there
       if (taken.some((k) => Math.hypot(k.x - p.x, k.z - p.z) + Math.hypot(k.x - l.to.x, k.z - l.to.z) < l.long * 1.12 + 0.3)) continue;
       if (!this.walkable(p, l.to)) continue;
-      l.cross = this.asphalt(p, l.to, near);
+      l.cross = this.asphalt(p, l.to, streets);
       if (l.cross > WIDEST) continue;
       taken.push(l.to);
       out.push(l);
@@ -150,8 +176,8 @@ export class Walks {
 
   /** Whether a piece of road comes near a place. */
   private lies(e: number, p: Place, reach: number) {
-    const n = this.roads.nodes, a = this.roads.edges[e * 2] * 3, b = this.roads.edges[e * 2 + 1] * 3, ex = n[b] - n[a], ez = n[b + 1] - n[a + 1], t = Math.max(0, Math.min(1, ((p.x - n[a]) * ex + (p.z - n[a + 1]) * ez) / (ex * ex + ez * ez || 1)));
-    return Math.hypot(n[a] + ex * t - p.x, n[a + 1] + ez * t - p.z) < reach;
+    const [x0, , z0, x1, , z1] = this.ends(e), ex = x1 - x0, ez = z1 - z0, t = Math.max(0, Math.min(1, ((p.x - x0) * ex + (p.z - z0) * ez) / (ex * ex + ez * ez || 1)));
+    return Math.hypot(x0 + ex * t - p.x, z0 + ez * t - p.z) < reach;
   }
 
   /** Metres of asphalt on the straight way between two places. Infinity on fast roads. */

@@ -11,7 +11,6 @@ The game paints the walls (src/city/facades.ts). What sticks out is made here: c
 dormers and skylights, and domes on street corners.
 """
 import math
-from collections import defaultdict
 import numpy as np
 from more_buildings import within
 
@@ -21,15 +20,14 @@ PLASTER, TILED, GRAND = 7, 8, 9   # ways to paint a wall: also in facades.py and
 # down to Batalha and Guindais, and back along the middle of the river
 ZONE = [(1080, 2010), (1300, 2030), (1470, 1950), (1560, 1700), (1660, 1530), (1800, 1370), (1980, 1230), (2010, 1150), (2330, 1150), (2470, 1290),
         (2660, 1420), (2700, 1780), (2660, 1960), (2640, 2140), (2560, 2300), (2480, 2450), (2300, 2520), (2100, 2580), (1800, 2650), (1500, 2600), (1300, 2480), (1080, 2230)]
+# The old quarter of Gaia, along the river from the hill of the monastery to the warehouses opposite Massarelos. See lodges.py
+GAIA = [(770, 2200), (830, 2215), (950, 2270), (1050, 2330), (1130, 2400), (1180, 2480), (1240, 2550), (1330, 2640), (1430, 2740), (1900, 2745), (2180, 2715), (2245, 2590), (2430, 2560), (2430, 2625), (2345, 2690), (2290, 2740), (2290, 2860), (2235, 2960), (2100, 3130), (1750, 3170), (1250, 3060), (940, 3000), (985, 2745), (930, 2560), (870, 2440), (770, 2380)]
+AFURADA = [(-1030, 2030), (-900, 1960), (-560, 1820), (-430, 1830), (-430, 2120), (-700, 2260), (-1030, 2460)]   # the fishing village by the mouth of the river
 BORDER = 70            # metres around the zone where nearly all houses are old
 # Further out, a part of them is: this many right outside the border, and FALL metres further on only 37% of that.
 # Houses in a row are more often old than those that stand alone, and some blocks (of BLOCK metres) more than others
 SHARE, FALL, BLOCK = .62, 1150, 90
 AVENUE = (2140, 1420), (2105, 1720)   # Avenida dos Aliados: its corners have domes
-# The Blender map has only the tower of the City Hall. This is the outline of the rest of it, counterclockwise from above.
-# The step in the front is inside the tower, and makes two walls of it that each get their own windows
-CITY_HALL = [(2143.2, 1415.5), (2175.0, 1420.7), (2167.2, 1371.0), (2138.2, 1367.6), (2113.7, 1411.7), (2143.0, 1416.5)]
-CITY_HALL_HEIGHT = 21
 
 PAINTED = ['#e3b566', '#b5503a', '#e6b29a', '#a9c6d4', '#f1e4c6', '#f5f0e4', '#b9cba6', '#d98c5f', '#e9cf8e', '#8fb1c4']
 GLAZED = ['#6d9cc4', '#5d9a86', '#e8cd84', '#dfe9ee', '#92483d', '#e9eee6', '#4f7fae', '#a7c08a']
@@ -38,14 +36,6 @@ PARTY = ['#ddd3c0', '#cfc4b2', '#e6dccb']   # side walls above the neighbours
 SLATE, ZINC, COPPER, GLASS, GRANITE = '#59616e', '#a3a8a6', '#7ba596', '#a8cbd6', '#bdb3a1'
 CLAY = ['#b8583a', '#a94f35', '#c0653f', '#b3603f']
 DORMER = 10            # fourth colour value: a window without a balcony
-
-
-def city_hall(first):
-    """Corners and triangles of the City Hall, standing at height 0. first: number of its first corner."""
-    n = len(CITY_HALL)
-    corners = [(x, y, z) for y in (0, CITY_HALL_HEIGHT) for x, z in CITY_HALL]
-    walls = [t for k in range(n) for m in [(k + 1) % n] for t in ((k, m, n + m), (k, n + m, n + k))]
-    return corners, [[first + v for v in t] for t in walls + [(n, n + k, n + k + 1) for k in range(1, n - 1)]]
 
 
 def inside(x, z, shape):
@@ -186,28 +176,24 @@ class OldTown:
         fits = np.where(self.kind == 'house', np.where(self.old, 1.25, .6), np.where((self.kind == 'block') & (self.storeys <= 5), .5, 0))
         chance = SHARE * np.exp(-(away - BORDER).clip(0) / FALL) * fits * (.35 + 1.3 * blocks)
         self.centre |= some & (np.random.default_rng(1911).random(n) < chance)
+        gaia = inside(x, z, GAIA)[0] & some & (self.storeys <= 5) & ((self.area < 480) | (self.storeys < 3))   # all but the lodges and the big hotel
+        gaia |= inside(x, z, AFURADA)[0] & some & (self.kind == 'house') & (self.fate[:, 0] < .85)
+        self.centre |= gaia
         _, avenue = inside(x, z, list(AVENUE))
         self.near_avenue = avenue < 120
         wide = np.where(self.front >= 0, (self.end - self.start)[self.front], 0)
         big = (self.kind == 'block') & ((self.area > 300) | (wide > 15)) | (self.kind == 'hall') | (self.area > 420)
-        self.grand = self.centre & (big | self.near_avenue & (self.storeys >= 4) & (self.fate[:, 1] < .75))
+        self.grand = self.centre & ~gaia & (big | self.near_avenue & (self.storeys >= 4) & (self.fate[:, 1] < .75))
         high = self.peak - self.floor
         self.tower = self.centre & (hit | (away < BORDER)) & (high > 28) & (high > 2.5 * np.sqrt(self.area)) & (self.area < 400)
         self.grand |= self.tower
         self.glazed = self.centre & ~self.grand & (self.fate[:, 1] < .42)
-        away = np.hypot(*(self.middle - np.mean(CITY_HALL, 0)).T)
-        self.hall = int(np.argmin(np.where(self.area > 1000, away, 1e9)))
-        if away[self.hall] < 15:
-            self.fate[self.hall, 5:8] = 0   # with a slate roof and dormers
-        away = np.where(self.tower, np.hypot(*(self.middle - np.array(CITY_HALL[0])).T), 1e9)
-        self.clock_tower = int(np.argmin(away)) if away.min() < 15 else -1
         house = self.centre & ~self.grand
         self.old[self.centre] = True
         self.kind[house] = 'house'
         near = np.where(self.front >= 0, self.street[self.front], 99)
         busy = np.where(self.grand | self.near_avenue, .75, .42)
         self.shop[self.centre] = ((near < 9) & (self.fate[:, 9] < busy) & (self.storeys >= 2))[self.centre]
-        self.shop[self.hall] = False
         # walls and roofs
         pick = lambda which, names, luck: np.array([self.linear(h) for h in names], np.uint8)[(luck[which] * len(names)).astype(int)]
         colour = np.zeros((n, 3), np.uint8)
@@ -220,7 +206,6 @@ class OldTown:
         clay = np.zeros((n, 3), np.uint8); clay[self.centre] = pick(self.centre, CLAY, self.fate[:, 3])
         hit = np.flatnonzero(~self.is_wall & self.centre[self.owner])
         self.colours[hit, :3] = clay[self.owner[hit]]
-        self.colours[~self.is_wall & (self.owner == self.clock_tower), :3] = self.linear(COPPER)
         self.colours[np.isin(self.owner, self.forts), :3] = self.linear(GRANITE)
 
     def old_style(self, o):
@@ -385,30 +370,9 @@ class OldTown:
         street = self.on_street(q[:, :2] + normals * .4, normals).tolist()
         for (o, tris, loops, y), start in zip(found, first):
             sides = slice(start, start + len(loops[0]))
-            if sum(covered[sides]) > (0 if self.area[o] < 400 else .34 * len(loops[0])) and o != self.hall:
+            if sum(covered[sides]) > (0 if self.area[o] < 400 else .34 * len(loops[0])):
                 continue
             self.finish(o, tris, loops, taken[sides], street[sides], y, raised(*self.middle[o].tolist()))
-        if self.clock_tower >= 0:
-            self.clocks(self.clock_tower)
-
-    def clocks(self, o):
-        """A clock near the top of each side of a tower, at five to twelve."""
-        rim, face, black = (self.tint(c, o) for c in ('#8f8672', '#f6f0dc', '#23262b'))
-        for w in np.flatnonzero((self.wall_owner == o) & (self.end - self.start > 6)).tolist():
-            tris = self.tri[self.wall == w]
-            q, i = self.faces[tris].reshape(-1, 3), int(tris[0])
-            (x, _, z), y = ((q.min(0) + q.max(0)) / 2).tolist(), float(q[:, 1].max()) - 4.6
-            nx, nz = self.out[w].tolist()
-            at = lambda u, v, off: (x + nz * u + nx * off, y + v, z - nx * u + nz * off)   # u to the right, for who looks at it
-            ring = lambda r, off: [at(math.cos(a) * r, math.sin(a) * r, off) for a in (k * math.pi / 8 for k in range(16))]
-            low, high = ring(2.6, 0), ring(2.6, .35)
-            for k in range(16):
-                self.add((low[k - 1], low[k], high[k], high[k - 1]), rim, i)
-            self.add(high, rim, i)
-            self.add(ring(2.2, .45), face, i)
-            for turn, long, wide in ((math.pi / 6, 1.75, .13), (math.pi / 72, 1.2, .18)):
-                c, s = math.cos(turn), math.sin(turn)
-                self.add([at(c * u - s * v, s * u + c * v, .55) for u, v in ((-wide, -.3), (wide, -.3), (wide, long), (-wide, long))], black, i)
 
     def finish(self, o, tris, loops, closed, street, y, under_road):
         loop, *holes = loops

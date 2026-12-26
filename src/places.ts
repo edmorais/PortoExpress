@@ -9,6 +9,7 @@ export const PLACES = [
   { id: 'matosinhos', lat: 41.18, lon: -8.688 },
   { id: 'campanha', lat: 41.1492, lon: -8.5855 },
   { id: 'antas', lat: 41.1625, lon: -8.587 },
+  { id: 'gaia', lat: 41.1371, lon: -8.616 },
 ] as const satisfies Place[];
 export type PlaceId = (typeof PLACES)[number]['id'];
 
@@ -29,6 +30,10 @@ export const LANDMARKS = [
   { id: 'stadium', lat: 41.1617, lon: -8.5836 },
   { id: 'batalha', lat: 41.1457, lon: -8.6065 },
   { id: 'marques', lat: 41.161, lon: -8.6044 },
+  { id: 'pilar', lat: 41.1381, lon: -8.6082 },
+  { id: 'beiraRio', lat: 41.137, lon: -8.6162 },
+  { id: 'bomJesus', lat: 41.1867, lon: -8.6844 },
+  { id: 'matosinhosHall', lat: 41.183, lon: -8.6834 },
 ] as const satisfies Place[];
 export type LandmarkId = (typeof LANDMARKS)[number]['id'];
 
