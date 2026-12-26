@@ -1,6 +1,7 @@
 import type { LandmarkId, PlaceId } from '../places.ts';
 import type { ItemId } from '../game/items.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
+import type { VehicleId } from '../car/vehicles.ts';
 
 /** All the words in the game. pt.ts has the same ones in Portuguese. */
 export const en = {
@@ -10,7 +11,7 @@ export const en = {
   loadFailed: 'The city could not be loaded. Check your connection and reload the page.',
   speed: 'km/h',
   // start screen
-  tagline: 'Eight minutes, one small car and a city full of front doors.',
+  tagline: 'Eight minutes, a few packages and a city full of front doors.',
   how: ['The first delivery is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.', 'With several packages on board, you choose the order. The clock stops while you look at the map.'],
   startShift: 'Start the shift',
   freeDrive: 'Just drive around',
@@ -49,7 +50,7 @@ export const en = {
   ruined: (item: string) => `${item}: ruined. No pay for that one.`,
   late: 'You are late. The pay is dropping.', lateOne: (item: string) => `${item}: late. The pay is dropping.`,
   lastMinute: 'One minute left in the shift',
-  overtime: 'Time is up. Deliver this last one!', overtimeSeveral: 'Time is up. Deliver what is still in the car!',
+  overtime: 'Time is up. Deliver this last one!', overtimeSeveral: 'Time is up. Deliver what is still on board!',
   knock: (percent: string) => `Careful! Package −${percent}`,
   stopHere: 'Stop inside the ring',
   splash: 'Splash! Back to the road',
@@ -65,13 +66,23 @@ export const en = {
   day: (day: number) => `Day ${day}`,
   savings: (money: string) => `Savings: ${money}`,
   // after the first day and after the second
-  tomorrow: ['Tomorrow you start with two packages in the car.', 'Tomorrow you will carry up to three packages at once.'],
-  reset: 'Start again from day 1', resetSure: 'This deletes your savings, upgrades and customers. Press again to confirm',
+  tomorrow: ['Tomorrow you start with two packages on board.', 'Tomorrow you will carry up to three packages at once.'],
+  reset: 'Start again from day 1', resetSure: 'This deletes your savings, vans, upgrades and customers. Press again to confirm',
   // the boss's request, and the regular customers
   request: 'Today’s request', requestDone: (bonus: string) => `done! +${bonus}`,
   requests: { onTime: (done: string, many: string) => `${done} of ${many} on time`, packages: (done: string, many: string) => `${done} of ${many} packages`, perfect: (done: string, many: string) => `${done} of ${many} without a scratch`, money: (done: string, many: string) => `${done} of ${many}` },
   customers: 'Customers', customersHow: 'Deliver on time and in good condition, and they tell you more and tip better.',
   unknown: 'Somebody you haven’t met yet', trust: (known: number, of: number) => `${known} of ${of} parts of the story`, present: 'with a present',
+  // the cars and vans
+  garage: 'Your car', garageAll: 'Cars and vans', inUse: 'in use',
+  power: 'Power', turning: 'Agility', care: 'Smooth ride', marks: (n: number, of: number) => `${n} of ${of}`, takes: (packages: number) => `Takes up to ${packages} packages`,
+  vehicles: {
+    city: { name: 'City car', what: 'Turns in any street and stops in no time. It is so light that heavy packages slow it down.' },
+    hatch: { name: 'Hatchback', what: 'A bit of everything: quick enough, small enough and tough enough.' },
+    estate: { name: 'Estate', what: 'Long and calm. Packages travel softly, and it hardly notices their weight.' },
+    van: { name: 'Small van', what: 'One more package in every round, close to the others. Taller, and never in a hurry.' },
+    bigVan: { name: 'Large van', what: 'Two more packages in every round. Wide and heavy: breathe in for the old streets.' },
+  } satisfies Record<VehicleId, { name: string; what: string }> as Record<VehicleId, { name: string; what: string }>,
   // the workshop
   workshop: 'Workshop', workshopReady: 'Workshop: upgrade ready',
   back: 'Back',

@@ -143,11 +143,12 @@ test('the right person says the right thing', () => {
   assert.deepEqual(said(deliver('bia', { ...all, bia: 4 }), { ...all, bia: 4 }), [['bia', bia.story[4]], ['boss', boss.everyone]], 'when the last story ends');
   const ruined = { ...deliver('bia', {}).result, ruined: true } as Result;
   assert.equal(comments({ type: 'ruined', result: ruined }, deliver('bia', {}).shift, {})[0].who, 'boss');
-  const morning = (day: number, bought: never[] | ['gps'] = []) => goodMorning(new Shift(world(1), depot, day), bought).map((l) => l.words());
+  const morning = (day: number, bought: Parameters<typeof goodMorning>[1] = []) => goodMorning(new Shift(world(1), depot, day), bought).map((l) => l.words());
   assert.deepEqual(morning(1), [boss.mornings[0]]);
   assert.equal(morning(2)[0], boss.mornings[1]);
   assert.equal(morning(2).length, 2);
   assert.equal(morning(9).length, 1);
   assert.deepEqual(morning(9, ['gps'])[0], boss.upgrades.gps);
+  assert.deepEqual(morning(9, ['gps', 'bigVan'])[0], boss.upgrades.bigVan, 'the last thing that was bought');
   setLanguage('en');
 });

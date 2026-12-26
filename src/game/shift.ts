@@ -13,14 +13,14 @@ export const RULES = {
   collect: [80, 330], deliver: [400, 1600],
   /** With several packages: the first address from where they are collected, and the others from each other. */
   first: [350, 1200], apart: [220, 750],
-  /** With a roof rack there is one more, close to one of the others. */
-  extra: [110, 330],
-  /** The way past all of them should take less than this for each package. */
-  tour: 75,
+  /** With a roof rack or a van there are more, each close to one of the others. */
+  extra: [75, 240],
+  /** The way past all of them should take less than this for each package, and for each of the extra ones. */
+  tour: 75, tourExtra: 32,
   /** How many packages there are in each round of the first day, the second, and all later days. The last number goes on. */
   rounds: [[1, 2], [2], [2, 3]],
   /** Near the end of the shift there are fewer: each takes about this long, with the way to collect them. */
-  each: 85,
+  each: 85, eachExtra: 45,
   longest: 2600,
   /** Seconds at typical speeds: anything further takes too much of the shift. */
   slowest: 240,
@@ -43,7 +43,7 @@ export const RULES = {
 };
 
 export interface Job {
-  /** 1 to 4 among those in the car. */
+  /** 1 to 6 among those on board. */
   number: number;
   item: Item;
   from: Stop | null;
@@ -90,8 +90,9 @@ const orders = (n: number): number[][] => (n < 2 ? [[0]] : orders(n - 1).flatMap
 
 /** How many packages there are in the next round. fetched: rounds so far on this day. left: seconds of the shift. room: for how many more the car has space. */
 export function roundSize(day: number, fetched: number, left: number, room = 0) {
-  const sizes = RULES.rounds[Math.min(day, RULES.rounds.length) - 1];
-  return Math.max(1, Math.min(sizes[Math.min(fetched, sizes.length - 1)], Math.floor((left - 20) / RULES.each))) + (left > RULES.each ? room : 0);
+  const sizes = RULES.rounds[Math.min(day, RULES.rounds.length) - 1], size = Math.max(1, Math.min(sizes[Math.min(fetched, sizes.length - 1)], Math.floor((left - 20) / RULES.each)));
+  // near the end of the shift there is no time to fill a van
+  return size + Math.max(0, Math.min(room, Math.ceil((left - size * RULES.each) / RULES.eachExtra)));
 }
 
 /** One working day: collect a few packages at one address, take each to its own, in any order, and repeat until the time is up. */
@@ -108,8 +109,8 @@ export class Shift {
   held = 0;
   at: Job | null = null;
   readonly day: number;
-  /** From the workshop: how much of a knock reaches the packages, and how many more there are in a round. */
-  private fittings: { care: number; room: number };
+  /** From the car and the workshop: how much of a knock reaches the packages, how many more there are in a round, and how much weight fills it. */
+  private fittings: { care: number; room: number; space?: number };
   /** What the boss wants today, and whether it is done. */
   readonly request: Request | null;
   requested = false;
@@ -126,7 +127,7 @@ export class Shift {
   private next: { near: Stop; work: Generator<void, Job[]>; jobs: Job[] | null; wait: number } | null = null;
 
   /** Starts with the first packages already in the car. day: the first is 1, and later days are harder. */
-  constructor(world: World, depot: { x: number; z: number }, day = 1, fittings = { care: 1, room: 0 }, friends: Friends = {}) {
+  constructor(world: World, depot: { x: number; z: number }, day = 1, fittings: { care: number; room: number; space?: number } = { care: 1, room: 0 }, friends: Friends = {}) {
     this.fittings = fittings;
     this.friends = friends;
     this.request = requestOf(day, fittings.room);
@@ -139,7 +140,8 @@ export class Shift {
 
   /** Where to go now. */
   get target(): Stop { return this.stopOf(this.job); }
-  get load() { return this.phase === 'deliver' ? Math.min(1, this.jobs.reduce((sum, j) => sum + j.item.weight, 0)) : 0; }
+  get load() { return this.phase === 'deliver' ? Math.min(1, this.jobs.reduce((sum, j) => sum + j.item.weight, 0) / this.space) : 0; }
+  private get space() { return this.fittings.space ?? 1; }
   /** How much of the boss's request is done. */
   get asked() { return this.request ? doneOf(this.request.kind, this) : 0; }
   stopOf(job: Job): Stop { return this.phase === 'collect' ? job.from! : job.to; }
@@ -200,12 +202,12 @@ export class Shift {
     for (const job of broken) this.finish(job, true);
   }
 
-  /** One route every tenth of a second. */
+  /** One route every tenth of a second, or more often when there are many to work out. */
   private prepare(dt: number) {
     const near = this.jobs[0].to, way = Math.hypot(near.x - this.car.x, near.z - this.car.z);
     this.next ??= { near, work: this.nextRound(near, true, this.left - way / 8), jobs: null, wait: 0.5 };
     if (this.next.jobs || (this.next.wait -= dt) > 0) return;
-    this.next.wait = 0.1;
+    this.next.wait = this.fittings.room > 1 ? 0.04 : 0.1;
     const step = this.next.work.next();
     if (step.done) this.next.jobs = step.value;
   }
@@ -249,6 +251,7 @@ export class Shift {
     const guest = yield* this.guest(start, size > 1 ? RULES.first : RULES.deliver, collect);
     let best: { stops: Stop[]; tour: Tour } | null = null;
     // a few tries: the way past all of them should not be much too long
+    const enough = RULES.tour * Math.max(1, size - extra) + RULES.tourExtra * Math.min(extra, size - 1);
     for (let tries = 0; tries < 4; tries++) {
       const stops: Stop[] = [guest ?? (yield* this.pick(start, size > 1 ? RULES.first : RULES.deliver, RULES.longest))];
       while (stops.length < size) {
@@ -257,7 +260,7 @@ export class Shift {
       }
       const tour = yield* this.tour(start, stops);
       if (tour && (!best || tour.seconds < best.tour.seconds)) best = { stops, tour };
-      if (best && (size === 1 || best.tour.seconds < RULES.tour * size)) break;
+      if (best && (size === 1 || best.tour.seconds < enough)) break;
     }
     if (!best) throw new Error('no way past all the addresses');
     const visits = guest ? this.friends[guest.regular!] ?? 0 : 0, items = this.items(size, guest && order(regular(guest.regular!), visits, this.world.random)), { stops, tour } = best;
@@ -293,7 +296,7 @@ export class Shift {
   private items(size: number, first: ItemId | null = null): Item[] {
     for (let tries = 0; ; tries++) {
       const left = [...ITEMS], items = Array.from({ length: size }, (_, i) => left.splice(i === 0 && first ? left.findIndex((o) => o.id === first) : Math.floor(this.world.random() * left.length), 1)[0]);
-      if (size === 1 || tries > 20 || items.reduce((sum, i) => sum + i.weight, 0) <= 1) return items;
+      if (size === 1 || tries > 20 || items.reduce((sum, i) => sum + i.weight, 0) <= this.space) return items;
     }
   }
 

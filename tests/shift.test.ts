@@ -114,11 +114,29 @@ test('later days bring more packages at once, but not near the end of a shift', 
 
 test('a roof rack adds one package to every round, and padded boxes soften a crash', () => {
   assert.deepEqual([[1, 0, 480], [2, 0, 480], [3, 1, 480], [3, 1, 120], [3, 1, 30]].map(([day, n, left]) => roundSize(day, n, left, 1)), [2, 3, 4, 2, 1]);
+  // a large van with a rack: six in the morning, and fewer when the day ends
+  assert.deepEqual([[1, 0, 480], [2, 0, 480], [3, 1, 480], [3, 1, 240], [3, 1, 120], [3, 1, 80]].map(([day, n, left]) => roundSize(day, n, left, 3)), [4, 5, 6, 4, 2, 1]);
   const s = new Shift(world(4), { x: 0, z: 0 }, 3, { care: 0.5, room: 1 }), t = start(4, 3);
   assert.deepEqual(s.jobs.map((j) => j.number), [1, 2, 3]);
   for (const j of [...s.jobs, ...t.jobs]) j.item = ITEMS[0];
   s.hit(12); t.hit(12);
   assert.ok(Math.abs((1 - s.jobs[0].condition) * 2 - (1 - t.jobs[0].condition)) < 1e-9);
+});
+
+test('a van carries more, and does not feel full so soon', () => {
+  for (let seed = 1; seed < 12; seed++) {
+    const van = new Shift(world(seed), { x: 0, z: 0 }, 3, { care: 1, room: 3, space: 3 });
+    for (const j of [...van.jobs]) run(van, 1, { x: j.to.x, z: j.to.z, speed: 0 });
+    run(van, 1, parked(van));
+    assert.equal(van.phase, 'deliver');
+    assert.deepEqual(van.jobs.map((j) => j.number), [1, 2, 3, 4, 5, 6]);
+    assert.equal(new Set(van.jobs.map((j) => j.item.id)).size, 6, 'six different things');
+    const weight = van.jobs.reduce((sum, j) => sum + j.item.weight, 0);
+    assert.ok(weight <= 3 && Math.abs(van.load - weight / 3) < 1e-9);
+    // each of the extra ones is close to another
+    const near = van.jobs.filter((j) => van.jobs.some((o) => o !== j && Math.hypot(o.to.x - j.to.x, o.to.z - j.to.z) < 340));
+    assert.ok(near.length >= 4, `${near.length} close together`);
+  }
 });
 
 test('several packages can be delivered in any order', () => {

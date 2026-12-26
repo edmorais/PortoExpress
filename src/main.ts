@@ -3,6 +3,7 @@ import { CameraRig } from './camera.ts';
 import { Autopilot } from './car/autopilot.ts';
 import { CarModel } from './car/model.ts';
 import { Car } from './car/physics.ts';
+import { IDS, VEHICLES, type VehicleId } from './car/vehicles.ts';
 import { City, SAFE_DISTANCE } from './city/city.ts';
 import { Ground } from './city/ground.ts';
 import { keepFlatFast } from './city/facades.ts';
@@ -36,13 +37,13 @@ import { Parked } from './traffic/parked.ts';
 import { knock, Traffic } from './traffic/traffic.ts';
 import { address, money, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap, type Goal } from './ui/cityMap.ts';
-import { announce, onBoard, fillWords, notice, showResults, showShift, showSpeed, showStreet, showCustomers, showTime, showWorkshop } from './ui/hud.ts';
+import { announce, onBoard, fillWords, notice, showGarage, showResults, showShift, showSpeed, showStreet, showCustomers, showTime, showWorkshop } from './ui/hud.ts';
 import { Marker } from './ui/marker.ts';
 import { afterShift, counts, NOTHING, readProgress, writeProgress, type Progress } from './game/progress.ts';
 import { Gps } from './game/gps.ts';
 import { readFriends, type RegularId } from './game/regulars.ts';
 import { comments, goodMorning, splash, Talking } from './ui/talk.ts';
-import { buy, canBuy, fit, readOwned, UPGRADES, type UpgradeId } from './game/upgrades.ts';
+import { buy, buyVan, canBuy, canBuyAny, canBuyVan, drive, fit, mayDrive, MOST_ROOM, readOwned, type UpgradeId } from './game/upgrades.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 120;
@@ -55,17 +56,19 @@ function remember(key: string, value: string) { try { localStorage.setItem(key, 
 
 const params = new URLSearchParams(location.search);
 let progress = readProgress(recall('progress'), recall('best'));
-/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1 and ?regulars=4 or graca2,bia5 try things out. Nothing is saved then. */
-const trial = ['day', 'savings', 'upgrades', 'regulars'].some((key) => params.has(key));
+/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1, ?car=city, hatch, estate, van or bigVan and ?regulars=4 or graca2,bia5 try things out. Nothing is saved then. */
+const trial = ['day', 'savings', 'upgrades', 'regulars', 'car'].some((key) => params.has(key));
 if (trial) {
   const number = (key: string, otherwise: number) => (params.has(key) ? Math.max(0, Number(params.get(key)) || 0) : otherwise);
   progress = { ...progress, days: Math.max(1, Math.floor(number('day', progress.days + 1))) - 1, savings: number('savings', progress.savings), upgrades: params.has('upgrades') ? readOwned(params.get('upgrades')!) : progress.upgrades, regulars: params.has('regulars') ? readFriends(params.get('regulars')!) : progress.regulars };
+  const id = IDS.find((v) => v === params.get('car'));
+  if (id) progress = { ...progress, vehicle: id, vans: mayDrive(progress, id) ? progress.vans : [...progress.vans, id] };
 }
 const day = () => progress.days + 1;
-let fittings = fit(progress.upgrades);
+let fittings = fit(progress.upgrades, progress.vehicle);
 function keep(p: Progress) {
   progress = p;
-  fittings = fit(p.upgrades);
+  fittings = fit(p.upgrades, p.vehicle);
   if (!trial) remember('progress', writeProgress(p));
 }
 /** The button that starts again from the first day was pressed once. */
@@ -123,7 +126,7 @@ async function start() {
     file('streets.json').then((r) => r.json() as Promise<StreetData>),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), roads = new Roads(roadData, manifest.classes, terrain, water);
-  const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit), markers = Array.from({ length: Math.max(...RULES.rounds.flat()) + 1 }, () => new Marker());
+  const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit), markers = Array.from({ length: Math.max(...RULES.rounds.flat()) + MOST_ROOM }, () => new Marker());
   const surfaces = new Ground(manifest.tileSize, terrain, water, roads), city = new City(scene, manifest, terrain, surfaces, VIEW_DISTANCE);
   const land = new Mesh(terrain.far(), farLandMaterial);
   land.renderOrder = 11;
@@ -305,7 +308,7 @@ async function start() {
   const choice = () => shift?.phase === 'deliver' && shift.jobs.length > 1;
   /** Points the arrow at another package, if a key for it was pressed. */
   function choose() {
-    const number = (['one', 'two', 'three', 'four'] as const).findIndex((a) => input.pressed.has(a)) + 1;
+    const number = (['one', 'two', 'three', 'four', 'five', 'six'] as const).findIndex((a) => input.pressed.has(a)) + 1;
     if (!choice() || (!number && !input.pressed.has('next'))) return false;
     shift!.choose(number || undefined);
     return true;
@@ -322,7 +325,7 @@ async function start() {
   const gps = new Gps((a, b) => roads.plan(a, b));
   const talking = new Talking(() => speaker.jingle('talk'));
   /** What was bought since the last shift. */
-  let bought: UpgradeId[] = [];
+  let bought: Parameters<typeof goodMorning>[1] = [];
   /** The regular customer who waits at the door. */
   let host: { id: RegularId; person: Person | null; wait: number } | null = null;
   function welcome(dt: number) {
@@ -360,7 +363,7 @@ async function start() {
     arranged = arrangement();
     target = shift && shift.phase !== 'over' ? shift.target : null;
     car.load = shift?.load ?? 0;
-    model.carry(fittings.room > 0, shift?.phase === 'deliver' ? shift.jobs.length : 0);
+    model.carry(shift?.phase === 'deliver' ? shift.jobs.length : 0);
     const places = goals();
     for (const [i, m] of markers.entries()) {
       m.root.visible = i < places.length;
@@ -385,13 +388,36 @@ async function start() {
     speaker.jingle('over');
   }
 
-  /** Puts what was bought into the car. */
+  /** Gets into the car or van that was chosen, and puts in what was bought. */
   function refit() {
+    const vehicle = VEHICLES[progress.vehicle];
+    car.vehicle = vehicle;
+    rig.seat = vehicle.view;
+    [me.wide, me.long] = vehicle.body;
+    if (model.id !== vehicle.id) model.change(vehicle.id);
     Object.assign(car.tune, { power: fittings.power, topSpeed: fittings.topSpeed, grip: fittings.grip, braking: fittings.braking });
-    model.carry(fittings.room > 0, 0);
+    model.fit(progress.upgrades);
+    model.carry(0);
     if (!fittings.gps) gps.update(0, car, null);
   }
   refit();
+  /** The car or van that the menus describe. */
+  let look = progress.vehicle;
+  /** Shows another one, and takes it if it is the player's. */
+  function pick(id: VehicleId) {
+    look = id;
+    if (mayDrive(progress, id) && id !== progress.vehicle) { keep(drive(progress, id)); refit(); }
+    words();
+    opened()?.querySelector<HTMLElement>(`[data-car=${id}]`)?.focus();
+  }
+  function purchaseVan(id: VehicleId) {
+    if (!canBuyVan(progress, id)) return;
+    keep(buyVan(progress, id));
+    if (id === 'van' || id === 'bigVan') bought.push(id);
+    refit();
+    speaker.jingle('delivered');
+    pick(id);
+  }
   /** The menu from which the workshop was opened. */
   let cameFrom = 'menu';
   function purchase(id: UpgradeId) {
@@ -406,7 +432,7 @@ async function start() {
   }
 
   const actions: Record<string, () => void> = {
-    workshop: () => { cameFrom = opened()?.id ?? 'menu'; showWorkshop(progress); open('shop'); },
+    workshop: () => { cameFrom = opened()?.id ?? 'menu'; look = progress.vehicle; showGarage(progress, look); showWorkshop(progress); open('shop'); },
     customers: () => { cameFrom = opened()?.id ?? 'menu'; showCustomers(progress); open('customers'); },
     back: () => open(cameFrom),
     resume, shift: startShift, end: endShift,
@@ -417,7 +443,7 @@ async function start() {
       words();
     },
     reset: () => {
-      if (sure) { keep(NOTHING); refit(); bought = []; }
+      if (sure) { keep(NOTHING); look = NOTHING.vehicle; refit(); bought = []; }
       sure = !sure;
       words();
       if (!sure) document.querySelector<HTMLElement>('#start .main')!.focus();
@@ -425,9 +451,11 @@ async function start() {
     sound: () => { speaker.next(); remember('volume', String(speaker.level)); words(); },
   };
   document.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-place], [data-buy]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-place], [data-buy], [data-car], [data-van]');
     if (!b || performance.now() - openedAt < 350) return; // not a key pressed for driving
     if (b.dataset.buy) purchase(b.dataset.buy as UpgradeId);
+    else if (b.dataset.car) pick(b.dataset.car as VehicleId);
+    else if (b.dataset.van) purchaseVan(b.dataset.van as VehicleId);
     else if (b.dataset.place) goTo(b.dataset.place);
     else actions[b.dataset.do!]();
   });
@@ -445,9 +473,10 @@ async function start() {
     document.body.classList.toggle('known', progress.days > 0);
     $('so-far').textContent = progress.days ? [t.day(day()), t.savings(money(progress.savings)), ...(progress.best ? [t.best(money(progress.best))] : [])].join(' · ') : '';
     for (const b of document.querySelectorAll<HTMLElement>('[data-do=reset]')) { b.hidden = !progress.days; b.textContent = sure ? t.resetSure : t.reset; }
-    const ready = UPGRADES.some((u) => canBuy(progress, u.id));
+    const ready = canBuyAny(progress);
     for (const b of document.querySelectorAll('[data-do=workshop]')) b.textContent = ready ? t.workshopReady : t.workshop;
     if ($('savings').textContent) $('savings').textContent = t.savings(money(progress.savings));
+    showGarage(progress, look);
     if (opened()?.id === 'shop') showWorkshop(progress);
     talking.again();
     for (const b of document.querySelectorAll('[data-do=sound]')) b.textContent = text().sound(text().volumes[speaker.level]);

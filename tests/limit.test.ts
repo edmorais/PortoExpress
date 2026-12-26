@@ -8,9 +8,12 @@ import { Streets } from '../src/game/streets.ts';
 import { LANDMARKS, PLACES, position } from '../src/places.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 import { Car, TUNING } from '../src/car/physics.ts';
+import { IDS, VEHICLES } from '../src/car/vehicles.ts';
 import { fit, readOwned } from '../src/game/upgrades.ts';
 
-const FASTEST = fit(readOwned('all'));
+/** Everything from the workshop, in the fastest of them, the smallest and the largest. */
+const CARS = (['estate', 'city', 'bigVan'] as const).map((id) => ({ vehicle: VEHICLES[id], tune: fit(readOwned('all'), id) }));
+assert.equal(Math.max(...IDS.map((id) => VEHICLES[id].topSpeed)), VEHICLES.estate.topSpeed);
 
 const line = limit.line, DT = 1 / 120;
 const corners: [number, number][] = [];
@@ -56,9 +59,10 @@ test('no car gets through at the end of a road, however fast', () => {
     for (let k = 1; k < 8; k++) path.push([bx + ((bx - ax) / d) * 10 * k, bz + ((bz - az) / d) * 10 * k]);
     const height = roads.nearest(...path[0], 12)?.y;
     let least = Infinity;
-    for (const side of [-1, 1]) {
-      const pilot = new Autopilot(path, TUNING.topSpeed * FASTEST.topSpeed), car = new Car();
-      Object.assign(car.tune, FASTEST); // with everything from the workshop
+    for (const [side, { vehicle, tune }] of [[-1, CARS[0]], [1, CARS[0]], [runs % 8 < 4 ? 1 : -1, CARS[1]], [runs % 8 < 4 ? -1 : 1, CARS[2]]] as const) {
+      const pilot = new Autopilot(path, TUNING.topSpeed * tune.topSpeed), car = new Car();
+      car.vehicle = vehicle;
+      Object.assign(car.tune, tune);
       car.place(...pilot.start, pilot.startYaw, height);
       car.vx = -Math.sin(car.yaw) * 15; car.vz = -Math.cos(car.yaw) * 15;
       runs++;
@@ -117,7 +121,7 @@ test('there is no way out between the roads either', () => {
     shut.fill(0);
     for (const [tx, tz, tile] of tiles) {
       if (Math.abs(tx - ix) > 1 || Math.abs(tz - iz) > 1) continue;
-      const w = tile.walls, ox = (tx + 0.5) * size - x0, oz = (tz + 0.5) * size - z0, r = TUNING.radius;
+      const w = tile.walls, ox = (tx + 0.5) * size - x0, oz = (tz + 0.5) * size - z0, r = VEHICLES.city.radius;
       for (let o = 0; o < w.length; o += 6) {
         const ax = ox + w[o] * UNIT, az = oz + w[o + 1] * UNIT, bx = ox + w[o + 2] * UNIT, bz = oz + w[o + 3] * UNIT;
         if (Math.max(ax, bx) < -r || Math.min(ax, bx) > side + r || Math.max(az, bz) < -r || Math.min(az, bz) > side + r) continue;

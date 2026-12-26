@@ -3,10 +3,12 @@ import { address, clock, distance, money, price, percent, talk, text, type Langu
 import type { Text } from '../text/en.ts';
 import type { Device } from '../input.ts';
 import type { Progress } from '../game/progress.ts';
-import { canBuy, priceOf, UPGRADES } from '../game/upgrades.ts';
+import { canBuy, canBuyVan, fit, mayDrive, priceOf, UPGRADES } from '../game/upgrades.ts';
+import { IDS, ratings, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import { verdict } from '../game/boss.ts';
 import { PARTS, REGULARS } from '../game/regulars.ts';
 import { face } from './faces.ts';
+import { picture } from './pictures.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const shown = new Map<string, string>();
@@ -113,9 +115,45 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
   }
 }
 
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), { textContent: words }, props);
+
+/** The cars and vans to choose from: on the start screen those that the player may drive, and in the workshop also the vans that are
+ *  for sale. look: the one to describe. The buttons say which one they are in data-car, and which van they buy in data-van. */
+export function showGarage(p: Progress, look: VehicleId) {
+  const t = text();
+  for (const garage of document.querySelectorAll<HTMLElement>('.garage')) {
+    const all = garage.classList.contains('all'), id = all || mayDrive(p, look) ? look : p.vehicle, about = garage.querySelector('.about')!;
+    const list = IDS.filter((v) => all || mayDrive(p, v)), tall = Math.max(...list.map((v) => VEHICLES[v].roof)) + 0.3;
+    garage.querySelector('.cars')!.replaceChildren(...list.map((v) => {
+      const b = make('button'), mine = mayDrive(p, v);
+      b.dataset.car = v;
+      b.innerHTML = picture(v, tall, p.upgrades);
+      b.append(make('b', t.vehicles[v].name));
+      if (all) b.append(make('small', mine ? (v === p.vehicle ? t.inUse : '') : price(VEHICLES[v].price)));
+      b.ariaPressed = String(v === id);
+      b.classList.toggle('locked', !mine);
+      return b;
+    }));
+    const marks = make('dl'), scores = ratings(VEHICLES[id]);
+    for (const k of ['power', 'turning', 'care'] as const) {
+      const bar = make('dd', '', { className: 'trust', role: 'img', ariaLabel: t.marks(scores[k], 5) });
+      for (let i = 0; i < 5; i++) bar.append(make('i', '', { className: i < scores[k] ? 'known' : '' }));
+      marks.append(make('dt', t[k]), bar);
+    }
+    const words = make('div');
+    words.append(make('p', t.vehicles[id].what), make('p', t.takes(Math.max(...RULES.rounds.flat()) + fit(p.upgrades, id).room), { className: 'takes' }));
+    about.replaceChildren(words, marks);
+    if (!mayDrive(p, id)) {
+      const b = make('button', t.buy(price(VEHICLES[id].price)), { disabled: !canBuyVan(p, id) });
+      b.dataset.van = id;
+      about.append(b);
+    }
+  }
+}
+
 /** The list of upgrades. The buttons say what they buy in data-buy. */
 export function showWorkshop(p: Progress) {
-  const t = text(), make = <K extends keyof HTMLElementTagNameMap>(tag: K, words: string, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), { textContent: words }, props);
+  const t = text();
   $('shop-savings').textContent = t.savings(money(p.savings));
   $('shop-list').replaceChildren(...UPGRADES.map(({ id, prices }) => {
     const row = document.createElement('li'), { name, what } = t.upgrades[id], level = p.upgrades[id] ?? 0, cost = priceOf(p.upgrades, id);

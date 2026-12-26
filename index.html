@@ -30,6 +30,8 @@
           <li><b id="other-0-number" class="number"></b><span id="other-0-where"></span><strong id="other-0-time"></strong></li>
           <li><b id="other-1-number" class="number"></b><span id="other-1-where"></span><strong id="other-1-time"></strong></li>
           <li><b id="other-2-number" class="number"></b><span id="other-2-where"></span><strong id="other-2-time"></strong></li>
+          <li><b id="other-3-number" class="number"></b><span id="other-3-where"></span><strong id="other-3-time"></strong></li>
+          <li><b id="other-4-number" class="number"></b><span id="other-4-where"></span><strong id="other-4-time"></strong></li>
         </ul>
         <p id="switch"></p>
       </div>
@@ -64,6 +66,7 @@
     <p id="so-far"></p>
     <ol id="how"></ol>
     <p class="controls"></p>
+    <section class="garage" aria-labelledby="start-garage"><h2 id="start-garage" data-t="garage"></h2><div class="cars" role="group" aria-labelledby="start-garage"></div><div class="about" role="status"></div></section>
     <button data-do="shift" class="main" data-t="startShift" autofocus></button>
     <div class="pair"><button data-do="workshop"></button><button data-do="customers" data-t="customers"></button></div>
     <div class="pair three"><button data-do="free" data-t="freeDrive"></button><button data-do="sound"></button><button data-do="language" data-t="other"></button></div>
@@ -106,6 +109,7 @@
   <!-- data-back: Escape goes back to the menu before it -->
   <dialog id="shop" data-back aria-labelledby="shop-title">
     <header><h1 id="shop-title" data-t="workshop"></h1><p id="shop-savings" role="status"></p></header>
+    <section class="garage all" aria-labelledby="shop-garage"><h2 id="shop-garage" data-t="garageAll"></h2><div class="cars" role="group" aria-labelledby="shop-garage"></div><div class="about" role="status"></div></section>
     <ul id="shop-list"></ul>
     <button data-do="back" class="main" data-t="back" autofocus></button>
   </dialog>

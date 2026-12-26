@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Autopilot } from '../src/car/autopilot.ts';
 import { Car } from '../src/car/physics.ts';
+import { VEHICLES, type VehicleId } from '../src/car/vehicles.ts';
+import { fit } from '../src/game/upgrades.ts';
 import { Shift, seeded, type World } from '../src/game/shift.ts';
 import { Streets } from '../src/game/streets.ts';
 import { DEPOT, LANDMARKS, position } from '../src/places.ts';
@@ -16,6 +18,14 @@ import { ground, limit, manifest, roads, walls } from './city.ts';
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
 const world = (seed: number): World => ({ stops: streets.stops, landmarks: streets.landmarks, plan: (a, b) => roads.plan(a, b), random: seeded(seed) });
 
+/** A new car or van, as it leaves the garage. */
+function take(id: VehicleId) {
+  const car = new Car(), { power, topSpeed, grip, braking } = fit({}, id);
+  car.vehicle = VEHICLES[id];
+  Object.assign(car.tune, { power, topSpeed, grip, braking });
+  return car;
+}
+
 test('every address is beside its own street, on roads that lead everywhere', () => {
   assert.ok(streets.stops.length > 5000, `${streets.stops.length} addresses`);
   assert.equal(streets.landmarks.length, LANDMARKS.length);
@@ -25,12 +35,12 @@ test('every address is beside its own street, on roads that lead everywhere', ()
   assert.equal(wrong.length, 0);
 });
 
-test('the computer can work a shift', () => {
+test('the computer can work a shift, with every car and van', () => {
   const lines: string[] = [], bad: number[] = [];
-  for (const [seed, cruise] of [[1, 14], [2, 14], [3, 14], [4, 19], [5, 19], [6, 11]]) {
-    const car = new Car(), depot = position(DEPOT, manifest.origin), p = roads.nearest(depot.x, depot.z, 60, true)!;
+  for (const [seed, cruise, id, day] of [[1, 14, 'hatch', 1], [2, 14, 'hatch', 1], [3, 14, 'hatch', 1], [4, 19, 'hatch', 1], [5, 19, 'hatch', 1], [6, 11, 'hatch', 1], [7, 17, 'city', 3], [8, 17, 'estate', 3], [9, 17, 'van', 3], [10, 17, 'bigVan', 3]] as const) {
+    const car = take(id), depot = position(DEPOT, manifest.origin), p = roads.nearest(depot.x, depot.z, 60, true)!;
     car.place(p.x, p.z, Math.atan2(-p.dx, -p.dz), p.y);
-    const shift = new Shift(world(seed), car);
+    const shift = new Shift(world(seed), car, day, fit({}, id));
     let pilot: Autopilot | null = null, target = null, slowest = 0, since = 0, distance = 0, longest = 0;
     for (let t = 0; shift.phase !== 'over' && t < 1200; t += 1 / 120) {
       if (shift.target !== target) {
@@ -47,7 +57,7 @@ test('the computer can work a shift', () => {
       distance += Math.abs(car.speed) / 120;
       if (t - since > 400) { lines.push(`  stuck at ${car.x.toFixed(0)},${car.z.toFixed(0)} on the way to ${address(target)} (${target.x},${target.z})`); break; }
     }
-    lines.push(`shift ${seed}, up to ${(cruise * 3.6).toFixed(0)} km/h: €${shift.money.toFixed(2)}, ${shift.results.length} packages, ${(distance / 1000).toFixed(1)} km, choosing a package ${longest.toFixed(0)} ms, route ${slowest.toFixed(0)} ms`);
+    lines.push(`shift ${seed}, ${id}, up to ${(cruise * 3.6).toFixed(0)} km/h: €${shift.money.toFixed(2)}, ${shift.results.length} packages, ${(distance / 1000).toFixed(1)} km, choosing a package ${longest.toFixed(0)} ms, route ${slowest.toFixed(0)} ms`);
     for (const { job, pay, tip } of shift.results) lines.push(`    ${job.item.id} to ${address(job.to)}: ${(job.metres / 1000).toFixed(1)} km, ${job.left.toFixed(0)} of ${job.limit} s left, ${(job.condition * 100).toFixed(0)}%, €${pay.toFixed(2)} + ${tip.toFixed(2)}`);
     if (shift.phase !== 'over' || shift.results.length < 2) bad.push(seed);
   }
@@ -73,11 +83,11 @@ test('packages arrive in time through traffic, even without overtaking', () => {
   };
   const lines: string[] = [];
   let packages = 0, late = 0, whole = 0;
-  for (const [seed, cruise] of [[1, 14], [2, 14], [3, 17], [4, 17]]) {
-    const car = new Car(), p = roads.nearest(depot.x, depot.z, 60, true)!, random = seeded(seed);
+  for (const [seed, cruise, id, day] of [[1, 14, 'hatch', 1], [2, 14, 'hatch', 1], [3, 17, 'hatch', 1], [4, 17, 'hatch', 1], [5, 15, 'van', 3], [6, 15, 'bigVan', 3]] as const) {
+    const car = take(id), p = roads.nearest(depot.x, depot.z, 60, true)!, random = seeded(seed);
     car.place(p.x, p.z, Math.atan2(-p.dx, -p.dz), p.y);
-    const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8 }, look = () => Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz });
-    const shift = new Shift(world(seed), car), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [depot]);
+    const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: car.vehicle.body[1], wide: car.vehicle.body[0] }, look = () => Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz });
+    const shift = new Shift(world(seed), car, day, fit({}, id)), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [depot]);
     traffic.most = 60; traffic.fill(look()); traffic.clear(car.x, car.z, 9);
     let pilot: Autopilot | null = null, target = null, hits = 0, was = 0, waited = 0, standing = 0;
     for (let i = 0; shift.phase !== 'over' && i < 120 * 1000; i++) {
@@ -96,7 +106,7 @@ test('packages arrive in time through traffic, even without overtaking', () => {
       shift.update(1 / 120, car);
       if (i % 4 === 3) { traffic.step(1 / 30, look(), (x, _, z) => Math.hypot(x - car.x, z - car.z) < 130); parked.update(car.x, car.z, 1); }
     }
-    lines.push(`shift ${seed}, up to ${(cruise * 3.6).toFixed(0)} km/h: €${shift.money.toFixed(2)}, ${shift.results.length} packages, ${hits} bumps, ${waited.toFixed(0)} s behind others`);
+    lines.push(`shift ${seed}, ${id}, up to ${(cruise * 3.6).toFixed(0)} km/h: €${shift.money.toFixed(2)}, ${shift.results.length} packages, ${hits} bumps, ${waited.toFixed(0)} s behind others`);
     for (const { job } of shift.results) { packages++; if (job.left < 0) late++; whole += job.condition; lines.push(`    ${job.item.id}: ${(job.metres / 1000).toFixed(1)} km, ${job.left.toFixed(0)} of ${job.limit} s left, ${(job.condition * 100).toFixed(0)}%`); }
   }
   console.log(`${lines.join('\n')}\n${packages} packages, ${late} late, ${((100 * whole) / packages).toFixed(0)}% whole`);

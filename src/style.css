@@ -60,7 +60,7 @@ dialog::backdrop { background: rgb(43 36 48 / .5); overflow: hidden; overscroll-
 dialog h1 { font-size: 1.6rem; line-height: 1.2; }
 dialog h2 { margin: 1.25rem 0 .5rem; font-size: 1rem; }
 dialog button { margin-top: .6rem; }
-#start { width: min(36rem, 92vw); }
+#start { width: min(44rem, 92vw); }
 #start h1 { font-size: 3rem; line-height: 1; }
 #start::backdrop { background: linear-gradient(rgb(43 36 48 / .15), rgb(43 36 48 / .5)); }
 #tagline { margin-top: .5rem; font-size: 1.1rem; text-wrap: balance; }
@@ -79,7 +79,7 @@ body.in-shift .when-free, body:not(.in-shift) .when-shift { display: none; }
 #big-map header button { width: auto; margin: 0; }
 #map-view { width: 100%; height: 100%; min-height: 0; border-radius: .5rem; }
 #map-hint { font-size: .9rem; }
-#shop { width: min(44rem, 94vw); }
+#shop { width: min(48rem, 94vw); }
 #shop header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 #shop-savings { font-size: 1.25rem; font-weight: 700; color: var(--go); }
 #shop-list { list-style: none; margin: 1rem 0 0; padding: 0; }
@@ -91,6 +91,22 @@ body.in-shift .when-free, body:not(.in-shift) .when-shift { display: none; }
 #shop-list .fitted { font-weight: 600; color: var(--go); }
 #shop-list button:not(:disabled) { background: var(--go); color: #fff; font-weight: 600; }
 button:disabled { opacity: .65; cursor: default; border-color: transparent; }
+.garage { margin-top: 1rem; }
+.garage h2 { margin: 0 0 .4rem; }
+.cars { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .5rem; }
+.cars button { display: grid; justify-items: center; align-content: start; margin: 0; padding: .35rem .35rem .45rem; background: #f7e8d0; line-height: 1.2; }
+.cars svg { width: 100%; max-width: 11rem; }
+.cars small { min-height: 1.2em; font-size: .85rem; }
+.cars .locked svg { opacity: .6; }
+.cars .locked small { font-weight: 600; color: var(--go); }
+.cars button[aria-pressed=true] { background: #fffdf8; border-color: var(--go); box-shadow: inset 0 0 0 1px var(--go); }
+.about { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1.5rem; align-items: center; margin-top: .6rem; font-size: .95rem; }
+.about .takes { margin-top: .15rem; font-weight: 600; color: var(--go); }
+.all .about { grid-template-columns: 1fr auto auto; min-height: 6rem; }
+.about button { width: auto; margin: 0; }
+.about button:not(:disabled) { background: var(--go); color: #fff; font-weight: 600; }
+.about dl { display: grid; grid-template-columns: auto auto; gap: .2rem .75rem; align-items: center; font-size: .9rem; }
+.about dd { margin: 0; }
 #customers { width: min(52rem, 94vw); }
 #customers-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); gap: .75rem; }
 #customers-list li { display: grid; grid-template-columns: 4.5rem 1fr; gap: .85rem; align-items: start; padding: .75rem; border-radius: .75rem; background: #f7e8d0; }
@@ -114,6 +130,9 @@ th:last-child, td:last-child { padding-right: 0; text-align: right; white-space:
 .pair.three { grid-template-columns: repeat(3, 1fr); }
 button { width: 100%; padding: .65rem .75rem; border: 2px solid transparent; border-radius: .5rem; background: #f0dfc6; color: inherit; font: inherit; cursor: pointer; }
 button.main { margin-top: 1rem; background: var(--accent); color: #fff; font-weight: 600; }
+/* always in sight, also when the menu is higher than the screen */
+#start .main, #shop .main { position: sticky; bottom: 0; z-index: 1; }
+#shop .main { box-shadow: 0 1rem 0 .5rem var(--paper); }
 button:hover { border-color: var(--accent); }
 button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 #credit { position: fixed; right: .5rem; bottom: .35rem; font-size: .75rem; padding: .1rem .4rem; border-radius: .25rem; background: rgb(255 246 233 / .8); }
@@ -122,4 +141,5 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 /* no room between the two cards at the top: between the map and the speed instead */
 @media (max-width: 74rem) { #talk { top: auto; bottom: 2.25rem; left: 15.5rem; right: 9.5rem; } #hud:has(#talk:not([hidden])) #hint { visibility: hidden; } }
 /* those who have worked before know how it goes */
-@media (max-height: 42rem) { body.known #how { display: none; } }
+@media (max-height: 52rem) { body.known #how { display: none; } }
+@media (max-width: 40rem) { .about, .all .about { grid-template-columns: 1fr; } }

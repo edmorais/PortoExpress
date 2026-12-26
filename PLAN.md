@@ -1,10 +1,10 @@
 # Porto Express: game plan
 
-Status, 26 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. He approved the bridges over the Douro too. The final hatchback is what is left of stage 6.
+Status, 26 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. The bridges over the Douro are approved too. The final hatchback is built. After seeing it, Eduardo asked for two more cars to choose from and for vans to buy. Those are built too, and Eduardo moved on after seeing them. They were the last part of stage 6. Stage 7, the release, has begun.
 
 ## The game
 
-You drive a small 1990s-style hatchback around the real street plan of Porto and deliver packages against the clock. The skill is knowing the city: you choose the route, learn the shortcuts and, later, plan the order of several deliveries.
+You drive a small 1990s-style car, and later perhaps a van, around the real street plan of Porto and deliver packages against the clock. The skill is knowing the city: you choose the route, learn the shortcuts and, later, plan the order of several deliveries.
 
 ## Decisions
 
@@ -21,7 +21,7 @@ You drive a small 1990s-style hatchback around the real street plan of Porto and
 | Branding | None anywhere: no clubs, wine houses, shops or car makers |
 | Streets | Real names and one-way directions from OpenStreetMap |
 | Driving | Arcade, with weight. The car handles more heavily when loaded |
-| Vehicle | An original small hatchback in a 1990s style, without copying a real model |
+| Vehicles | Three original cars in a 1990s style to choose from at the start, and two vans to buy. None copies a real model |
 | Camera | Chase view, with a button for the bonnet view |
 | Street life | Moving traffic and pedestrians. Pedestrians always dodge the car |
 | Traffic rules | None enforced. Oncoming traffic is the only risk |
@@ -202,9 +202,11 @@ Several packages at once, upgrades including the GPS, saved progress, free roam,
 | Padded boxes | €60, then €140 | A crash does 35% less damage, then 60% less |
 | Better tyres and brakes | €110, then €220 | At the second level the car stops from 50 km/h in 5.8 m, not 7.1, and turns tighter |
 | Tuned engine | €130, then €260 | At the second level it reaches 50 km/h in 1.5 s, not 2.1. The top speed goes from 146 to 156 km/h |
-| Roof rack | €240 | One more package in every round, 110 to 330 m from another one. The boxes can be seen on the roof |
+| Roof rack | €240 | One more package in every round, 75 to 240 m from another one. The boxes can be seen on the roof |
 
-- **How long it takes:** everything costs €1,250. With the boss's bonuses and the regular customers, that is about 15 days of work at typical speeds, and 22 for a slow driver. The first upgrade is possible after one or two days.
+The figures are for the hatchback. Upgrades fit every car and van, and stay when the player changes.
+
+- **How long it takes:** all upgrades together cost €1,250, without the vans. With the boss's bonuses and the regular customers, that is about 15 days of work at typical speeds, and 22 for a slow driver. The first upgrade is possible after one or two days.
 - **What the rack is worth:** in the model of the third day, at typical speeds, the best order earns about €91 with it and €69 without. With a package as far away as the others it was worth almost nothing, because the drive took too long.
 - **The GPS chooses streets, not the order.** Which package comes next is still up to the player.
 - **Checks:** buying, saving and old saves, how the car drives, the GPS on 35 trips with wrong turns, and that the fastest car cannot break out at any of the 162 road ends. The computer also played whole days with everything fitted, with and without traffic. On built-in Intel graphics the route costs less than 1 ms per frame.
@@ -212,7 +214,7 @@ Several packages at once, upgrades including the GPS, saved progress, free roam,
 **The boss and the regular customers (first version, `src/game/boss.ts` and `src/game/regulars.ts`)**
 
 - **Dona Odete, the boss:** she runs the company from an office with a cat, and talks to the player over the radio. She introduces the first three days, comments on new upgrades, ruined packages and cars in the river, and sums up every day.
-- **Her request:** from the second day on she asks for one thing a day and pays €12 extra for it. It is packages on time, a number of packages, packages without a scratch, or an amount of money, in turns. With a roof rack she asks for more. The display shows how far it is.
+- **Her request:** from the second day on she asks for one thing a day and pays €12 extra for it. It is packages on time, a number of packages, packages without a scratch, or an amount of money, in turns. With a roof rack or a van she asks for more. The display shows how far it is.
 - **Six regular customers:** Dona Graça (Rua de São João), Baltasar (Rua de Fernandes Tomás), Tomé (Rua da Torrinha), Professora Helena (Rua da Constituição), Senhor Quintela (Rua de General Torres, in Gaia) and Bia (Rua do Bonfim). All are invented. Baltasar is in a hurry and tips well, Dona Graça has time, and Senhor Quintela notices every scratch.
 - **Their stories:** each has five parts. A part is told when a package arrives in time and in good condition, and its contents belong to the story. Every part adds 6% to the tip, and the last one comes with a present of €25. After that they still order, and have a few more things to say.
 - **On the street:** they wait at their door, turn towards the car, talk with their hands when it is close, and jump aside like everybody else. They look like their portraits.
@@ -223,7 +225,7 @@ Several packages at once, upgrades including the GPS, saved progress, free roam,
 - **Next:** Eduardo plays some days and judges the prices, the pace and the words. Then stage 6.
 
 ### 6. Landmarks and finish
-The final hatchback, detailed bridges and landmarks, added one area at a time.
+The final cars and vans, detailed bridges and landmarks, added one area at a time.
 **Done when:** each area has been reviewed and approved.
 
 | Area | State |
@@ -233,7 +235,7 @@ The final hatchback, detailed bridges and landmarks, added one area at a time.
 | Stadium and east | Approved |
 | Gaia and Matosinhos | Approved. The riverside looks older now, as Eduardo asked |
 | The other bridges over the Douro | Approved |
-| The final hatchback | To do |
+| The cars and vans | Built. Eduardo moved on after seeing them |
 
 **Historic centre**
 
@@ -297,6 +299,32 @@ The final hatchback, detailed bridges and landmarks, added one area at a time.
 - **Cost:** about 19,000 triangles together, less than 1 MB more to download, and no difference in speed that could be measured on built-in Intel graphics in five places by the river.
 - **Checks:** `tests/river.test.ts` makes sure that every bridge is there, that no house sticks into one, that the river stays free below them, and that a car cannot get onto the two for trains, from hill to hill. A car driven at every foot of every bridge from all sides was stopped each time.
 - **Not done:** the new metro bridge beside Arrábida, which was still being built when the map data was made.
+
+**The cars and vans (`src/car/vehicles.ts`, `shapes.ts` and `shell.ts`)**
+
+- **Three cars to choose from** on the start screen, all free. The player can change between shifts, there or in the workshop. The two vans are sold in the workshop.
+
+| | Price | Packages per round | 0 to 50 km/h | Top speed | Turning circle | What it is like |
+|---|---|---|---|---|---|---|
+| City car | free | up to 3 | 2.0 s | 129 km/h | 5.2 m | Short and nimble. Packages feel every bump |
+| Hatchback | free | up to 3 | 2.1 s | 146 km/h | 6.7 m | A bit of everything. The game starts with it |
+| Estate | free | up to 3 | 2.3 s | 150 km/h | 7.4 m | Long and calm. Packages suffer less |
+| Small van | €280 | up to 4 | 2.5 s | 134 km/h | 7.0 m | One more package, and weight matters less |
+| Large van | €560 | up to 5 | 2.8 s | 124 km/h | 7.9 m | Two more packages. Wide in the old streets |
+
+- **With the roof rack** each takes one more, so the large van can carry six. The extra packages go to places near the others. Keys 5 and 6 choose them.
+- **What they earn:** the computer worked nine shifts of the third day with each, without traffic and without other upgrades. The hatchback made about €96 a shift, the small van €119 and the large van €131. The city car and the estate make about as much as the hatchback, so the choice between the cars is one of taste.
+- **The shapes:** all five are one family: bright red, with grey plastic bumpers, round wheel arches and an aerial. None is a copy of a real one. The city car has round headlights, the others square ones with orange corners. Both vans have two back doors and a big parcel on the side. The hatchback is as big as the old placeholder.
+- **No brand:** where a badge would be there is nothing. The doors carry a small parcel, the mark of the player's little firm, and the number plate says 00-00-PE, for Porto Express.
+- **Lights:** tail lights glow at night and get brighter when braking, and white lights come on in reverse.
+- **The workshop can be seen on all of them:** the second level of tyres brings alloy wheels, the first engine a wider exhaust, and the second a double exhaust and a spoiler on the roof. The rack and its packages were there before, and now sit on the new roof.
+- **Made in code,** so there is nothing more to download. The hatchback has about 4,000 triangles in some 30 pieces. The drawings in the menus are made from the same measurements.
+- **Sound and view:** each engine has its own pitch, and vans rattle like a diesel and have a deeper horn. The camera stands further back behind the vans, and the driver's view is higher.
+- **Speed:** on built-in Intel graphics a frame takes as long with the hatchback or the large van as without it, in three places.
+- **Checks:** `tests/vehicles.test.ts` shoots rays at all five from all sides to find holes, compares their size with the one the physics use, and tries every upgrade. The computer worked shifts with each of them. The estate and the large van also drove through every tunnel, over every bridge and under every overpass. The fastest, the smallest and the largest tried to get out at all 162 road ends.
+- **Narrow streets:** the vans get through wherever the hatchback does. The computer drove 67 tight places to find out. Three spots stop every car, and did so before: at 4814, 3035, at 1372, 1785 and at −2937, −2729.
+- **A fault this showed:** on steep roads the nose of a long car could hit a kerb it was already level with. Each part of the car now has its own height.
+- **Not done:** no driver can be seen, because the windows are dark, and damage does not show on the car.
 
 **Small buildings that stand alone**
 

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clear, follow, ground, limit, manifest, point, roads, terrain, walls } from './city.ts';
+import { VEHICLES } from '../src/car/vehicles.ts';
 import { Car } from '../src/car/physics.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 
@@ -86,6 +87,18 @@ test('Avenida de Sidónio Pais is level where Rua de Pedro Hispano passes over i
   }
   const over = [...crossings.values()].filter((c) => Math.hypot(c.x - 188, c.z + 99) < 12);
   assert.ok(over.length && over.every((c) => c.high - c.low > 4.3));
+});
+
+test('a kerb beside a steep road does not stop a long van', () => {
+  // under the south end of Ponte da Arrábida: the nose is 20 cm higher than the middle of the van
+  const way: [number, number][] = [[-328.3, 1914.9], [-278.7, 1896], [-263, 1892.8], [-231, 1883.4]];
+  for (const vehicle of Object.values(VEHICLES)) for (const route of [way, [...way].reverse()]) {
+    const pilot = new Autopilot(route, 14), car = new Car();
+    car.vehicle = vehicle;
+    car.place(...pilot.start, pilot.startYaw, ground.surface(...pilot.start, 40));
+    for (let t = 0; !pilot.done && t < 40; t += DT) { car.step(DT, pilot.drive(car, DT), walls, ground); assert.ok(car.impact < 2, `${vehicle.id} hits something at ${car.x.toFixed(0)},${car.z.toFixed(0)}`); }
+    assert.ok(pilot.done);
+  }
 });
 
 test('all other overpasses', () => {

@@ -333,7 +333,7 @@ export class Traffic {
 /** Pushes two cars apart. Without a vehicle, the other one is parked and hardly moves. */
 export function knock(car: Car, o: Body, vehicle?: Vehicle) {
   if (Math.abs(o.y - car.y) > 1.5) return;
-  const { radius, circles, bounce } = TUNING, sin = Math.sin(o.yaw), cos = Math.cos(o.yaw), share = vehicle ? 0.55 : 1;
+  const { radius, circles, inertia } = car.vehicle, { bounce } = TUNING, sin = Math.sin(o.yaw), cos = Math.cos(o.yaw), share = vehicle ? 0.55 : 1;
   for (const offset of circles) {
     const ox = -Math.sin(car.yaw) * offset, oz = -Math.cos(car.yaw) * offset, dx = car.x + ox - o.x, dz = car.z + oz - o.z;
     // the same point, seen from the other car: to its right and to its back
@@ -350,9 +350,9 @@ export function knock(car: Car, o: Body, vehicle?: Vehicle) {
     if (vehicle) { vehicle.shove.x -= nx * deep * (1 - share); vehicle.shove.z -= nz * deep * (1 - share); vehicle.x -= nx * deep * (1 - share); vehicle.z -= nz * deep * (1 - share); }
     const vn = (car.vx + car.yawRate * oz - o.vx) * nx + (car.vz - car.yawRate * ox - o.vz) * nz;
     if (vn >= 0) continue;
-    const arm = oz * nx - ox * nz, j = (-(1 + bounce) * vn * share) / (1 + (arm * arm) / 1.6);
+    const arm = oz * nx - ox * nz, j = (-(1 + bounce) * vn * share) / (1 + (arm * arm) / inertia);
     car.vx += nx * j; car.vz += nz * j;
-    car.yawRate += (arm * j) / 1.6;
+    car.yawRate += (arm * j) / inertia;
     if (-vn * share > car.impact) { car.impact = -vn * share; car.struck = 'car'; }
     if (vehicle && vn < -3) vehicle.honk = 0.9;
     if (vehicle && vn < -0.6) {

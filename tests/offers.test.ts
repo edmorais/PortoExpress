@@ -35,6 +35,32 @@ test('three packages go to places that make a good round', () => {
   assert.ok(q(tours, 0.95) < RULES.length * 0.75);
 });
 
+test('six packages for a large van are close together, and nobody has to wait for them', () => {
+  const s = all(), random = seeded(8), tours: number[] = [], late: string[] = [];
+  const world: World = { stops: s.stops, landmarks: s.landmarks, plan: (a, b) => roads.plan(a, b), random };
+  const orders = (n: number): number[][] => (n < 2 ? [[0]] : orders(n - 1).flatMap((o) => Array.from({ length: n }, (_, i) => [...o.slice(0, i), n - 1, ...o.slice(i)])));
+  let slowest = 0, unready = 0;
+  for (let i = 0; i < 40; i++) {
+    const start = s.stops[Math.floor(random() * s.stops.length)], shift = new Shift(world, start, 3, { care: 1, room: 3, space: 3 }), first = shift.jobs;
+    // delivers one after the other, 20 seconds apart: during the last 20 the next round is worked out
+    for (const j of [...first]) for (let t = 0; shift.jobs.includes(j) && t < 900; t++) { const began = performance.now(); shift.update(1 / 30, t < 600 ? { x: j.to.x + 60, z: j.to.z, speed: 9 } : { x: j.to.x, z: j.to.z, speed: 0 }); const took = performance.now() - began; slowest = Math.max(slowest, took); if (took > 12) unready++; }
+    const { jobs } = shift, from = jobs[0].from!, n = jobs.length;
+    if (shift.left < 330) assert.ok(n >= 3); else assert.equal(n, 6);
+    const ways = jobs.map((a) => jobs.map((b) => (a === b ? 0 : roads.plan(a.to, b.to)!.seconds))), out = jobs.map((j) => roads.plan(from, j.to)!.seconds);
+    const all = orders(n).map((order) => { let t = 0; const arrive: number[] = []; order.forEach((k, at) => { t += at ? ways[order[at - 1]][k] : out[k]; arrive[k] = t + 4 * at; }); return { t, arrive }; });
+    const least = Math.min(...all.map((o) => o.t));
+    tours.push(least);
+    // sometimes two orders are equally quick: one of them has to be in time
+    const missed = all.filter((o) => o.t < least + 0.5).map((o) => jobs.filter((j, k) => o.arrive[k] > j.limit).length);
+    if (Math.min(...missed)) late.push(`${address(from)}: ${missed}`);
+  }
+  const q = (a: number[], p: number) => [...a].sort((x, y) => x - y)[Math.floor(p * (a.length - 1))];
+  console.log(`rounds of six: way ${q(tours, .5).toFixed(0)} s, 95% ${q(tours, .95).toFixed(0)}, longest ${q(tours, 1).toFixed(0)} | slowest step ${slowest.toFixed(0)} ms, ${unready} of them longer than 12 ms | late: ${late.length} ${late.slice(0, 4).join(', ')}`);
+  assert.deepEqual(late, []);
+  assert.ok(q(tours, 0.5) < RULES.length * 0.65 && q(tours, 1) < RULES.length, 'a round fits in a shift');
+  assert.ok(slowest < 60, 'the picture must not stop');
+});
+
 test('there is a sensible next package from anywhere', () => {
   const s = all(), random = seeded(9), times: number[] = [], collect: number[] = [], limits: number[] = [], far: string[] = [];
   const world: World = { stops: s.stops, landmarks: s.landmarks, plan: (a, b) => roads.plan(a, b), random };

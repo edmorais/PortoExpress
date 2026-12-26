@@ -7,7 +7,8 @@ import { Gps } from '../src/game/gps.ts';
 import { NOTHING, readProgress, writeProgress } from '../src/game/progress.ts';
 import { seeded } from '../src/game/shift.ts';
 import { Streets } from '../src/game/streets.ts';
-import { buy, canBuy, fit, priceOf, readOwned, STANDARD, UPGRADES, type Owned } from '../src/game/upgrades.ts';
+import { IDS, VEHICLES, type VehicleId } from '../src/car/vehicles.ts';
+import { buy, buyVan, canBuy, canBuyAny, canBuyVan, drive, fit, mayDrive, priceOf, readOwned, STANDARD, UPGRADES, type Owned } from '../src/game/upgrades.ts';
 import { manifest, roads } from './city.ts';
 
 test('an upgrade costs its price, once for each level', () => {
@@ -22,6 +23,32 @@ test('an upgrade costs its price, once for each level', () => {
   assert.deepEqual(NOTHING.upgrades, {});
 });
 
+test('the cars are free to choose, and a van has to be bought once', () => {
+  let p = { ...NOTHING, savings: 300 };
+  assert.deepEqual(IDS.filter((id) => mayDrive(p, id)), ['city', 'hatch', 'estate']);
+  assert.equal(drive(p, 'estate').vehicle, 'estate');
+  assert.equal(drive(p, 'van'), p, 'not without buying it');
+  assert.equal(buyVan(p, 'bigVan'), p, 'nothing happens without the money');
+  assert.equal(buyVan(p, 'city'), p);
+  p = buyVan(p, 'van');
+  assert.deepEqual([p.savings, p.vehicle, p.vans], [300 - VEHICLES.van.price, 'van', ['van']]);
+  assert.equal(canBuyVan({ ...p, savings: 9999 }, 'van'), false, 'one is enough');
+  p = drive(p, 'city');
+  assert.equal(drive(p, 'van').vehicle, 'van', 'it stays in the garage');
+  assert.deepEqual([NOTHING.vehicle, NOTHING.vans], ['hatch', []]);
+  assert.equal(canBuyAny({ ...NOTHING, savings: 59 }), false);
+  assert.equal(canBuyAny({ ...NOTHING, upgrades: readOwned('all'), savings: 280 }), true);
+  assert.equal(canBuyAny({ ...NOTHING, upgrades: readOwned('all'), vans: ['van', 'bigVan'], savings: 9999 }), false);
+});
+
+test('what was bought works in every car and van', () => {
+  for (const id of IDS) {
+    const plain = fit({}, id), all = fit(readOwned('all'), id);
+    assert.deepEqual([plain.care, plain.room, plain.space], [VEHICLES[id].care, VEHICLES[id].room, VEHICLES[id].space]);
+    assert.ok(all.gps && all.care < plain.care && all.grip > plain.grip && all.braking > plain.braking && all.power > plain.power && all.topSpeed > plain.topSpeed && all.room === plain.room + 1, id);
+  }
+});
+
 test('upgrades are saved, and levels that do not exist are not read', () => {
   const p = { ...NOTHING, days: 4, savings: 12.5, upgrades: { gps: 1, tyres: 2 } };
   assert.deepEqual(readProgress(writeProgress(p)), p);
@@ -33,10 +60,11 @@ test('upgrades are saved, and levels that do not exist are not read', () => {
 });
 
 const nothing = { near() {} } as never, go = { throttle: 1, brake: 0, steer: 0, handbrake: false };
-function measure(owned: Owned, load = 0) {
-  const f = fit(owned), car = new Car(), run = (seconds: number, c: Partial<typeof go>, until: () => boolean) => { let t = 0; for (; t < seconds && !until(); t += 1 / 120) car.step(1 / 120, { ...go, ...c }, nothing); return t; };
+function measure(owned: Owned, load = 0, id: VehicleId = 'hatch') {
+  const f = fit(owned, id), car = new Car(), run = (seconds: number, c: Partial<typeof go>, until: () => boolean) => { let t = 0; for (; t < seconds && !until(); t += 1 / 120) car.step(1 / 120, { ...go, ...c }, nothing); return t; };
   Object.assign(car.tune, { power: f.power, topSpeed: f.topSpeed, grip: f.grip, braking: f.braking });
   car.load = load;
+  car.vehicle = VEHICLES[id];
   const pull = run(20, {}, () => car.speed > 50 / 3.6), z = car.z;
   run(20, { throttle: 0, brake: 1 }, () => car.speed < 0.1);
   const stop = Math.abs(car.z - z);
@@ -58,6 +86,20 @@ test('the car gets better, but stays the same small car', () => {
   assert.ok(all.top > now.top + 5 && all.top < now.top * 1.1);
   assert.deepEqual(measure({ gps: 1, boxes: 2, rack: 1 }), now, 'the others do not change how it drives');
   assert.deepEqual([STANDARD.care, STANDARD.room, STANDARD.gps], [1, 0, false]);
+});
+
+test('each car and van drives in its own way', () => {
+  const m = Object.fromEntries(IDS.map((id) => [id, measure({}, 0, id)])) as Record<VehicleId, ReturnType<typeof measure>>;
+  /** A full turn at walking pace: how wide a street has to be. */
+  const wide = (id: VehicleId) => { const car = new Car(); car.vehicle = VEHICLES[id]; car.tune.grip = VEHICLES[id].grip; let least = Infinity, most = -Infinity; for (let i = 0; i < 6000 && Math.abs(car.yaw) < 7; i++) { car.step(1 / 120, { throttle: car.speed < 4 ? 0.3 : 0, brake: 0, steer: 1, handbrake: false }, nothing); if (Math.abs(car.yaw) > 0.7) { least = Math.min(least, car.x); most = Math.max(most, car.x); } } return most - least; };
+  const turn = Object.fromEntries(IDS.map((id) => [id, wide(id)])) as Record<VehicleId, number>;
+  console.log(IDS.map((id) => `${id}: 50 km/h in ${m[id].pull.toFixed(2)} s, stops in ${m[id].stop.toFixed(1)} m, turns in ${m[id].turn.toFixed(1)} m, top ${m[id].top.toFixed(0)} km/h, turning circle ${turn[id].toFixed(1)} m`).join('\n'));
+  assert.ok(m.city.pull < m.hatch.pull && m.hatch.pull < m.estate.pull && m.estate.pull < m.van.pull && m.van.pull < m.bigVan.pull);
+  assert.ok(m.city.stop < m.hatch.stop && m.bigVan.stop < m.hatch.stop * 1.2, 'the large van still stops in time');
+  assert.ok(turn.city < turn.hatch * 0.85 && turn.hatch < turn.van && turn.van < turn.estate && turn.estate < turn.bigVan && turn.bigVan < 11);
+  assert.ok(m.estate.top > m.hatch.top && m.bigVan.top > 120 && m.city.top > 120, 'fast enough for the motorway');
+  // full: with everything that fits in, vans do not lose more than cars
+  assert.ok(measure({ engine: 2 }, 1, 'bigVan').pull < measure({}, 1).pull * 1.15);
 });
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);

@@ -13,7 +13,7 @@ export interface Cry { x: number; z: number; high: boolean; pitch: number }
 export interface Moment {
   /** The camera. rx, rz points to its right. inside: it sits in the car. */
   ear: { x: number; z: number; rx: number; rz: number; inside: boolean };
-  car: { x: number; z: number; yaw: number; vx: number; vz: number; speed: number };
+  car: { x: number; z: number; yaw: number; vx: number; vz: number; speed: number; vehicle: { pitch: number; diesel?: boolean } };
   throttle: number; brake: number; handbrake: boolean; horn: boolean;
   /** The hardest hit since the last time, in m/s, what it was, and whether the car touches something. */
   impact: number; struck: Struck; touching: boolean;
@@ -68,7 +68,7 @@ export class Sound {
   private carAir: Knob;
   private pull: Loop[] = [];
   private roll: Loop[] = [];
-  private loops: Record<'squeal' | 'tyres' | 'wind' | 'rough' | 'scrape' | 'sea' | 'river' | 'city' | 'crickets', Loop>;
+  private loops: Record<'squeal' | 'tyres' | 'wind' | 'rough' | 'scrape' | 'diesel' | 'sea' | 'river' | 'city' | 'crickets', Loop>;
   private crowd: { loop: Loop; pan: Knob };
   /** How far the steps nearby had got the last time. */
   private strides = new Map<Walker, number>();
@@ -105,7 +105,7 @@ export class Sound {
     const start = ctx.currentTime + 0.02;
     for (let i = 0; i < BANDS.length; i++) { this.pull.push(this.loop(`pull${i}` as SoundName, carAir, start)); this.roll.push(this.loop(`roll${i}` as SoundName, carAir, start)); }
     const near = (name: SoundName) => this.loop(name, this.road, start, random()), far = (name: SoundName) => this.loop(name, this.world, start, random());
-    this.loops = { squeal: near('squeal'), tyres: near('tyres'), wind: near('wind'), rough: near('rough'), scrape: near('scrape'), sea: far('sea'), river: far('river'), city: far('city'), crickets: far('crickets') };
+    this.loops = { squeal: near('squeal'), tyres: near('tyres'), wind: near('wind'), rough: near('rough'), scrape: near('scrape'), diesel: this.loop('diesel', carAir, start), sea: far('sea'), river: far('river'), city: far('city'), crickets: far('crickets') };
     const side = ctx.createStereoPanner(); side.connect(this.road);
     this.crowd = { loop: this.loop('crowd', side, start, random()), pan: new Knob(side.pan, 0) };
   }
@@ -124,13 +124,16 @@ export class Sound {
     const g = this.gearbox;
     g.update(dt, m.car.speed, m.throttle, m.brake);
     const revs = clamp((g.rpm - 850) / 5000), strength = LOUD.engine * (0.17 + 0.62 * g.load + 0.45 * revs) * (ear.inside ? 1.15 : 1);
+    const { pitch, diesel } = m.car.vehicle;
     let k = 0;
     while (k < BANDS.length - 2 && g.rpm > BANDS[k + 1]) k++;
     const mix = clamp(Math.log(g.rpm / BANDS[k]) / Math.log(BANDS[k + 1] / BANDS[k]));
     BANDS.forEach((rpm, i) => {
       const share = i === k ? Math.cos((mix * Math.PI) / 2) : i === k + 1 ? Math.sin((mix * Math.PI) / 2) : 0;
-      for (const [l, part] of [[this.pull[i], Math.sqrt(g.load)], [this.roll[i], Math.sqrt(1 - g.load)]] as const) { l.gain.turn(share * part * strength, now, 0.03); l.rate.turn(g.rpm / rpm, now, 0.03); }
+      for (const [l, part] of [[this.pull[i], Math.sqrt(g.load)], [this.roll[i], Math.sqrt(1 - g.load)]] as const) { l.gain.turn(share * part * strength * (diesel ? 0.72 : 1), now, 0.03); l.rate.turn((g.rpm / rpm) * pitch, now, 0.03); }
     });
+    // vans knock, most of all when they stand and when they pull away
+    this.loops.diesel.gain.turn(diesel ? strength * (0.85 - 0.35 * revs) : 0, now, 0.03); this.loops.diesel.rate.turn((g.rpm / 1700) * pitch, now, 0.03);
     this.carAir.turn(ear.inside ? 2400 : 9000, now);
 
     // the road
@@ -153,7 +156,7 @@ export class Sound {
 
     this.traffic(m, now);
     this.walkers(m, now);
-    this.honk(m.car, m.horn, 'horn', 1, 0, now);
+    this.honk(m.car, m.horn, m.car.vehicle.diesel ? 'hornLow' : 'horn', 1, 0, now);
 
     // the city
     const out = 1 - around.tunnel, hour = by({ morning: 0.8, noon: 1, dusk: 1, night: 0.6 });

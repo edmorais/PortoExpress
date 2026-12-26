@@ -1,6 +1,7 @@
 import type { RequestKind } from '../game/boss.ts';
 import type { RegularId } from '../game/regulars.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
+import type { VehicleId } from '../car/vehicles.ts';
 
 /** Everything that the boss and the regular customers say. talk.pt.ts has the same in Portuguese. */
 interface Boss {
@@ -15,7 +16,7 @@ interface Boss {
   /** After the first meeting with a regular customer, and when all the stories have been told. */
   regulars: string; everyone: string;
   /** On the day after something was bought. */
-  upgrades: Record<UpgradeId, string>;
+  upgrades: Record<UpgradeId | Extract<VehicleId, 'van' | 'bigVan'>, string>;
   /** At the end of a day, from poor to excellent. */
   verdicts: string[][];
 }
@@ -80,6 +81,8 @@ export const en: Talk = {
       tyres: 'New tyres, at last. The old ones were balder than my accountant.',
       engine: 'I heard the new engine from the office. So did the cat. It’s still under the cupboard.',
       rack: 'A roof rack! One more package every round. Mind the low branches and the ambitious seagulls.',
+      van: 'A van of our own! Now we look like a serious company. Just don’t let anybody see the office.',
+      bigVan: 'That isn’t a van, it’s a flat on wheels. The cat has already chosen a room. Mind the narrow streets!',
     },
     verdicts: [
       ['Everybody has a bad day. Preferably not two in a row.', 'I’ve had better days too. In 1987, for instance.', 'Let’s call it a warm-up.'],

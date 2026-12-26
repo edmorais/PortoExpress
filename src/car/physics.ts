@@ -1,4 +1,5 @@
 import type { WallMap } from '../city/walls.ts';
+import { FIRST, VEHICLES } from './vehicles.ts';
 
 /** Anything that knows how high the road is under a point, looking down from height y. */
 export interface Surface { surface(x: number, z: number, y: number): number }
@@ -6,12 +7,8 @@ export const FLAT: Surface = { surface: () => 0 };
 
 export interface Controls { throttle: number; brake: number; steer: number; handbrake: boolean }
 
-/** Arcade handling values. Metres, seconds, radians. */
+/** Arcade handling values. Metres, seconds, radians. What is different for each car or van is in vehicles.ts. */
 export const TUNING = {
-  wheelbase: 2.4,
-  radius: 0.8, // three circles of this size stand in for the 3.9 m body
-  circles: [-1.15, 0, 1.15],
-  body: [0.8, 1.95], // half its width and length, for things that are too thin for the circles
   corner: 0.3, // how round its corners are
   post: 0.1, // half the width of a lamp post
   topSpeed: 42,
@@ -24,14 +21,13 @@ export const TUNING = {
   grip: 11,
   handbrakeGrip: 4,
   handbrakeDrag: 5,
-  maxSteer: 0.62,
   steerSpeed: 4.5,
   yawResponse: 11,
   bounce: 0.15,
   stepUp: 0.5, // highest edge the car can climb
   gravity: 16,
   hillPull: 6,
-  bodyLow: 0.45, // walls between these heights above the road stop the car
+  bodyLow: 0.45, // walls between these heights above the road stop a car; for the taller ones, see `roof` in vehicles.ts
   bodyHigh: 1.3,
 };
 
@@ -51,7 +47,9 @@ export class Car {
   steer = 0; // front wheel angle, positive to the right
   /** 0 is empty, 1 is fully loaded: slower to pull away, stop and turn. */
   load = 0;
-  /** What the workshop did to the car, compared with a new one. */
+  /** What it is: a car or a van. */
+  vehicle = VEHICLES[FIRST];
+  /** How it goes, compared with a new hatchback: from what it is, and what the workshop did to it. */
   tune = { power: 1, topSpeed: 1, grip: 1, braking: 1 };
   /** Change in speed from the hardest hit in the last step, in m/s, and what it was. */
   impact = 0;
@@ -67,7 +65,7 @@ export class Car {
   }
 
   step(dt: number, input: Controls, walls: WallMap, road: Surface = FLAT) {
-    const T = TUNING, { tune } = this, heavy = 1 - 0.3 * this.load, brakes = T.braking * tune.braking * heavy, top = T.topSpeed * tune.topSpeed;
+    const T = TUNING, { tune, vehicle } = this, heavy = 1 - 0.3 * this.load, brakes = T.braking * tune.braking * heavy, top = T.topSpeed * tune.topSpeed;
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
     let forward = this.vx * fx + this.vz * fz;
     let side = this.vx * rx + this.vz * rz;
@@ -89,9 +87,9 @@ export class Car {
 
     // steering: the faster you go, the less the wheels turn
     const grip = (input.handbrake ? T.handbrakeGrip : T.grip) * tune.grip;
-    const limit = Math.min(T.maxSteer, Math.atan((T.wheelbase * T.grip * tune.grip * 1.15) / Math.max(1, speed * speed)));
+    const limit = Math.min(vehicle.maxSteer, Math.atan((vehicle.wheelbase * T.grip * tune.grip * 1.15) / Math.max(1, speed * speed)));
     this.steer = approach(this.steer, input.steer * limit, T.steerSpeed * limit * dt);
-    const wanted = (-forward / T.wheelbase) * Math.tan(this.steer) * (input.handbrake ? 1.5 : 1);
+    const wanted = (-forward / vehicle.wheelbase) * Math.tan(this.steer) * (input.handbrake ? 1.5 : 1);
     this.yawRate += (wanted - this.yawRate) * Math.min(1, T.yawResponse * heavy * dt);
 
     // tyres resist sliding sideways, up to their grip
@@ -121,11 +119,11 @@ export class Car {
       this.y = ground;
       this.vy = 0;
     } else this.y += this.vy * dt;
-    const fx = -Math.sin(this.yaw) * 1.3, fz = -Math.cos(this.yaw) * 1.3;
+    const axle = this.vehicle.wheelbase / 2 + 0.1, ax = -Math.sin(this.yaw), az = -Math.cos(this.yaw), fx = ax * axle, fz = az * axle;
     const front = road.surface(this.x + fx, this.z + fz, reach), back = road.surface(this.x - fx, this.z - fz, reach);
-    const slope = this.vy === 0 && Math.abs(front - back) < 1.2 ? (front - back) / 2.6 : 0;
+    const slope = this.vy === 0 && Math.abs(front - back) < 1.2 ? (front - back) / (2 * axle) : 0;
     this.slope += (slope - this.slope) * Math.min(1, 12 * dt);
-    const right = road.surface(this.x - fz * 0.55, this.z + fx * 0.55, reach), left = road.surface(this.x + fz * 0.55, this.z - fx * 0.55, reach);
+    const right = road.surface(this.x - az * 0.715, this.z + ax * 0.715, reach), left = road.surface(this.x + az * 0.715, this.z - ax * 0.715, reach);
     const bank = this.vy === 0 && Math.abs(right - left) < 0.7 ? (right - left) / 1.43 : 0;
     this.bank += (bank - this.bank) * Math.min(1, 12 * dt);
   }
@@ -151,12 +149,13 @@ export class Car {
   }
 
   private collide(walls: WallMap) {
-    const { radius, circles, bodyLow, bodyHigh } = TUNING;
+    const { bodyLow } = TUNING, { radius, circles, body, roof } = this.vehicle, bodyHigh = roof - 0.14;
     this.impact = 0;
     for (const offset of circles) {
       const ox = -Math.sin(this.yaw) * offset, oz = -Math.cos(this.yaw) * offset;
+      const y = this.y + this.slope * offset; // on a hill the nose of a long van is higher or lower than its middle
       walls.near(this.x + ox, this.z + oz, radius + 0.1, (x0, z0, x1, z1, bottom, top) => {
-        if (top < this.y + bodyLow || bottom > this.y + bodyHigh) return;
+        if (top < y + bodyLow || bottom > y + bodyHigh) return;
         const cx = this.x + ox, cz = this.z + oz, ex = x1 - x0, ez = z1 - z0;
         const t = Math.max(0, Math.min(1, ((cx - x0) * ex + (cz - z0) * ez) / (ex * ex + ez * ez)));
         const nx = cx - (x0 + ex * t), nz = cz - (z0 + ez * t);
@@ -165,12 +164,15 @@ export class Car {
         this.push('wall', nx / d, nz / d, radius - d, ox, oz);
       });
     }
-    walls.posts?.(this.x, this.z, 2.5, (x, z, bottom, top) => { if (top > this.y + bodyLow && bottom < this.y + bodyHigh) this.hitPost(x, z); });
+    walls.posts?.(this.x, this.z, body[1] + 0.55, (x, z, bottom, top) => {
+      const y = this.y - this.slope * ((x - this.x) * Math.sin(this.yaw) + (z - this.z) * Math.cos(this.yaw));
+      if (top > y + bodyLow && bottom < y + bodyHigh) this.hitPost(x, z);
+    });
   }
 
   /** A post against the outline of the car, a box with round corners. The circles would let it sink into the doors. */
   private hitPost(x: number, z: number) {
-    const { body: [wide, long], corner, post } = TUNING, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), ox = x - this.x, oz = z - this.z;
+    const { corner, post } = TUNING, { body: [wide, long] } = this.vehicle, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), ox = x - this.x, oz = z - this.z;
     // where it is, seen from the car: to the right and to the back
     const right = ox * cos - oz * sin, back = ox * sin + oz * cos, w = wide - corner, l = long - corner;
     let nr = Math.max(-w, Math.min(w, right)) - right, nb = Math.max(-l, Math.min(l, back)) - back;
@@ -191,9 +193,9 @@ export class Car {
     const vn = (this.vx + this.yawRate * oz) * nx + (this.vz - this.yawRate * ox) * nz;
     if (vn >= 0) return;
     const arm = oz * nx - ox * nz;
-    const j = (-(1 + TUNING.bounce) * vn) / (1 + (arm * arm) / 1.6);
+    const { inertia } = this.vehicle, j = (-(1 + TUNING.bounce) * vn) / (1 + (arm * arm) / inertia);
     this.vx += nx * j; this.vz += nz * j;
-    this.yawRate += (arm * j) / 1.6;
+    this.yawRate += (arm * j) / inertia;
     const scrape = 1 - Math.min(0.25, 0.03 * j); // rubbing along a wall costs a little speed
     this.vx *= scrape; this.vz *= scrape;
     if (-vn > this.impact) { this.impact = -vn; this.struck = what; }

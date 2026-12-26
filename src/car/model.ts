@@ -1,5 +1,10 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, ShaderMaterial } from 'three';
-import { cartoon, vivid } from '../city/light.ts';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, ShaderMaterial } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { cartoon, lampsLit, vivid } from '../city/light.ts';
+import type { Owned } from '../game/upgrades.ts';
+import { body, DESIGNS, shade, tuned, wheel } from './shapes.ts';
+import { between, Shell, type Part } from './shell.ts';
+import { FIRST, VEHICLES, type VehicleId } from './vehicles.ts';
 
 /** A colour of the car. Without light of its own it still shines a little, so that the car stands out in the shade. */
 function paintOf(hex: number, shine?: number, strength = 1) {
@@ -8,108 +13,137 @@ function paintOf(hex: number, shine?: number, strength = 1) {
   return m;
 }
 
-/** Placeholder car: an original small three-door hatchback. Faces -z. */
+const COLOURS: Record<Part, number> = {
+  paint: 0xc8452e, trim: 0x26262a, bumper: 0x43444b, glass: 0x1b2630, glint: 0x44606e, metal: 0xb9bcc0, lamp: 0xfff3d6, amber: 0xe88a24, tail: 0x5e0f14, reverse: 0xd9d6cc, plate: 0xf2f0e6, card: 0xc9955a, tape: 0xe8cf9e,
+};
+
+/** Draws what the player drives, see shapes.ts. */
 export class CarModel {
   readonly root = new Group();
   private body = new Group();
-  private wheels: { steer: Group; spin: Mesh; front: boolean }[] = [];
-  private brakeLights = paintOf(0x7a1510, 0xff2a14, 0.15);
+  private wheels: { steer: Group; spin: Group; front: boolean; side: number }[] = [];
+  private paints = Object.fromEntries(Object.entries(COLOURS).map(([k, c]) => [k, k === 'lamp' ? paintOf(c, 0xffe0a0, 0.5) : k === 'tail' ? paintOf(c, 0xff2a14, 0.15) : k === 'reverse' ? paintOf(c, 0xfff6e0, 0.1) : paintOf(c)])) as Record<Part, MeshLambertMaterial>;
   /** Soft patch under the car, used instead of a real shadow at low quality. */
   private blob = new Mesh(new PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2), new ShaderMaterial({
     transparent: true, depthWrite: false,
     vertexShader: 'varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 p; void main() { vec2 q = smoothstep(1.0, 0.55, abs(p)); gl_FragColor = vec4(0.03, 0.03, 0.06, 0.6 * q.x * q.y); }',
   }));
+  /** Nobody sees this simple closed shape inside the car, but it casts the shadow of all of it. */
+  private shade = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: DoubleSide }));
+  private shell = new Group();
   private rack = new Group();
-  private boxes: Mesh[] = [];
+  private extras = new Group();
+  private boxes: Group[] = [];
   private roll = 0;
   private pitch = 0;
+  private low = false;
+  /** Which of them it is now. */
+  id: VehicleId = FIRST;
 
   constructor() {
     this.root.rotation.order = 'YXZ';
-    const paint = paintOf(0xc8452e), glass = paintOf(0x1b2630), trim = paintOf(0x26262a), metal = paintOf(0xb9bcc0), lamp = paintOf(0xfff3d6, 0xffe0a0, 0.5);
-    const add = (g: BufferGeometry, m: MeshLambertMaterial, x = 0, y = 0, z = 0) => {
-      const mesh = new Mesh(g, m);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.body.add(mesh);
-    };
-    // outline from nose to tail: [z, height], and half the width at the bottom and top
-    add(hull([[-1.92, 0.34], [-1.94, 0.62], [-1.8, 0.76], [-0.95, 0.92], [1.72, 0.96], [1.86, 0.82], [1.88, 0.34]], 0.8, 0.77), paint);
-    add(hull([[-0.95, 0.9], [-0.22, 1.36], [1.32, 1.38], [1.74, 0.94]], 0.755, 0.6), glass);
-    add(hull([[-0.24, 1.345], [-0.12, 1.42], [1.24, 1.43], [1.36, 1.36]], 0.63, 0.6), paint);
-    for (const s of [-1, 1]) {
-      add(new BoxGeometry(0.05, 0.5, 0.1), paint, s * 0.685, 1.14, 0.42);
-      add(new BoxGeometry(0.02, 0.07, 3.5), trim, s * 0.8, 0.56, 0);
-      add(new BoxGeometry(0.14, 0.12, 0.1), trim, s * 0.84, 0.98, -0.6);
-      add(new BoxGeometry(0.34, 0.15, 0.06), lamp, s * 0.54, 0.63, -1.92);
-      add(new BoxGeometry(0.16, 0.34, 0.06), this.brakeLights, s * 0.68, 0.76, 1.86);
-    }
-    add(new BoxGeometry(1.62, 0.2, 0.14), trim, 0, 0.4, -1.92);
-    add(new BoxGeometry(1.62, 0.2, 0.14), trim, 0, 0.4, 1.87);
-    add(new BoxGeometry(0.46, 0.11, 0.02), paintOf(0xf2f0e6), 0, 0.6, 1.89);
-
-    const tyre = new CylinderGeometry(0.29, 0.29, 0.18, 14).rotateZ(Math.PI / 2);
-    const hub = new BoxGeometry(0.19, 0.3, 0.1);
-    for (const [x, z] of [[-0.74, -1.2], [0.74, -1.2], [-0.74, 1.2], [0.74, 1.2]]) {
-      const steer = new Group(), spin = new Mesh(tyre, trim);
-      const cap = new Mesh(hub, metal);
-      spin.castShadow = spin.receiveShadow = cap.castShadow = cap.receiveShadow = true;
-      spin.add(cap);
-      steer.position.set(x, 0.29, z);
+    this.shade.castShadow = this.shade.userData.shadow = true;
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const steer = new Group(), spin = new Group();
       steer.add(spin);
       this.root.add(steer);
-      this.wheels.push({ steer, spin, front: z < 0 });
+      this.wheels.push({ steer, spin, front: z < 0, side: x });
     }
-    // bars across the roof, with room for the packages
-    const card = paintOf(0xc9955a), tape = paintOf(0xe8cf9e), on = (g: BufferGeometry, m: MeshLambertMaterial, x: number, y: number, z: number, to: Mesh | Group = this.rack) => {
-      const mesh = new Mesh(g, m);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = mesh.receiveShadow = true;
-      to.add(mesh);
-      return mesh;
-    };
-    for (const z of [0.12, 1.02]) {
-      on(new BoxGeometry(1.24, 0.05, 0.08), trim, 0, 1.51, z);
-      for (const s of [-1, 1]) on(new BoxGeometry(0.07, 0.12, 0.1), trim, s * 0.55, 1.46, z);
-    }
-    for (const s of [-1, 1]) on(new BoxGeometry(0.05, 0.05, 1.3), metal, s * 0.5, 1.55, 0.57);
-    for (const [x, z, wide, tall, long] of [[-0.2, 0.86, 0.56, 0.3, 0.5], [0.26, 0.8, 0.3, 0.22, 0.42], [0.02, 0.28, 0.72, 0.2, 0.44]]) {
-      const box = on(new BoxGeometry(wide, tall, long), card, x, 1.575 + tall / 2, z);
-      on(new BoxGeometry(wide + 0.01, tall + 0.01, 0.07), tape, 0, 0, 0, box);
-      this.boxes.push(box);
-    }
-    this.rack.visible = false;
-    this.body.add(this.rack);
+    this.body.add(this.shell, this.shade, this.rack, this.extras);
     this.blob.position.y = 0.02;
     this.blob.visible = false;
     this.root.add(this.body, this.blob);
+    this.change(this.id);
+    this.fit({});
   }
 
-  /** rack: whether there is one. packages: how many are in the car. All but one of them travel on the roof. */
-  carry(rack: boolean, packages: number) {
-    this.rack.visible = rack;
-    for (const [i, b] of this.boxes.entries()) b.visible = i < packages - 1;
+  /** Another car or van. Call fit() afterwards. */
+  change(id: VehicleId) {
+    this.id = id;
+    const d = DESIGNS[id], { body: [wide, long] } = VEHICLES[id];
+    this.strip(this.shell);
+    this.dress(this.shell, body(d), false);
+    this.shade.geometry.dispose();
+    this.shade.geometry = mergeGeometries(shade(d).map((s) => hull(s.outline, s.low, s.high)));
+    this.blob.scale.set(wide / 0.8, 1, long / 1.95);
+    for (const w of this.wheels) w.steer.position.set(w.side * d.wheel.x, d.wheel.radius, (w.front ? -1 : 1) * d.wheel.z);
+    // bars across the roof, with room for the packages
+    this.boxes = [];
+    this.strip(this.rack);
+    const bars = new Shell(), [at, apart] = d.rack, z0 = at - apart, z1 = at + apart, roof = (d.rows[13][1] + d.rows[14][1]) / 2 + (id === 'van' || id === 'bigVan' ? 0 : 0.023), half = between(d.width, roof);
+    for (const z of [z0, z1]) {
+      bars.box('trim', 2 * half + 0.04, 0.05, 0.08, 0, roof + 0.112, z);
+      for (const s of [-1, 1]) bars.box('trim', 0.07, 0.14, 0.1, s * (half - 0.05), roof + 0.052, z);
+    }
+    for (const s of [-1, 1]) bars.box('metal', 0.05, 0.05, 2 * apart + 0.4, s * (half - 0.1), roof + 0.152, at);
+    this.dress(this.rack, bars);
+    for (const [x, z, w, tall, l] of [[-0.2, 0.29, 0.56, 0.3, 0.5], [0.26, 0.23, 0.3, 0.22, 0.42], [0.02, -0.29, 0.72, 0.2, 0.44]]) {
+      const parcel = new Shell(), box = new Group();
+      parcel.box('card', w, tall, l, x, roof + 0.177 + tall / 2, at + z);
+      parcel.box('tape', 0.07, tall + 0.01, l + 0.01, x, roof + 0.177 + tall / 2, at + z);
+      this.dress(box, parcel);
+      this.rack.add(box);
+      this.boxes.push(box);
+    }
+  }
+
+  /** Fills a group with a shape: one mesh for each of its colours. */
+  private dress(group: Group, shell: Shell, shadow = true) {
+    for (const part of shell.parts.keys()) {
+      const m = new Mesh(shell.geometry(part), this.paints[part]);
+      m.receiveShadow = true;
+      m.castShadow = shadow && !this.low;
+      m.userData.shadow = shadow;
+      group.add(m);
+    }
+  }
+  private strip(group: Group) {
+    group.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); });
+    group.clear();
+  }
+
+  /** Shows what the workshop did: better wheels, a wider exhaust and a spoiler, and the rack. */
+  fit({ tyres = 0, engine = 0, rack = 0 }: Owned) {
+    this.strip(this.extras);
+    this.dress(this.extras, tuned(DESIGNS[this.id], engine));
+    const shape = wheel(DESIGNS[this.id], tyres > 1);
+    for (const w of this.wheels) {
+      this.strip(w.spin);
+      this.dress(w.spin, shape);
+      w.spin.scale.x = w.side;
+    }
+    this.rack.visible = rack > 0;
+  }
+
+  /** packages: how many are on board. Those that do not fit inside travel on the roof, if it has a rack. */
+  carry(packages: number) {
+    for (const [i, b] of this.boxes.entries()) b.visible = i < packages - VEHICLES[this.id].inside;
   }
 
   setLowDetail(low: boolean) {
-    this.root.traverse((o) => { if (o !== this.blob) o.castShadow = !low; });
+    this.low = low;
+    this.shade.visible = !low;
+    this.root.traverse((o) => { if (o !== this.blob) o.castShadow = !low && !!o.userData.shadow; });
     this.blob.visible = low;
   }
 
   update(dt: number, s: { speed: number; slope: number; bank: number; lift: number; steer: number; forward: number; side: number; braking: boolean }) {
-    const ease = 1 - Math.exp(-9 * dt);
-    this.roll += (Math.max(-0.075, Math.min(0.075, s.side * 0.007)) - this.roll) * ease;
+    const ease = 1 - Math.exp(-9 * dt), tall = VEHICLES[this.id].roof / 1.44; // tall ones lean more
+    this.roll += (Math.max(-0.075, Math.min(0.075, s.side * 0.007)) * tall - this.roll) * ease;
     this.pitch += (Math.max(-0.045, Math.min(0.045, s.forward * 0.004)) - this.pitch) * ease;
     this.root.rotation.x = Math.atan(s.slope);
     this.root.rotation.z = Math.atan(s.bank);
     this.body.position.y = s.lift;
     this.body.rotation.set(this.pitch, 0, this.roll);
     for (const w of this.wheels) {
-      w.spin.rotation.x -= (s.speed / 0.29) * dt;
+      w.spin.rotation.x -= (s.speed / DESIGNS[this.id].wheel.radius) * dt;
       if (w.front) w.steer.rotation.y = -s.steer;
     }
-    this.brakeLights.emissiveIntensity = s.braking ? 2.5 : 0.15;
+    const night = lampsLit();
+    this.paints.tail.emissiveIntensity = s.braking ? 2.5 : night ? 0.7 : 0.15;
+    this.paints.lamp.emissiveIntensity = night ? 1.5 : 0.5;
+    this.paints.reverse.emissiveIntensity = s.speed < -0.2 ? 1.2 : 0.1;
   }
 }
 

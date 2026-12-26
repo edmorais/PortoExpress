@@ -39,15 +39,15 @@ export class Autopilot {
       const d = Math.hypot(p[i][0] - car.x, p[i][1] - car.z);
       if (d < best) { best = d; this.at = Math.max(from, i); }
     }
-    const speed = car.speed;
+    const speed = car.speed, { wheelbase, maxSteer } = car.vehicle;
     const [tx, tz] = p[Math.min(p.length - 1, this.at + Math.ceil((3.5 + Math.abs(speed) * 0.35) / STEP))];
     const angle = Math.atan2(car.x - tx, car.z - tz) - car.yaw;
     const turn = -Math.atan2(Math.sin(angle), Math.cos(angle)); // positive to the right
     const ahead = Math.max(3, Math.hypot(tx - car.x, tz - car.z));
     // the route is behind the car: turn round, always to the same side
     this.side = Math.abs(turn) < 1.7 ? 0 : this.side || Math.sign(turn) || 1;
-    const wheel = this.side ? this.side : Math.atan((2 * 2.4 * Math.sin(turn)) / ahead);
-    const limit = Math.min(0.62, Math.atan((2.4 * 11 * car.tune.grip * 1.15) / Math.max(1, speed * speed)));
+    const wheel = this.side ? this.side : Math.atan((2 * wheelbase * Math.sin(turn)) / ahead);
+    const limit = Math.min(maxSteer, Math.atan((wheelbase * 11 * car.tune.grip * 1.15) / Math.max(1, speed * speed)));
     const steer = Math.max(-1, Math.min(1, wheel / limit));
 
     // also when it tries to turn round, but only slides along a wall

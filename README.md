@@ -1,7 +1,7 @@
 # Porto Express
 
 A browser game about delivering packages by car through the real streets of Porto.
-See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you collect packages, up to three at once (four with a roof rack), and deliver them to real streets before time runs out. Your savings buy upgrades in the workshop, such as a GPS or a better engine. Your boss asks for something every day, and six regular customers tell you their stories, one delivery at a time. All of this is kept in the browser. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills, among traffic and parked cars. The river and the sea lie two metres below the quays.
+See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you choose one of three cars, collect packages, up to three at once, and deliver them to real streets before time runs out. Your savings buy upgrades in the workshop, such as a GPS, a better engine or a roof rack, and two vans that carry more. Your boss asks for something every day, and six regular customers tell you their stories, one delivery at a time. All of this is kept in the browser. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills, among traffic and parked cars. The river and the sea lie two metres below the quays.
 
 ## Run it
 
@@ -13,7 +13,7 @@ npm run map     # exports blender/Porto.blend to public/city (about fifteen minu
 npm run dev     # then open http://localhost:5173
 ```
 
-`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, that doors stand on the ground and addresses have one, that everything that looks like a wall stops the car, that motorways are even and have a barrier in the middle, that traffic flows, keeps to its lanes and stops for the player, that lamp posts are solid and block no street, that people keep to the pavements and are never hit, that every sound is clean and belongs where it is heard, and that no car can get past the edge of the map. `npm run build` makes the version to upload, in `dist/`.
+`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, that doors stand on the ground and addresses have one, that everything that looks like a wall stops the car, that motorways are even and have a barrier in the middle, that traffic flows, keeps to its lanes and stops for the player, that lamp posts are solid and block no street, that people keep to the pavements and are never hit, that every sound is clean and belongs where it is heard, that the player's cars and vans have no holes and are as big as the physics believe, and that no car can get past the edge of the map. `npm run build` makes the version to upload, in `dist/`.
 
 If Blender is not found, set the `BLENDER` environment variable to the full path of the program.
 
@@ -26,7 +26,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 | Handbrake | Space | A |
 | Horn | H | press the left stick |
 | City map | M | X |
-| Another package | E, or 1 to 4 | LB |
+| Another package | E, or 1 to 6 | LB |
 | Change camera | C | Y |
 | Back to the road | R | View |
 | Menu, and travel to other areas | Esc or P | Start |
@@ -39,7 +39,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `?drive=foz,campanha` lets the autopilot drive between two places.
 - `?lang=pt` or `?lang=en` sets the language.
 - `?seed=3` always gives the same packages, and `?auto` lets the computer drive the shift.
-- `?day=3` tries out the third day of work, or any other. `?savings=500` gives you money for the workshop, and `?upgrades=all`, `none` or a list such as `gps,tyres1` fits upgrades (`gps`, `boxes`, `tyres`, `engine`, `rack`). `?regulars=4` starts with four parts of every customer's story told, and `?regulars=graca2,bia5` only some (`graca`, `baltasar`, `tome`, `helena`, `quintela`, `bia`). Nothing is saved with any of these.
+- `?day=3` tries out the third day of work, or any other. `?savings=500` gives you money for the workshop, and `?upgrades=all`, `none` or a list such as `gps,tyres1` fits upgrades (`gps`, `boxes`, `tyres`, `engine`, `rack`). `?car=city`, `hatch`, `estate`, `van` or `bigVan` drives another car or van. `?regulars=4` starts with four parts of every customer's story told, and `?regulars=graca2,bia5` only some (`graca`, `baltasar`, `tome`, `helena`, `quintela`, `bia`). Nothing is saved with any of these.
 - `?time=morning`, `noon`, `dusk`, `night` or an hour such as `18:30` stops the clock at that time. Without it, a shift goes from 8:00 to 21:00. While you just drive around, T hurries to the next time of day.
 - `?traffic=0` drives without other cars, and `?traffic=100`, the most there can be, puts more of them around the player. `?auto` and `?drive` have none unless you ask.
 - `?people=0` empties the pavements, and `?people=130` is the most there can be. `?auto` and `?drive` have none unless you ask.
@@ -52,6 +52,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `src/text/en.ts` and `src/text/pt.ts` hold the words on the buttons and the display. `src/text/talk.en.ts` and `src/text/talk.pt.ts` hold everything that the boss and the customers say.
 - `src/game/regulars.ts` sets where the regular customers live and what they order, `src/ui/faces.ts` draws them, and `src/game/boss.ts` sets what the boss asks for.
 - `RULES` in `src/game/shift.ts` sets the times, distances, pay, damage and how many packages there are at once, `src/game/upgrades.ts` sets what upgrades cost and do, `src/game/progress.ts` keeps what is saved between visits, and `src/game/items.ts` lists the packages.
+- `src/car/vehicles.ts` sets how each car and van drives, what it carries and what it costs, `src/car/shapes.ts` what it looks like, and `src/ui/pictures.ts` draws it for the menus.
 - `src/places.ts` lists the landmarks and where shifts start.
 
 ## Road data

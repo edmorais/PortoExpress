@@ -49,6 +49,8 @@ export const pt: Talk = {
       tyres: 'Pneus novos, até que enfim. Os velhos estavam mais carecas do que o meu contabilista.',
       engine: 'Ouvi o motor novo aqui do escritório. O gato também. Ainda está debaixo do armário.',
       rack: 'Barras no tejadilho! É mais uma encomenda de cada vez. Cuidado com os ramos baixos e com as gaivotas ambiciosas.',
+      van: 'Uma furgoneta só nossa! Já parecemos uma empresa a sério. Não deixes é ninguém ver o escritório.',
+      bigVan: 'Isso não é um furgão, é um T1 com rodas. O gato já escolheu o quarto. Cuidado com as ruas estreitas!',
     },
     verdicts: [
       ['Toda a gente tem um dia mau. De preferência, não dois seguidos.', 'Também já tive dias melhores. Em 1987, por exemplo.', 'Digamos que foi o aquecimento.'],
