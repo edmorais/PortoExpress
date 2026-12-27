@@ -31,7 +31,7 @@ export function fillWords(language: Language, device: Device) {
   for (const b of document.querySelectorAll<HTMLElement>('[data-do=language]')) b.lang = language === 'pt' ? 'en' : 'pt';
   for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.textContent = t.places[b.dataset.place as keyof Text['places']];
   $('how-list').replaceChildren(...t.how.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-  for (const e of document.querySelectorAll('.controls, #hint')) e.textContent = t.hints[device];
+  for (const e of document.querySelectorAll('.controls')) e.textContent = t.hints[device];
   $('switch').textContent = t.another[device];
 }
 
