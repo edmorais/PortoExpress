@@ -36,25 +36,31 @@ test('pedestrian streets, squares and paths can be walked along', () => {
 });
 
 for (const { name, x, z, many } of STREETS) test(`people are out and about in ${name}`, () => {
-  const people = new People(walks, ground, walls, crowds, seeded(8)), away = driver(x, z, terrain.at(x, z) - 50);
-  people.fill(away);
-  const there = () => people.all.filter((p) => walks.zone(p.from.edge) === 0 || walks.zone(p.from.edge) === 1).length;
-  const start = there(), before = new Map<Person, [number, number]>();
-  let through = 0, far = 0, seen = 0, went = 0;
-  for (let f = 0; f < 30 / DT; f++) {
-    people.step(DT, away, [], [], () => false);
-    for (const p of people.all) {
-      const o = before.get(p);
-      if (o) { const d = Math.hypot(p.x - o[0], p.z - o[1]); went += d; if (d > 1e-4 && walls.firstHit(o[0], o[1], p.x, p.z, p.y + 0.5) < 1) through++; }
-      before.set(p, [p.x, p.z]);
-      if (f % 10 === 0) { seen++; if (Math.abs(ground.surface(p.x, p.z, p.y + 1) - p.y) > 0.7) far++; }
+  const away = driver(x, z, terrain.at(x, z) - 50), TIMES = 12; // chance places the people, so one try says little
+  let start = 0, end = 0, all = 0, through = 0, far = 0, seen = 0, went = 0;
+  for (let time = 1; time <= TIMES; time++) {
+    const people = new People(walks, ground, walls, crowds, seeded(time));
+    people.fill(away);
+    const there = () => people.all.filter((p) => walks.zone(p.from.edge) === 0 || walks.zone(p.from.edge) === 1).length;
+    const before = new Map<Person, [number, number]>();
+    start += there() / TIMES;
+    for (let f = 0; f < 30 / DT; f++) {
+      people.step(DT, away, [], [], () => false);
+      for (const p of people.all) {
+        const o = before.get(p);
+        if (o) { const d = Math.hypot(p.x - o[0], p.z - o[1]); went += d; if (d > 1e-4 && walls.firstHit(o[0], o[1], p.x, p.z, p.y + 0.5) < 1) through++; }
+        before.set(p, [p.x, p.z]);
+        if (f % 10 === 0) { seen++; if (Math.abs(ground.surface(p.x, p.z, p.y + 1) - p.y) > 0.7) far++; }
+      }
     }
+    end += there() / TIMES;
+    all += people.all.length / TIMES;
   }
-  console.log(`${name}: ${people.all.length} people, ${start} of them where no cars go, ${there()} after half a minute; ${through} times through a wall, ${far} of ${seen} times off the ground`);
-  assert.ok(Math.min(start, there()) >= many, `only ${start} and ${there()} people`);
-  assert.ok(through <= 4, `${through} times through a wall`);
+  console.log(`${name}: ${all.toFixed(0)} people, ${start.toFixed(1)} of them where no cars go, ${end.toFixed(1)} after half a minute; ${through} times through a wall in ${TIMES} tries, ${far} of ${seen} times off the ground`);
+  assert.ok(Math.min(start, end) >= many, `only ${start} and ${end} people`);
+  assert.ok(through / TIMES <= 4, `${through} times through a wall`);
   assert.ok(far / seen < 0.02, `${far} of ${seen} times above or below the ground`);
-  assert.ok(went / people.all.length > 10, 'they hardly walk');
+  assert.ok(went / TIMES / all > 10, 'they hardly walk');
 });
 
 test('nobody is hit when a car drives through a pedestrian street', () => {

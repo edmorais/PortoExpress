@@ -66,7 +66,7 @@ export class Path {
     const y = l.roads.y[node], shift = o2 - o1;
     if (Math.abs(turn) <= 0.25 && straight > 0 && Math.abs(shift) > 0.6) {
       // to another side of the road: before the end of a one-way street, or once the next one has more lanes
-      const early = !l.roads.oneWay(next >> 1), o = early ? o2 : o1, room = early ? Math.hypot(x - az * o1 - last.x, z + ax * o1 - last.z) : l.length(next), d = Math.min(room * 0.8, Math.abs(shift) * 5);
+      const early = !l.roads.oneWay(next >> 1) && (l.roads.oneWay(run >> 1) || many <= l.lanes(run)), o = early ? o2 : o1, room = early ? Math.hypot(x - az * o1 - last.x, z + ax * o1 - last.z) : l.length(next), d = Math.min(room * 0.8, Math.abs(shift) * 5);
       const node2 = l.to(next), y2 = y + ((l.roads.y[node2] - y) * d) / l.length(next);
       if (early) this.put({ x: x - ax * d - az * o1, z: z - az * d + ax * o1, y: y + ((last.y - y) * d) / Math.max(room, d), run, lane: last.lane, junction: -1 });
       this.put({ x: x - (early ? bz : az) * o, z: z + (early ? bx : ax) * o, y, run: next, lane, junction: l.junction[node] });

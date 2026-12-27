@@ -104,13 +104,12 @@ class RoadSheets:
         self.shapes.append(s)
 
     def outline(self, way):
-        """The raised and sunken pieces of one way: full width, asphalt and lane markings."""
+        """The raised and sunken pieces of one way: full width and asphalt. Lines: see lane_lines.py and street_marks.py."""
         net, (line, info, first) = self.net, self.net.ways[way]
         n, up = len(line), self.special[first:first + len(line) - 1]
         if not any(up):
             return
-        kind, link, lanes = info[0], info[1], info[6]
-        half = net.halves[way] or [info[2]] * n   # at every point
+        half = net.halves[way] or net.wide[way] or [info[2]] * n   # at every point
         pieces = net.edges[first:first + n - 1]
         def beside(cut):   # room beside the asphalt: streets have no pavement where they run in a cutting
             return max((e.full - e.half for e, k in zip(pieces, up) if k and (net.halves[way] or net.sunken(e) == cut)), default=0)
@@ -162,23 +161,6 @@ class RoadSheets:
                 r = ring(flat)
                 self.creases += [(r[0], r[1]), (r[3], r[2])]
             i = j
-        if link or net.halves[way] or kind in ('service', 'residential', 'unclassified'):
-            return   # lines on fast roads: see lane_lines.py
-        offsets = [0.0]
-        if kind in ('motorway', 'trunk'):
-            offsets = [(i - lanes / 2) * 3.5 for i in range(1, lanes)] if lanes > 1 else []
-        walked = 0.0
-        for i, (dx, dz) in enumerate(dirs):
-            d = math.dist(pos[i], pos[i + 1])
-            t = -(walked % 9.0)
-            while t < d and up[i]:
-                a, b = max(t, 0), min(t + 3.0, d)
-                for o in offsets:
-                    if b - a > .4 and not any(abs(self.width(way, m, o)) < abs(o) + .3 and (way, m, int(o > 0)) in net.beside_wall for m in (i, i + 1)):
-                        p = lambda s, w: (pos[i][0] + dx * s - dz * (o + w), pos[i][1] + dz * s + dx * (o + w), y[i] + (y[i + 1] - y[i]) * s / d)
-                        self.lines.append(([p(a, -.08), p(b, -.08), p(b, .08), p(a, .08)], net.edges[first + i].covered))
-                t += 9.0
-            walked += d
 
     def stretch(self, way, line, pos, h, y, dirs, up, first, i):
         """Furthest point that can be joined to point i with one straight, evenly sloping piece."""
@@ -191,7 +173,7 @@ class RoadSheets:
                 break
             if d > 26 or dirs[i][0] * dirs[j][0] + dirs[i][1] * dirs[j][1] < .9985:
                 break
-            if any(abs(v[i] + (v[k] - v[i]) * math.dist(pos[i], pos[m]) / d - v[m]) > .05 for v in (y, net.halves[way] or y) for m in range(i + 1, k)):
+            if any(abs(v[i] + (v[k] - v[i]) * math.dist(pos[i], pos[m]) / d - v[m]) > .05 for v in (y, net.halves[way] or net.wide[way] or y) for m in range(i + 1, k)):
                 break
             j = k
         return j
@@ -211,7 +193,7 @@ class RoadSheets:
                 (ax, az), (bx, bz) = ((k * (1 if e.a == a else -1) for k in net.direction(e)) for e in own[:2])
                 if len(own) > 2 or ax * bx + az * bz < -.7 and a not in self.butt:
                     continue
-            elif not (a in self.butt or len(own) > 2 or len({(e.way, e.full) for e in own}) > 1):
+            elif not (a in self.butt or len(own) > 2 or len({(e.way, net.halves[e.way] and e.full) for e in own}) > 1):
                 continue
             room = [v for e in own if e.limit for v in e.limit[e.b == a]]
             x, z = net.pos[a]
@@ -376,7 +358,7 @@ class RoadSheets:
                 (ax, az), (dx, dz) = net.pos[e.a], net.direction(e)
                 s, off, l = (x - ax) * dx + (z - az) * dz, (z - az) * dx - (x - ax) * dz, math.dist(net.pos[e.a], net.pos[e.b])
                 if -.1 <= s <= l + .1:
-                    p, q = (v[off > 0] for v in e.limit)
+                    p, q = (v[int(off > 0)] for v in e.limit)
                     beyond = abs(off) - p - (q - p) * max(0, min(1, s / l))
                     if min(p, q) < e.full and 0 < beyond < .45:
                         found.append((net.y[e.a] + (net.y[e.b] - net.y[e.a]) * s / l, i, e.way))

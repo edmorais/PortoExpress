@@ -61,6 +61,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 
 `data/porto-roads.json` holds the streets from OpenStreetMap. `node tools/fetch-osm.mjs` downloads a newer copy.
 `data/porto-green.json` holds the trees, parks, walls and fences, also from OpenStreetMap. `node tools/fetch-green.mjs` downloads a newer copy.
+`data/porto-trees.json` holds every tree on public land in Porto, with its species and age, from the open data of the City of Porto. `node tools/fetch-trees.mjs` downloads a newer copy.
 `data/porto-buildings.json` holds buildings that the Blender map lacks, also from OpenStreetMap. `node tools/fetch-buildings.mjs` downloads a newer copy, and adds buildings whose numbers you give it, such as `way/123`.
 `data/porto-small.json` lists the buildings that OpenStreetMap knows to be small: bus shelters, kiosks, sheds and roofs on posts. `node tools/fetch-small.mjs` downloads a newer copy. `tools/small_buildings.py` turns those that stand alone into plain low blocks.
 `tools/streets.py` exports the street names and makes up the addresses.
@@ -76,8 +77,11 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `src/sound/` makes all the sounds: `recipes.ts` says how each is made, `gearbox.ts` what the engine does, `surroundings.ts` what there is to hear at a place, and `sound.ts` mixes them. `LOUD` in `sound.ts` sets how loud each one is.
 `tools/motorways.py` straightens the motorways and shapes their slip roads, and `tools/lane_lines.py` makes their lines, the barrier in the middle and the grass beside them.
 `tools/street_lines.py` straightens the lines of all other streets and rounds their bends. `MOST` says how far a point may move.
+`tools/street_room.py` then makes room for streets between the houses. It moves a street that runs too close to one side, moves buildings back that stick out into it, and gives it a width: wider for three or more lanes, narrower where the houses stand close together. `tools/street_marks.py` paints the lines between the lanes. Which streets have more lanes comes from the `lanes` tags in `data/porto-roads.json`.
 `tools/pavements.py` paints a strip of sidewalk wherever a building stands right beside the road, and pavement up to houses that stand a little further back.
 `tools/finish-map.ts` runs after Blender: it closes open lots with walls (`tools/lots.ts`) and puts barriers and railings wherever a car could fall (`tools/drops.ts`). `tools/tile-parts.ts` adds them to the finished tiles.
+`tools/planting.ts` is the very last step. It plants the trees of the city's list where they stand, adds groups on lawns and bare land that nobody has counted, and gives every tree a shape that fits its place. `SPECIES` says which species looks like what.
+`src/city/treeForms.ts` is the table of trees: how high and wide each kind is, its outline and its colour. `src/city/trees.ts` draws them.
 `python tools/road_network.py` reports on road heights and crossings without running Blender.
 
 ## Height data

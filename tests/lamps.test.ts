@@ -35,7 +35,7 @@ test('street lamps stand beside the road', () => {
 });
 
 test('a post stops the car from every side, and never sinks into it', () => {
-  const lone = { near() {}, posts: (_x: number, _z: number, _r: number, visit: (...a: number[]) => void) => visit(0, 0, 0, 4.4) } as unknown as WallMap;
+  const lone = { near() {}, poles: (_x: number, _z: number, _r: number, visit: (...a: number[]) => void) => visit(0, 0, 0, 4.4) } as unknown as WallMap;
   /** Metres from the post to the car's outline, less than 0 inside. */
   const gap = (car: Car) => { const sin = Math.sin(car.yaw), cos = Math.cos(car.yaw), right = Math.abs(-car.x * cos + car.z * sin) - 0.8, back = Math.abs(-car.x * sin - car.z * cos) - 1.95; return right > 0 && back > 0 ? Math.hypot(right, back) : Math.max(right, back); };
   // the car moves towards the post, while it points another way by this angle: 0 is head on, 90 sideways; aside: how far off its middle
@@ -63,7 +63,7 @@ test('posts are solid in the whole city, and stand in nobody\'s way', () => {
   const missed: string[] = [], close = new Set<string>();
   for (const [ix, iz] of tiles) for (const [i, l] of lamps.tile(ix, iz).entries()) {
     lamps.check(l);
-    if (l.onWall) continue;
+    if (l.onWall || l.gone) continue;
     posts++;
     // the street beside it, up to whatever stands on the far side of its middle
     const p = roads.nearest(l.x + l.dx, l.z + l.dz, 12), mid = p ? Math.hypot(p.x - l.x, p.z - l.z) : 0;

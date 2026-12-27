@@ -9,6 +9,7 @@ import numpy as np
 
 WIDE, LEAST = 1.0, .35    # width of the strip, and where there is hardly any room
 LANE = 1.1                # so much asphalt is left between the strip and the middle of a road
+BEHIND = .12              # how far behind the kerb it ends
 STEP = 2.0                # walls are looked at in pieces of this length
 
 
@@ -44,7 +45,8 @@ def lining(sides):
 
 
 def width(net, x, z):
-    """Width of the strip at a point, so that a car still fits on the road."""
+    """Width of the strip at a point, so that a car still fits on the road. Where the street has a pavement, the strip ends
+    just before its kerb, which is smooth, and the strip is not."""
     near = 99.0
     for i in net.near(x, z):
         e = net.edges[i]
@@ -56,8 +58,8 @@ def width(net, x, z):
         if t < 0 and len(net.links[e.a]) < 2 or t > 1 and len(net.links[e.b]) < 2:
             continue   # past a dead end
         t = max(0.0, min(1.0, t))
-        near = min(near, math.hypot(x - x0 - dx * t, z - z0 - dz * t))
-    return max(LEAST, min(WIDE, near - LANE))
+        near = min(near, math.hypot(x - x0 - dx * t, z - z0 - dz * t) - (max(LANE, e.half + BEHIND) if e.full > e.half else LANE))
+    return max(LEAST, min(WIDE, near))
 
 
 FRONT, FRONT_INNER = 3.6, 6.5   # pavements reach the houses if the gap is no wider than this, or this in the inner city,
@@ -97,7 +99,7 @@ def fronts(net, built):
                     j += 1
                 a, b = i * long / n - (.8 if i == 0 else 0), j * long / n + (.8 if j == n else 0)
                 if far > e.full + .4:   # the houses stand further back than the edge of the pavement
-                    p = [(x0 + dx * t + nx * o, z0 + dz * t + nz * o) for t, o in ((a, e.full - .2), (b, e.full - .2), (b, far + .6), (a, far + .6))]
+                    p = [(x0 + dx * t + nx * o, z0 + dz * t + nz * o) for t, o in ((a, e.full - .5), (b, e.full - .5), (b, far + .6), (a, far + .6))]
                     tris += [(p[0], p[1], p[2]), (p[0], p[2], p[3])]
                 i = j
     return tris

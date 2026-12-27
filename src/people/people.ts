@@ -487,7 +487,7 @@ export class People {
       ax += ux * push + uz * side * k * v * 0.9 * Math.max(0, towards); az += uz * push - ux * side * k * v * 0.9 * Math.max(0, towards);
     };
     for (const o of this.all) if (o !== p && o.friend !== p && p.friend !== o && (!o.friend || o.friend !== p.friend) && Math.abs(o.x - p.x) < 1.3 && Math.abs(o.z - p.z) < 1.3 && o.state !== 'inside') avoid(p.x - o.x, p.z - o.z, 0.5);
-    this.walls.posts?.(p.x, p.z, 1.3, (x, z) => avoid(p.x - x, p.z - z, 0.4));
+    this.walls.poles?.(p.x, p.z, 1.3, (x, z) => avoid(p.x - x, p.z - z, 0.4));
     const round = (c: Body) => {
       if (Math.abs(c.x - p.x) > 4.5 || Math.abs(c.z - p.z) > 4.5 || Math.abs(c.y - p.y) > 2) return;
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), rx = p.x - c.x, rz = p.z - c.z, back = Math.max(-c.long + c.wide, Math.min(c.long - c.wide, rx * s + rz * k));

@@ -444,6 +444,13 @@ class Terrain:
         i, j = int((z - self.z0) / self.water_cell), int((x - self.x0) / self.water_cell)
         return 0 <= i < self.water.shape[0] and 0 <= j < self.water.shape[1] and bool(self.water[i, j])
 
+    def wet_many(self, p):
+        """The same for points (n,2)."""
+        i, j = (((p[:, k] - (self.x0, self.z0)[k]) / self.water_cell).astype(int) for k in (1, 0))
+        there = (i >= 0) & (j >= 0) & (i < self.water.shape[0]) & (j < self.water.shape[1])
+        there[there] = self.water[i[there], j[there]]
+        return there
+
     def bottom(self, x, z):
         """Where something that stands here has to reach down to: the ground, or below the water."""
         return WATER - .5 if self.wet(x, z) else self.at(x, z)

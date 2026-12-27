@@ -3,8 +3,8 @@ import type { Roads } from './roads.ts';
 import type { Terrain } from './terrain.ts';
 import type { PostFinder, WallMap } from './walls.ts';
 
-/** dx, dz points from the lamp to its road. */
-export interface Lamp { x: number; y: number; z: number; dx: number; dz: number; onWall: boolean; checked: boolean }
+/** dx, dz points from the lamp to its road. behind: a wall this close behind it carries the lamp. */
+export interface Lamp { x: number; y: number; z: number; dx: number; dz: number; behind: number; onWall: boolean; checked: boolean; gone?: boolean }
 
 export const SIZE = 500;
 /** Height of a post in metres. */
@@ -14,6 +14,8 @@ const APART = 26, KERB = 0.45, CLEAR = 1.6;
 const OUTSIDE = 10;
 /** Between two roads that run side by side, such as the two directions of an avenue, there are no lamps unless there is more room than this. */
 const STRIP = 14, BESIDE_LANE = 3.5;
+/** Streets with less asphalt than this on each side of the middle keep their pavements free: lamps hang on the houses, up to this far behind the kerb. */
+const NARROW = 2.9, BEHIND = [0.5, 1.9], ROOM = 3.2;
 const CLASSES = new Set(['residential', 'unclassified', 'tertiary', 'secondary', 'primary', 'trunk']);
 
 export class LampPosts {
@@ -46,7 +48,7 @@ export class LampPosts {
           const x = mx - dz * side * off, z = mz + dx * side * off;
           if (!this.free(x, z, e, dx, dz) || this.between(x, z, e, -dz * side, dx * side)) continue;
           const raised = n[a + 2] || n[b + 2], y = raised ? r.y[a / 3] + ((r.y[b / 3] - r.y[a / 3]) * s) / long : terrain.at(x, z);
-          out.push({ x, y, z, dx: dz * side, dz: -dx * side, onWall: false, checked: false });
+          out.push({ x, y, z, dx: dz * side, dz: -dx * side, behind: BEHIND[r.half[e] / 10 < NARROW ? 1 : 0], onWall: false, checked: false });
           break;
         }
       }
@@ -63,7 +65,7 @@ export class LampPosts {
         for (const l of this.tile(ix, iz)) {
           if (Math.abs(l.x - x) > reach || Math.abs(l.z - z) > reach) continue;
           this.check(l);
-          if (!l.onWall) visit(l.x, l.z, l.y, l.y + POST);
+          if (!l.onWall && !l.gone) visit(l.x, l.z, l.y, l.y + POST);
         }
       }
     }
@@ -94,15 +96,15 @@ export class LampPosts {
     });
   }
 
-  /** Where a building stands in the way, the lamp hangs on its wall. */
+  /** Where a building stands in the way, the lamp hangs on its wall. Where there is none and a post would leave too little of the street, there is no lamp. */
   check(l: Lamp) {
     if (l.checked || !this.walls.has(l.x, l.z)) return;
     l.checked = true;
-    const back = 5, t = this.walls.firstHit(l.x + l.dx * back, l.z + l.dz * back, l.x - l.dx * 0.5, l.z - l.dz * 0.5, l.y + 3.5);
+    const back = 5, t = this.walls.firstHit(l.x + l.dx * back, l.z + l.dz * back, l.x - l.dx * l.behind, l.z - l.dz * l.behind, l.y + 3.5);
     if (t < 1) {
-      const d = back - t * (back + 0.5) - 0.02;
+      const d = back - t * (back + l.behind) - 0.02;
       l.x += l.dx * d; l.z += l.dz * d;
       l.onWall = true;
-    }
+    } else if (l.behind > BEHIND[0] && this.walls.firstHit(l.x, l.z, l.x + l.dx * ROOM, l.z + l.dz * ROOM, l.y + 0.8) < 1) l.gone = true;
   }
 }

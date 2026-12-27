@@ -47,7 +47,7 @@ export interface TileData {
   /** Ground around openings such as tunnel ramps: triangles of x, y, z and slope, replacing the ones numbered in cut. */
   rim: Int16Array;
   cut: Uint16Array;
-  /** x, y, z and a code per tree: see tools/greenery.py. */
+  /** x, y, z and a code per tree: see treeForms.ts. */
   trees: Int16Array;
   walls: Int16Array; // x0, z0, x1, z1, bottom, top per wall
   cellStart: Uint32Array;

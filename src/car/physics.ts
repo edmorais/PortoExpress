@@ -164,7 +164,7 @@ export class Car {
         this.push('wall', nx / d, nz / d, radius - d, ox, oz);
       });
     }
-    walls.posts?.(this.x, this.z, body[1] + 0.55, (x, z, bottom, top) => {
+    walls.poles?.(this.x, this.z, body[1] + 0.55, (x, z, bottom, top) => {
       const y = this.y - this.slope * ((x - this.x) * Math.sin(this.yaw) + (z - this.z) * Math.cos(this.yaw));
       if (top > y + bodyLow && bottom < y + bodyHigh) this.hitPost(x, z);
     });

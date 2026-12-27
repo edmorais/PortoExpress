@@ -19,10 +19,11 @@ import lodges
 import small_buildings
 import more_buildings
 import pavements
+import street_marks
 import streets
 import walks
 from facades import Facades
-from greenery import BUSH, Greenery, Mask
+from greenery import Greenery, Mask
 from lane_lines import BANK, VERGE, Motorways
 from lane_lines import GRASS as VERGE_GREEN
 from limits import Limit
@@ -31,6 +32,7 @@ from passages import Passages
 from road_network import CLASSES, Network, projector
 from road_sheets import RoadSheets
 from shore import Shore
+from street_room import turned_over
 from terrain import DISTANT, FAR, GRID, RAW, WATER, Terrain, sea
 
 FINAL = sys.argv[-1]
@@ -306,6 +308,19 @@ def stand_on(terrain, pos, label, tunnels, known):
     return out, base, low
 
 
+def room_for_streets(net, pos, tri, rgba, tcx, tcz, label):
+    """Moves the buildings back that stood in a street, and takes away the small shapes in the middle of one: street_room.py."""
+    there = ~np.isin(label[tri[:, 0]], net.no_houses)
+    pos = pos.copy()
+    pos[np.isin(label, net.no_houses), 1] = 0
+    keys = np.round(pos[:, [0, 2]].astype(np.float64), 2)
+    for i in np.flatnonzero(np.isin(label, list({b for _, _, b in net.moved_houses}))).tolist():
+        to = net.moved_houses.get((keys[i, 0], keys[i, 1], int(label[i])))
+        if to:
+            pos[i, 0], pos[i, 2] = to
+    return pos, tri[there], rgba[there], tcx[there], tcz[there]
+
+
 def make_way(net, pos, label, base):
     """Moves the corners of buildings that stand in the way of cars to the side of the road.
     Returns the new positions and how many corners moved."""
@@ -336,17 +351,6 @@ def make_way(net, pos, label, base):
     out = pos.copy()
     out[:, [0, 2]] = np.array(moved, pos.dtype)[back.ravel()]
     return out, count
-
-
-def turned_over(tri, before, after, label):
-    """Buildings that moved corners would spoil: with a roof turned inside out, or much smaller than it was."""
-    def flat(p):
-        a, b, c = (p[tri[:, k]] for k in range(3))
-        return ((b[:, 2] - a[:, 2]) * (c[:, 0] - a[:, 0]) - (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2])) / 2
-    s, t, n, own = flat(before.astype(np.float64)), flat(after.astype(np.float64)), label.max() + 1, label[tri[:, 0]]
-    turned = np.bincount(own, np.abs(t) * (s * t < 0), n) > .2
-    size, left = np.bincount(own, np.abs(s), n), np.bincount(own, np.abs(t), n)
-    return np.flatnonzero(turned | (left < .6 * size))
 
 
 def crossed(net, nodes, edges, segs, buckets):
@@ -673,26 +677,6 @@ def in_one_layer(ribbons, spacing):
     return tris[~hidden]
 
 
-def dashes(line, junctions):
-    """Centre-line dashes, left out near junctions."""
-    near = [p for p in line if p in junctions]
-    tris, walked = [], 0.0
-    for (x0, z0), (x1, z1) in zip(line, line[1:]):
-        d = math.hypot(x1 - x0, z1 - z0)
-        dx, dz = (x1 - x0) / d, (z1 - z0) / d
-        t = -(walked % 9.0)
-        while t < d:
-            a, b = max(t, 0), min(t + 3.0, d)
-            if b - a > 0.5:
-                cx, cz = x0 + dx * (a + b) / 2, z0 + dz * (a + b) / 2
-                if all(math.hypot(cx - p[0], cz - p[1]) > 11 for p in near):
-                    p = [(x0 + dx * s - dz * o, z0 + dz * s + dx * o) for s, o in ((a, -.08), (a, .08), (b, .08), (b, -.08))]
-                    tris += [(p[0], p[1], p[2]), (p[0], p[2], p[3])]
-            t += 9.0
-        walked += d
-    return tris
-
-
 def area_triangles(name):
     o = obj(name)
     if not o:
@@ -994,7 +978,7 @@ def write_tile(key, bpts, bcol, along, plan, plain, spts, scol, ground, far, seg
     if len(left):
         rim[:, :3] = ((np.stack([left[:, 0], terrain.many(left[:, 0], left[:, 1]), left[:, 1]], 1) - [ox, 0, oz]) / UNIT).round()
         rim[:, 3] = terrain.leaning(left[:, 0], left[:, 1])
-    plants = np.zeros((len(trees), 4), np.int16)   # x, y, z and a code for kind, size and colour: see greenery.py
+    plants = np.zeros((len(trees), 4), np.int16)   # x, y, z and a code for kind, size and colour: see src/city/treeForms.ts
     if trees:
         t = np.array(trees)
         plants[:, :3], plants[:, 3] = ((t[:, :3] - [ox, 0, oz]) / UNIT).round(), t[:, 3]
@@ -1071,7 +1055,9 @@ def main():
     terrain = Terrain(mask[np.ix_(rz, rx)])
     cx, cz = (BOUNDS[k] + (np.arange(mask.shape[1 - k]) + .5) * WATER_CELL for k in (0, 1))
     terrain.water, terrain.water_cell = mask & np.repeat([terrain.tidal(cx, cz[k:k + 1]) for k in range(0, len(cz), 5)], 5, 0), WATER_CELL
-    net = Network((float(scene['lat']), float(scene['lon'])), ROAD_AREA, terrain)
+    monuments = landmarks.models()
+    early = load_buildings(monuments, [])
+    net = Network((float(scene['lat']), float(scene['lon'])), ROAD_AREA, terrain, (early[0], early[1], early[6], {*early[7], *early[8]}))
     (terrain.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'terrain.bin'))
     log('ground up to', terrain.h.max().round(1), 'm')
     net.report()
@@ -1079,7 +1065,8 @@ def main():
     motorways = Motorways(net)
     sheets = RoadSheets(net, ROADS, motorways.between())
     flat_lines, raised_lines = motorways.paint(sheets.special)
-    sheets.lines += raised_lines
+    flat_marks, raised_marks = street_marks.paint(net, sheets.special)
+    sheets.lines += raised_lines + raised_marks
     sheets.furnish()
     rails, rail_walls, rail_length = motorways.build(terrain, sheets.guards)
     log('motorways', {k: v for k, v in net.tidied.items() if k != 'as they were'}, 'between the directions, in metres', rail_length, 'triangles', len(rails), 'lines', len(flat_lines) // 2 + len(raised_lines))
@@ -1093,11 +1080,11 @@ def main():
     # a cutting, for its pavements. From far away cuttings are not visible, so there they are painted.
     flat, flat_far = {c: [] for c in CLASSES}, {c: [] for c in CLASSES}
     for flat_, deep, w, (line, info, first) in ((f, d, *w) for f, d in ((flat, -1), (flat_far, -99)) for w in enumerate(net.ways)):
-        run, halves = [0], net.halves[w]
+        run, halves = [0], net.halves[w] or net.wide[w]
         def add():
             if len(run) > 1:
                 half = [halves[k] for k in run] if halves else info[2]
-                flat_[info[0]].append(([net.pos[line[k]] for k in run], half, half if halves else info[3]))
+                flat_[info[0]].append(([net.pos[line[k]] for k in run], half, half if net.halves[w] else wider(half, info[3] - info[2])))
         for i, (a, b) in enumerate(zip(line, line[1:])):
             if deep < min(net.h[a], net.h[b]) < .5 and not net.edges[first + i].covered:
                 run.append(i + 1)
@@ -1105,7 +1092,6 @@ def main():
                 add()
                 run = [i + 1]
         add()
-    junctions = {net.pos[n] for n, l in net.links.items() if len(l) > 2}
 
     # ground, bottom layer first. Tiles store it top layer first: see groundMaterial in src/city/materials.ts
     def paint(tris, colour):
@@ -1141,7 +1127,7 @@ def main():
             paint(tris, colour)
         for c in CLASSES:
             for l, half, full in flat[c]:
-                if not isinstance(half, list) and full > half:
+                if full is not half and np.max(full) > np.max(half):
                     paint(ribbon(l, full), KERB)
         paint(fronts, KERB)
         if len(paved):
@@ -1184,11 +1170,11 @@ def main():
             f.write(np.packbits(m, axis=None, bitorder='little').tobytes())
 
     # building walls, opened where a road passes through them
-    monuments = landmarks.models()
     doorstep = [round(max(terrain.at(*m.world(*p)) for p in m.gates), 1) for m in monuments]
     flat_pos, tri, rgba, tcx, tcz, top, label, forts, plain = load_buildings(monuments, sheets.feet)
     known = {b: doorstep[i] for b, i in plain.items()}
     blocks = small_buildings.find(flat_pos, tri, label, BOUNDS, projector(float(scene['lat']), float(scene['lon'])), forts)
+    flat_pos, tri, rgba, tcx, tcz = room_for_streets(net, flat_pos, tri, rgba, tcx, tcz, label)
     height = np.full(label.max() + 1, 1e9); height[list(blocks)] = list(blocks.values())
     lower, cellars = lodges.find(flat_pos, tri, label, [*forts, *blocks])
     height[list(lower)] = list(lower.values())
@@ -1298,10 +1284,7 @@ def main():
     paint_all(flat, terrain.wide, fronts=fronts)
     paint(ponds, dict(AREAS)['water'])
     paint(pavements.strips(beside, net, asphalt), KERB)
-    for c in ('tertiary', 'secondary', 'primary'):
-        for l, _, _ in flat[c]:
-            paint(dashes(l, junctions), DASH)
-    paint(flat_lines, DASH)
+    paint(flat_marks + flat_lines, DASH)
     wet = np.concatenate([holes.reshape(-1, 3, 2), water])
     ground = lay(layers, terrain, wet, water, deep)
     opened = cut_ground(terrain, wet, deep)
@@ -1331,7 +1314,6 @@ def main():
     limit_shapes, limit_walls = limit.build(green, net, terrain, built, wet)
     log('limit of the map', limit.count, 'triangles', len(limit_shapes))
     log('trees', len(trees), 'fence triangles', len(fences), 'km', {k: round(v / 1000, 1) for k, v in green.length.items()})
-    trunks = [(x - .15, z, x + .15, z, y - .5, y + 2.5) for x, y, z, code in trees.tolist() if int(code) % 4 != BUSH]
     trees_in = defaultdict(list)
     for x, y, z, code in trees.tolist():
         trees_in[tile_of(x), tile_of(z)].append((x, y, z, code))
@@ -1348,7 +1330,7 @@ def main():
     x, z = (house_walls[:, 0] + house_walls[:, 2]) / 2, (house_walls[:, 1] + house_walls[:, 3]) / 2
     house_walls = house_walls[(house_walls[:, 4] < terrain.many(x, z) + 3) | high_roads.at(x, z)]
     log('walls of roads and passages', len(built_walls), 'of buildings', len(house_walls), 'of fences', len(fence_walls))
-    segs = [tuple(w) for w in built_walls + house_walls.tolist()] + fence_walls + limit_walls + rail_walls + trunks
+    segs = [tuple(w) for w in built_walls + house_walls.tolist()] + fence_walls + limit_walls + rail_walls   # trunks are solid by their code
     for i, k in sorted({(i, (cx // CELLS, cz // CELLS)) for (cx, cz), i in cells_touched(segs, CELL)}):
         walls[k].append(segs[i])
     # doors, windows, roofs and balconies

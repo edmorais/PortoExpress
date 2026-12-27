@@ -123,6 +123,8 @@ export class Roads {
   oneWay(edge: number) { return (this.flow[edge] & 3) > 0; }
   /** Lanes in each direction. */
   lanes(edge: number) { return (this.flow[edge] >> 2) & 7; }
+  /** Whether a two-way street has a lane in the middle that belongs to neither direction. */
+  middleLane(edge: number) { return (this.flow[edge] & 128) > 0; }
   roundabout(edge: number) { return (this.flow[edge] & 32) > 0; }
   slipRoad(edge: number) { return (this.flow[edge] & 64) > 0; }
   /** Parked cars beside an edge, seen from its first point: 1 on the left, 2 on the right, 3 on both sides. */

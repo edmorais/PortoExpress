@@ -104,11 +104,14 @@ export class Lanes {
   offset(run: number, lane: number): number {
     const r = this.roads, e = run >> 1, half = r.half[e] / 10, rows = this.rows(e), n = r.lanes(e), back = run & 1, free = this.room(e);
     const side = (k: number) => (rows[k] ? rows[k] - PARKED : Math.min(half, free[k] - WALL)), left = -side(back), right = side(1 - back);
-    if (!r.oneWay(e)) return ((left + right) / 2 + right) / 2;
+    if (!r.oneWay(e)) {
+      const middle = r.middleLane(e) ? 1 : 0, wide = (right - left) / (2 * n + middle);
+      return (left + right) / 2 + wide * (middle / 2 + lane + 0.5);
+    }
     const edge = this.fast(run) || r.slipRoad(e) ? Math.max(0, (2 * half - 3.5 * n) / 2) : 0;
     return left + edge + ((right - left - 2 * edge) * (lane + 0.5)) / n;
   }
-  lanes(run: number) { return this.roads.oneWay(run >> 1) ? this.roads.lanes(run >> 1) : 1; }
+  lanes(run: number) { return this.roads.lanes(run >> 1); }
 
   /** Who goes first where roads meet: the higher number. */
   rank(run: number): number {

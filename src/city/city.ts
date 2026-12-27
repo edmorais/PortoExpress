@@ -4,7 +4,7 @@ import { buildingMaterial } from './facades.ts';
 import { buildingShape, groundMaterial, landMaterial, railings, structureMaterials, terrainShape } from './materials.ts';
 import { Pieces, sidesOf, type Part } from './pieces.ts';
 import { setPoints, type Terrain } from './terrain.ts';
-import { treeMesh, treeReach } from './trees.ts';
+import { groves, treeReach, type Grove } from './trees.ts';
 import { FENCE, FINE, RAILING, TUNNEL_WALL, UNIT, isLandmark, isMarking, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
 import { WallMap } from './walls.ts';
 
@@ -22,7 +22,7 @@ const CLOSE_TREES = 120;
 
 /** What a tile draws in pieces: paint near and far, buildings, and structures. */
 interface Cut { near?: Pieces; far?: Pieces; houses?: Pieces; structures?: Pieces }
-interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; trees?: Mesh; shrubs?: Mesh; railings?: Mesh; cut: Cut; details: boolean; retryAt: number }
+interface Slot { key: string; ix: number; iz: number; x: number; z: number; state: 'none' | 'loading' | 'ready' | 'shown'; data?: TileData; group?: Group; near?: Group; far?: Group; trees?: Grove[]; plants?: Int16Array; railings?: Mesh; cut: Cut; details: boolean; retryAt: number }
 
 /** Sorts triangles: level and sloping ones first, then upright ones, fences, painted lines, tunnel walls, landmarks, their details, and railings. Returns how many index values each part has. */
 function flatFirst({ position: p, color, index }: MeshData) {
@@ -85,8 +85,8 @@ export class City {
   trees(x: number, z: number, reach: number) {
     let n = 0;
     for (const s of this.slots) {
-      if (!s.trees || Math.abs(s.x - x) > this.manifest.tileSize / 2 + reach || Math.abs(s.z - z) > this.manifest.tileSize / 2 + reach) continue;
-      const plants = s.trees.geometry.getAttribute('plant').array, px = (x - s.x) / UNIT, pz = (z - s.z) / UNIT, far = (reach / UNIT) ** 2;
+      if (!s.plants || Math.abs(s.x - x) > this.manifest.tileSize / 2 + reach || Math.abs(s.z - z) > this.manifest.tileSize / 2 + reach) continue;
+      const { plants } = s, px = (x - s.x) / UNIT, pz = (z - s.z) / UNIT, far = (reach / UNIT) ** 2;
       for (let i = 0; i < plants.length; i += 4) if ((plants[i + 3] & 3) !== 3 && (plants[i] - px) ** 2 + (plants[i + 2] - pz) ** 2 < far) n++;
     }
     return n;
@@ -109,8 +109,12 @@ export class City {
           if (s.railings) s.railings.visible = d < RAILINGS;
           s.details = d < this.viewDistance * BALCONIES;
           if (s.trees) {
-            s.trees.visible = !this.simpleTrees && d < CLOSE_TREES;
-            s.shrubs!.visible = !s.trees.visible && d < treeReach();
+            const quarter = this.manifest.tileSize / 4, away = (t: Grove, px: number, pz: number) => Math.hypot(Math.max(0, Math.abs(px - t.x) - quarter), Math.max(0, Math.abs(pz - t.z) - quarter));
+            for (const t of s.trees) {
+              const far = Math.min(away(t, x, z), away(t, aheadX, aheadZ));
+              t.full.visible = !this.simpleTrees && far < CLOSE_TREES;
+              t.plain.visible = !t.full.visible && far < treeReach();
+            }
           }
         }
       }
@@ -221,10 +225,9 @@ export class City {
       } else s.cut.structures = cut(shape, data, parts.map((count, i) => ({ count, material: Math.min(i, structureMaterials.length - 1), fine: i === structureMaterials.length })));
     }
     if (trees.length) {
-      s.trees = treeMesh(trees, false);
-      s.shrubs = treeMesh(trees, true);
-      s.trees.castShadow = true;
-      group.add(s.trees, s.shrubs);
+      s.trees = groves(trees, s.x, s.z, size);
+      s.plants = trees;
+      for (const t of s.trees) group.add(t.full, t.plain);
     }
     for (const m of [...group.children, ...s.near.children, ...s.far.children]) {
       m.scale.setScalar(UNIT);
@@ -246,7 +249,7 @@ export class City {
     this.scene.remove(s.group!);
     this.walls.remove(s.key);
     this.ground.remove(s.key);
-    s.group = s.near = s.far = s.trees = s.shrubs = s.railings = undefined;
+    s.group = s.near = s.far = s.trees = s.plants = s.railings = undefined;
     s.cut = {};
     s.state = 'none';
   }

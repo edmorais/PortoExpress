@@ -2,6 +2,7 @@
  * The last step of `npm run map`: looks at the finished map the way the game does, and closes what is still open.
  *  - A barrier or a railing wherever a car could drop off a road, a quay or the edge of a cutting (drops.ts).
  *  - A wall or a fence around open lots in streets of houses, with a few bushes and trees behind it (lots.ts).
+ *  - At the very end, the trees (planting.ts).
  * It looks at the drops again until there is nothing left to close. Running it on the same map once more changes nothing.
  */
 import { spawn } from 'node:child_process';
@@ -194,7 +195,6 @@ for (const { points, out, depth } of land) {
     if (Math.abs(ground.surface(x, z, y + 3) - y) > 0.4 || [[2, 0], [0, 2]].some(([dx, dz]) => walls.firstHit(x - dx, z - dz, x + dx, z + dz, y + 1) < 1)) continue;
     const kind = r(7) < 0.72 ? BUSH : ROUND, size = kind === BUSH ? 0.2 + 0.5 * r(8) : 0.1 + 0.4 * r(8);
     extra(tileOf(x, z)).trees.push([x, y - 0.1, z, kind + 4 * Math.floor(size * 15.99) + 64 * Math.floor(r(9) * 16)]);
-    if (kind === ROUND) wall(x - 0.15, z, x + 0.15, z, y - 0.5, y + 2.5);
     report[kind === BUSH ? 'bushes' : 'trees']++;
   }
 }
@@ -211,4 +211,5 @@ for (const [key, more] of extras) {
 writeFileSync(new URL('manifest.json', folder), JSON.stringify({ ...manifest, closed: true }));
 console.log('closed what was open, in metres:', Object.entries(report).map(([k, v]) => `${k} ${Math.round(v)}`).join(', '), `| ${(added / 1e6).toFixed(1)} MB more`);
 const round = Number(process.env.FINISH_ROUND ?? 1), closed = report.barriers + report.railings + report.plates;
-if (!again || (round < ROUNDS && closed > 1)) spawn(process.execPath, [fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, FINISH_ROUND: String(round + 1) } }).on('close', (code) => { process.exitCode = code ?? 1; });
+const next = !again || (round < ROUNDS && closed > 1) ? import.meta.url : (manifest as { planted?: boolean }).planted ? '' : new URL('planting.ts', import.meta.url);
+if (next) spawn(process.execPath, [fileURLToPath(next)], { stdio: 'inherit', env: { ...process.env, FINISH_ROUND: String(round + 1) } }).on('close', (code) => { process.exitCode = code ?? 1; });

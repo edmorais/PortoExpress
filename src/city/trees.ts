@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Sphere, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { cartoon, VIVID } from './light.ts';
 import { UNIT } from './tileFormat.ts';
+import { shapeOf } from './treeForms.ts';
 
 /** Trees shrink away between these distances, so they never pop up. */
 const REACH = { value: 700 };
@@ -9,24 +10,33 @@ export function setTreeReach(metres: number) { REACH.value = metres; }
 export const treeReach = () => REACH.value;
 
 /**
- * Every tree is the same few triangles, shaped in the vertex shader from its code: kind (2 bits),
- * size (4 bits) and shade (4 bits). See tools/greenery.py. Crown points have position.w = 1, the trunk 0.
+ * Every tree is the same few triangles, shaped in the vertex shader: form is the height of the trunk, half the width of the
+ * crown, its height, and how thick the trunk is. look says how wide the crown is near its bottom and its top, how far smaller
+ * crowns grow out of it, and how far it leans. These numbers come from treeForms.ts. part is 0 for the trunk, 1 for the crown,
+ * 2 and 3 for the smaller ones. Every point of a crown moves a little, differently on every tree.
  */
 const SHAPE = /* glsl */ `
-  float code = plant.w, kind = mod(code, 4.0), size = mod(floor(code / 4.0), 16.0) / 15.0, shade = floor(code / 64.0) / 15.0;
-  // trunk height, crown radius and crown height: round, pine, cypress, bush
-  vec3 form = kind < 0.5 ? mix(vec3(1.5, 1.3, 2.6), vec3(3.0, 3.6, 6.4), size)
-    : kind < 1.5 ? mix(vec3(3.0, 1.7, 1.7), vec3(8.5, 4.2, 3.4), size)
-    : kind < 2.5 ? mix(vec3(0.4, 0.6, 3.5), vec3(0.7, 1.2, 9.5), size)
-    : mix(vec3(0.0, 0.6, 0.9), vec3(0.0, 1.5, 2.1), size);
+  float seed = fract(plant.x * 0.0137 + plant.z * 0.0271 + plant.w * 0.00071), turn = seed * 6.2832;
+  vec3 own = fract(sin(vec3(12.9898, 78.233, 37.719) * (float(gl_VertexID) + 1.0) + seed * vec3(91.7, 47.3, 63.1)) * 4375.85), p;
+  if (part > 0.5) {
+    vec3 at = vec3(0.0, 0.46, 0.0), wide = vec3(form.y, form.z * 0.54, form.y * (0.86 + 0.28 * fract(seed * 7.0)));
+    if (part > 1.5) { // a smaller crown, on one side low and on the other higher
+      float a = part * 2.6 + seed * 9.0;
+      at = vec3(cos(a) * form.y * 0.62 * look.z, part > 2.5 ? 0.62 : 0.34, sin(a) * form.y * 0.62 * look.z);
+      wide *= look.z > 0.0 ? 0.5 + 0.22 * fract(seed * (part * 5.0)) : 0.0;
+    }
+    float share = mix(look.x, look.y, smoothstep(-0.5, 0.5, position.y));
+    p = position * vec3(share, 1.0, share) * (0.86 + 0.28 * own.x);
+    p.y += (own.y - 0.5) * 0.2;
+    p = p * wide + vec3(at.x, form.x + at.y * form.z, at.z);
+  } else p = position * vec3(form.w, form.x + 0.3 * form.z, form.w);
+  p.x += look.w * p.y;
+  float height = clamp((p.y - form.x) / form.z, 0.0, 1.0), c = cos(turn), s = sin(turn);
   vec3 root = plant.xyz * 0.02;
-  float turn = shade * 40.0 + plant.x, c = cos(turn), s = sin(turn);
-  vec3 p = crown > 0.5 ? vec3(position.x * form.y, form.x + (position.y + 0.85) * 0.54 * form.z, position.z * form.y * (0.8 + 0.4 * fract(turn)))
-    : vec3(position.x, position.y * (form.x + 0.3 * form.z), position.z) * vec3(0.12 + 0.16 * size, 1.0, 0.12 + 0.16 * size);
   float away = distance((modelMatrix * vec4(root / 0.02, 1.0)).xz, viewer.xz);
   p *= 1.0 - smoothstep(reach * 0.8, reach, away);
   vec3 transformed = (root + vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z)) / 0.02;`;
-const DECLARE = '#include <common>\nattribute vec4 plant;\nattribute float crown;\nuniform float reach;\nuniform vec3 viewer;';
+const DECLARE = '#include <common>\nattribute vec4 plant;\nattribute vec4 form;\nattribute vec4 look;\nattribute float part;\nuniform float reach;\nuniform vec3 viewer;';
 const VIEWER = { value: new Vector3() };
 /** Where the camera is. The shadow pass has a camera of its own. */
 export const treesSeenFrom = (p: Vector3) => VIEWER.value.copy(p);
@@ -40,10 +50,8 @@ function shaped(shader: WebGLProgramParametersWithUniforms) {
 const material = new MeshLambertMaterial({ flatShading: true });
 material.onBeforeCompile = (shader) => {
   shaped(shader);
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;').replace('#include <project_vertex>', /* glsl */ `
-  vec3 leaf = kind < 0.5 ? mix(vec3(0.10, 0.19, 0.035), vec3(0.24, 0.30, 0.06), shade) : kind < 1.5 ? mix(vec3(0.045, 0.115, 0.04), vec3(0.09, 0.17, 0.05), shade)
-    : kind < 2.5 ? mix(vec3(0.03, 0.085, 0.035), vec3(0.055, 0.115, 0.04), shade) : mix(vec3(0.12, 0.2, 0.05), vec3(0.22, 0.25, 0.08), shade);
-  vTint = crown > 0.5 ? leaf * (0.78 + 0.3 * position.y) : vec3(0.13, 0.085, 0.055);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 leaf;\nvarying vec3 vTint;').replace('#include <project_vertex>', /* glsl */ `
+  vTint = part > 0.5 ? leaf * (0.62 + 0.5 * height) : vec3(0.13, 0.085, 0.055);
   vTint = ${VIVID('vTint')};
   #include <project_vertex>`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;');
@@ -52,42 +60,78 @@ cartoon(material, 'vec2(0.5, 0.3)');
 const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
 depth.onBeforeCompile = shaped;
 
+/** A crown: rings of points between a lowest and a highest one. rings: height and radius of each. */
+interface Ball { rings: [height: number, radius: number][]; corners: number }
+const TIPS = [-0.86, 0.94];
 
-/** Rings of points from bottom to top: height, radius, corners. */
-function shape(rings: [number, number][], corners: number): BufferGeometry {
-  const points: number[] = [], crown: number[] = [], index: number[] = [];
-  const add = (x: number, y: number, z: number, w: number) => { points.push(x, y, z); crown.push(w); return crown.length - 1; };
-  const ring = (y: number, r: number, turn: number) => Array.from({ length: corners }, (_, i) => { const a = ((i + turn) / corners) * Math.PI * 2; return add(Math.cos(a) * r, y, Math.sin(a) * r, 1); });
-  const low = add(0, -0.85, 0, 1), top = add(0.08, 1, 0.05, 1), loops = rings.map(([y, r], k) => ring(y, r, k / 2));
-  for (let i = 0; i < corners; i++) {
-    const j = (i + 1) % corners;
-    index.push(low, loops[0][i], loops[0][j]);
-    for (let k = 1; k < loops.length; k++) index.push(loops[k - 1][i], loops[k][i], loops[k - 1][j], loops[k - 1][j], loops[k][i], loops[k][j]);
-    index.push(top, loops.at(-1)![j], loops.at(-1)![i]);
-  }
-  const foot = [0, 1, 2].map((i) => add(Math.cos((i * Math.PI * 2) / 3), 0, Math.sin((i * Math.PI * 2) / 3), 0));
-  const neck = [0, 1, 2].map((i) => add(Math.cos((i * Math.PI * 2) / 3) * 0.7, 1, Math.sin((i * Math.PI * 2) / 3) * 0.7, 0));
-  for (let i = 0; i < 3; i++) { const j = (i + 1) % 3; index.push(foot[i], neck[i], foot[j], foot[j], neck[i], neck[j]); }
+/** The crowns first and then the trunk, so that the main crown has the same points, and the same shape, near and far away. */
+function shape(balls: Ball[], sides: number): BufferGeometry {
+  const points: number[] = [], part: number[] = [], index: number[] = [];
+  const add = (x: number, y: number, z: number, p: number) => { points.push(x, y, z); part.push(p); return part.length - 1; };
+  balls.forEach(({ rings, corners }, b) => {
+    const low = add(0, TIPS[0], 0, b + 1), top = add(0, TIPS[1], 0, b + 1);
+    const loops = rings.map(([y, r], k) => Array.from({ length: corners }, (_, i) => { const a = ((i + k / 2) / corners) * Math.PI * 2; return add(Math.cos(a) * r, y, Math.sin(a) * r, b + 1); }));
+    for (let i = 0; i < corners; i++) {
+      const j = (i + 1) % corners;
+      index.push(low, loops[0][i], loops[0][j]);
+      for (let k = 1; k < loops.length; k++) index.push(loops[k - 1][i], loops[k][i], loops[k - 1][j], loops[k - 1][j], loops[k][i], loops[k][j]);
+      index.push(top, loops.at(-1)![j], loops.at(-1)![i]);
+    }
+  });
+  const foot: number[] = [], neck: number[] = [];
+  for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; foot.push(add(Math.cos(a), 0, Math.sin(a), 0)); neck.push(add(Math.cos(a) * 0.65, 1, Math.sin(a) * 0.65, 0)); }
+  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; index.push(foot[i], neck[i], foot[j], foot[j], neck[i], neck[j]); }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
-  g.setAttribute('crown', new BufferAttribute(new Float32Array(crown), 1));
+  g.setAttribute('part', new BufferAttribute(new Float32Array(part), 1));
   g.setIndex(index);
   return g;
 }
-const DETAILED = shape([[-0.35, 0.9], [0.4, 0.85]], 5), SIMPLE = shape([[-0.1, 0.95]], 4);
+const MAIN: Ball = { rings: [[-0.5, 0.82], [0.08, 1], [0.62, 0.7]], corners: 5 }, SMALL: Ball = { rings: [[-0.4, 0.88], [0.4, 0.86]], corners: 4 };
+/** Half the width of the widest crown, with its smaller ones. */
+const WIDEST = 9;
+const DETAILED = shape([MAIN, SMALL, SMALL], 4), SIMPLE = shape([MAIN], 3);
 
-/** All trees of one tile, in a single drawing. x and z: the middle of the tile. */
-export function treeMesh(trees: Int16Array, simple: boolean): Mesh {
+/** What the shader needs to know about every tree of a tile, for both ways to draw them. */
+function treeLooks(trees: Int16Array) {
+  const n = trees.length / 4, form = new Float32Array(n * 4), look = new Float32Array(n * 4), leaf = new Float32Array(n * 3);
+  let high = 0;
+  for (let i = 0; i < n; i++) {
+    const { form: f, trunk, radius, height, shade } = shapeOf(trees[i * 4 + 3]), [dark, light] = f.leaf;
+    form.set([trunk, radius, height, 0.07 + 0.022 * (trunk + height)], i * 4);
+    look.set([f.low, f.high, f.lobes, f.lean], i * 4);
+    for (let k = 0; k < 3; k++) leaf[i * 3 + k] = dark[k] + (light[k] - dark[k]) * shade;
+    high = Math.max(high, trunk + height * 1.1);
+  }
+  return { plant: new InstancedBufferAttribute(trees, 4), form: new InstancedBufferAttribute(form, 4), look: new InstancedBufferAttribute(look, 4), leaf: new InstancedBufferAttribute(leaf, 3), high };
+}
+
+function treeMesh(trees: Int16Array, looks: ReturnType<typeof treeLooks>, simple: boolean): Mesh {
   const g = new InstancedBufferGeometry(), base = simple ? SIMPLE : DETAILED;
-  for (const name of ['position', 'crown']) g.setAttribute(name, base.getAttribute(name).clone()); // of its own, because tiles come and go
+  for (const name of ['position', 'part']) g.setAttribute(name, base.getAttribute(name).clone()); // of its own, because tiles come and go
   g.setIndex(base.index!.clone());
-  g.setAttribute('plant', new InstancedBufferAttribute(trees, 4));
+  for (const name of ['plant', 'form', 'look', 'leaf'] as const) g.setAttribute(name, looks[name]);
   g.instanceCount = trees.length / 4;
-  let low = Infinity, high = -Infinity;
-  for (let i = 1; i < trees.length; i += 4) { low = Math.min(low, trees[i]); high = Math.max(high, trees[i]); }
-  g.boundingSphere = new Sphere(new Vector3(0, (low + high) / 2, 0), 365 / UNIT + (high - low) / 2);
+  const lo = [Infinity, Infinity, Infinity], hi = lo.map((v) => -v);
+  for (let i = 0; i < trees.length; i++) if (i % 4 < 3) { lo[i % 4] = Math.min(lo[i % 4], trees[i]); hi[i % 4] = Math.max(hi[i % 4], trees[i]); }
+  hi[1] += looks.high / UNIT;
+  g.boundingSphere = new Sphere(new Vector3(...lo.map((v, k) => (v + hi[k]) / 2)), Math.hypot(...hi.map((v, k) => v - lo[k])) / 2 + WIDEST / UNIT);
   const m = new Mesh(g, material);
   m.customDepthMaterial = depth;
   m.receiveShadow = !simple;
   return m;
+}
+
+/** A quarter of the trees of a tile, drawn in two ways: with smaller crowns and shadows close by, and plain further away. x, z: its middle. */
+export interface Grove { x: number; z: number; full: Mesh; plain: Mesh }
+/** The trees of a tile in quarters, so that those behind the camera need not be drawn. x and z: the middle of the tile. */
+export function groves(trees: Int16Array, x: number, z: number, size: number): Grove[] {
+  const quarters: number[][] = [[], [], [], []];
+  for (let i = 0; i < trees.length; i += 4) quarters[(trees[i] < 0 ? 0 : 1) + (trees[i + 2] < 0 ? 0 : 2)].push(trees[i], trees[i + 1], trees[i + 2], trees[i + 3]);
+  return quarters.flatMap((q, k) => {
+    if (!q.length) return [];
+    const own = Int16Array.from(q), looks = treeLooks(own), full = treeMesh(own, looks, false), plain = treeMesh(own, looks, true);
+    full.castShadow = true;
+    return [{ x: x + (k % 2 ? size : -size) / 4, z: z + (k > 1 ? size : -size) / 4, full, plain }];
+  });
 }

@@ -86,7 +86,7 @@ export class Parked {
     if (this.limit.distance(c.x, c.z) < 10 || !this.limit.inside(c.x, c.z)) return false;
     if (this.keep.some((k) => Math.hypot(k.x - c.x, k.z - c.z) < 25)) return false;
     let post = false;
-    this.walls.posts?.(c.x, c.z, 4, (x, z) => { if (Math.abs((x - c.x) * fx + (z - c.z) * fz) < c.long + 0.25 && Math.abs((x - c.x) * fz - (z - c.z) * fx) < c.wide + 0.25) post = true; });
+    this.walls.poles?.(c.x, c.z, 4, (x, z) => { if (Math.abs((x - c.x) * fx + (z - c.z) * fz) < c.long + 0.25 && Math.abs((x - c.x) * fz - (z - c.z) * fx) < c.wide + 0.25) post = true; });
     if (post) return false;
     for (const d of [-1.3, 0, 1.3]) {
       const x = c.x + fx * d, z = c.z + fz * d;

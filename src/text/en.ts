@@ -51,7 +51,7 @@ export const en = {
   credits: 'Credits',
   creditBy: 'A game by', creditMade: 'Code, models, sounds and words made with Claude, by Anthropic.',
   creditMapTitle: 'Streets and buildings', creditMapUse: 'Streets, buildings, trees, parks and walls, adapted for the game. House numbers are invented.',
-  creditHillsTitle: 'Hills', creditHills: '2 m ground model', creditHillsUse: 'Made smoother and lower for the game.',
+  creditHillsTitle: 'Hills', creditHills: '2 m ground model', creditHillsUse: 'Made smoother and lower for the game.', creditTreesTitle: 'Trees', creditTrees: 'inventory of the trees on public land', creditTreesUse: 'Some moved a few metres to fit the streets of the game.',
   creditCodeTitle: 'Code', creditCode: 'The code is on', creditCodeLicence: 'under the MIT licence. 3D graphics:', creditThree: 'MIT licence.',
   creditInvented: 'The firm, its boss and its customers are invented. The streets are real, but some have been straightened: do not use this game to find your way.',
   you: 'You',

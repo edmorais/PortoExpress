@@ -43,8 +43,8 @@ export class Ambience {
       const near = this.shore(x, z), sea = near > 0 && this.open(x, z);
       now.sea = sea ? near : 0;
       now.river = sea ? 0 : near;
-      // half the streets have fewer than 4 trees around them, one in ten more than 23
-      now.green = Math.min(1, this.trees(x, z, 60) / 40);
+      // half the streets have fewer than 23 trees around them, one in ten more than 51
+      now.green = Math.max(0, Math.min(1, (this.trees(x, z, 60) - 15) / 65));
       let metres = 0;
       for (const e of roads.within(x - 150, z - 150, x + 150, z + 150)) {
         const a = roads.edges[e * 2] * 3, b = roads.edges[e * 2 + 1] * 3;

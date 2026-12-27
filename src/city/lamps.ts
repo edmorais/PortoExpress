@@ -119,7 +119,9 @@ export class Lamps {
       for (let iz = Math.floor((z - this.far) / SIZE); iz <= Math.floor((z + this.far) / SIZE); iz++) {
         for (const l of this.places.tile(ix, iz)) {
           const d = Math.hypot(l.x - x, l.z - z);
-          if (d < this.reach) { this.places.check(l); near.push([d, l]); }
+          if (d < this.reach) this.places.check(l);
+          if (l.gone) continue;
+          if (d < this.reach) near.push([d, l]);
           if (d < this.far) all.push(l.x + l.dx * ARM, l.y + POST - 0.3, l.z + l.dz * ARM);
         }
       }

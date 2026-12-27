@@ -27,6 +27,25 @@ def kind(w):
     return k if k in KINDS else None
 
 
+def near_works(ways, place):
+    """Tells whether a point is close to a tunnel, a bridge, a passage through a building or a motorway: see TIGHT."""
+    near = defaultdict(set)   # squares of 5 m on such roads
+    for w in ways:
+        t = w['tags']
+        what = ('passage' if t.get('tunnel') == 'building_passage' else 'tunnel' if t.get('tunnel') not in (None, 'no') else
+                'bridge' if t.get('bridge') not in (None, 'no') else 'fast' if 'halves' in w else None)
+        if what:
+            for a, b in zip(w['nodes'], w['nodes'][1:]):
+                p, q = place[str(a)], place[str(b)]
+                n = max(1, math.ceil(math.dist(p, q) / 5))
+                near[what] |= {(int((p[0] + (q[0] - p[0]) * k / n) // 5), int((p[1] + (q[1] - p[1]) * k / n) // 5)) for k in range(n + 1)}
+    beside = {}
+    for what, squares in near.items():
+        reach = math.ceil(TIGHT[what] / 5)
+        beside[what] = {(i + u, j + v) for i, j in squares for u in range(-reach, reach + 1) for v in range(-reach, reach + 1) if u * u + v * v <= reach * reach}
+    return lambda p, kinds=tuple(TIGHT): any((int(p[0] // 5), int(p[1] // 5)) in beside.get(k, ()) for k in kinds)
+
+
 def tidy(ways, place, fixed, still=()):
     """Moves points in place, and adds some to the ways. fixed: names of streets that have to stay, such as the river bridges.
     still: points that have to stay.
@@ -56,21 +75,8 @@ def tidy(ways, place, fixed, still=()):
             _, i, j = best
             through[b].append((list_[i][0], list_[j][0]))
             del list_[j], list_[i]
-    near = defaultdict(set)   # squares of 5 m on such roads
-    for w in ways:
-        t = w['tags']
-        what = ('passage' if t.get('tunnel') == 'building_passage' else 'tunnel' if t.get('tunnel') not in (None, 'no') else
-                'bridge' if t.get('bridge') not in (None, 'no') else 'fast' if 'halves' in w else None)
-        if what:
-            for a, b in zip(w['nodes'], w['nodes'][1:]):
-                p, q = place[str(a)], place[str(b)]
-                n = max(1, math.ceil(math.dist(p, q) / 5))
-                near[what] |= {(int((p[0] + (q[0] - p[0]) * k / n) // 5), int((p[1] + (q[1] - p[1]) * k / n) // 5)) for k in range(n + 1)}
-    beside = set()
-    for what, squares in near.items():
-        reach = math.ceil(TIGHT[what] / 5)
-        beside |= {(i + u, j + v) for i, j in squares for u in range(-reach, reach + 1) for v in range(-reach, reach + 1) if u * u + v * v <= reach * reach}
-    tight = lambda n: (int(place[n][0] // 5), int(place[n][1] // 5)) in beside
+    close = near_works(ways, place)
+    tight = lambda n: close(place[n])
     limit = {}
     for w in streets:
         most = MOST_SERVICE if kind(w) == 'service' else MOST

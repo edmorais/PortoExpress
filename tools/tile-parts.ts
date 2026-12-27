@@ -9,7 +9,7 @@ export type Wall = [x0: number, z0: number, x1: number, z1: number, bottom: numb
 export interface Extra { triangles: Triangle[]; walls: Wall[]; trees: [x: number, y: number, z: number, code: number][] }
 
 /** A colour as the graphics card counts it, like linear in tools/export_map.py. */
-const linear = (hex: string) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.round(255 * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); });
+export const linear = (hex: string) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.round(255 * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); });
 const near = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v / UNIT)));
 
 /** The cells within reach of a wall, as x * 65536 + z, slightly generous like cells_touched in tools/export_map.py. */
@@ -65,5 +65,14 @@ export function extend(file: ArrayBuffer, tileSize: number, ix: number, iz: numb
   out.set(head);
   let at = 112;
   for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+/** The same tile with other trees: x, y, z in units from its middle, and the number of each (src/city/treeForms.ts). */
+export function replant(file: ArrayBuffer, tileSize: number, trees: number[]): Uint8Array {
+  const old = parseTile(file, tileSize), first = old.trees.byteOffset, last = first + old.trees.byteLength, plants = new Uint8Array(Int16Array.from(trees).buffer);
+  const out = new Uint8Array(file.byteLength - old.trees.byteLength + plants.length);
+  out.set(new Uint8Array(file, 0, first)); out.set(plants, first); out.set(new Uint8Array(file, last), first + plants.length);
+  new Uint32Array(out.buffer, 0, 28)[25] = trees.length / 4;
   return out;
 }

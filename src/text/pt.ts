@@ -41,7 +41,7 @@ export const pt: Text = {
   credits: 'Créditos',
   creditBy: 'Um jogo de', creditMade: 'Código, modelos, sons e textos feitos com o Claude, da Anthropic.',
   creditMapTitle: 'Ruas e edifícios', creditMapUse: 'Ruas, edifícios, árvores, parques e muros, adaptados para o jogo. Os números das portas são inventados.',
-  creditHillsTitle: 'Relevo', creditHills: 'modelo do terreno de 2 m', creditHillsUse: 'Mais suave e mais baixo no jogo.',
+  creditHillsTitle: 'Relevo', creditHills: 'modelo do terreno de 2 m', creditHillsUse: 'Mais suave e mais baixo no jogo.', creditTreesTitle: 'Árvores', creditTrees: 'inventário arbóreo do domínio público', creditTreesUse: 'Algumas foram deslocadas alguns metros, para caberem nas ruas do jogo.',
   creditCodeTitle: 'Código', creditCode: 'O código está no', creditCodeLicence: 'com a licença MIT. Gráficos 3D:', creditThree: 'licença MIT.',
   creditInvented: 'A empresa, a chefe e os clientes são inventados. As ruas são reais, mas algumas foram endireitadas: não use este jogo para se orientar.',
   you: 'Carro',

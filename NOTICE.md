@@ -25,6 +25,16 @@ Direção-Geral do Território (DGT), Portugal, available under the Creative Com
 - Changes made: reduced to a 10 m grid and converted to the map's own coordinates. For the game, the heights are also smoothed, lowered to 60% and
   limited in steepness, so they are not suitable for measuring anything. The coastline in the game is also worked out from these heights.
 
+## Trees
+
+`data/porto-trees.json`, and most trees of Porto in `public/city/`, come from the "Inventário Arbóreo" of the Município do Porto, available
+under Creative Commons CC0 1.0, which asks for no credit. The city suggests naming it as the source, and the game does.
+
+- Source: https://dadosabertos.cm-porto.pt/dataset/identificacao-e-caracterizacao-do-arvoredo-do-municipio-do-porto, downloaded on 27 December 2026
+- Licence text: https://creativecommons.org/publicdomain/zero/1.0/
+- Changes made: places converted to latitude and longitude, and only place, species and age kept. In the game some trees stand a few metres away
+  from their real place.
+
 ## Fonts
 
 The three files in `src/ui/fonts/` come from Google Fonts, reduced by Google to the letters of western European languages. They are available

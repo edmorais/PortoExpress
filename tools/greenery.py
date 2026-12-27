@@ -160,7 +160,8 @@ class Greenery:
         return out, skipped
 
     def trees(self, terrain, blocked, water):
-        """Trees as (x, y, z, code). blocked: Mask of everything they may not stand on."""
+        """Trees as (x, y, z, code). blocked: Mask of everything they may not stand on. tools/planting.ts gives them their form
+        later and adds more, and src/city/treeForms.ts explains the code."""
         rng = np.random.default_rng(7)
         kinds, names = Mask(self.bounds, 2.0, np.uint8), list(GROWS)
         for kind, _, shape, _ in self.areas:
