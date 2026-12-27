@@ -37,7 +37,7 @@ export const RULES = {
   overtime: 60,
   landmarks: 0.25,
   /** How often one of the packages is for a regular customer, if one lives near enough. Each comes up once a day at most. */
-  regulars: 0.75,
+  regulars: 0.95,
   /** They tip more for every part of their story: a share of the pay. At the end of it there is a present. */
   friendTip: 0.06, gift: 25,
 };

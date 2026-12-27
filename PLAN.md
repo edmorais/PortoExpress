@@ -107,7 +107,7 @@ Street names, minimap, arrow, single deliveries, timer, package damage, pay and 
 
 **First version**
 
-- **The shift:** 8 minutes, starting on Rua do Almada with a package already in the car. Then you collect the next one nearby (80 to 330 m away in a straight line) and deliver it 400 m to 1.6 km further on. The clock of a package starts when it is on board. If the shift ends with a package in the car, you can still deliver it. Opening the menu or the map stops the clock.
+- **The shift:** 8 minutes, starting with a package already in the car: on Rua do Almada on the first day, and somewhere else every day after that (see “More customers” below). Then you collect the next one nearby (80 to 330 m away in a straight line) and deliver it 400 m to 1.6 km further on. The clock of a package starts when it is on board. If the shift ends with a package in the car, you can still deliver it. Opening the menu or the map stops the clock.
 - **Finding the way:** an arrow, the distance, a round map that turns with the car, the name of the street you are on, and a large map (M) with street names. Neither map shows a route. A ring and a beam of light mark where to stop.
 - **Pay:** a fixed part, a part for the distance, and a tip of up to half for speed. Damage lowers the pay in proportion. Being late lowers it gradually, never below 30%.
 - **Packages:** 13 kinds. They differ in how easily they break, how urgent they are, what they pay and how heavy they make the car.
@@ -225,6 +225,16 @@ The figures are for the hatchback. Upgrades fit every car and van, and stay when
 - **The words** are in `src/text/talk.pt.ts` and `src/text/talk.en.ts`: 109 lines each, none longer than 140 letters.
 - **Checks:** stories, tips, presents and saving, both languages line by line, who says what and when, and that all six wait at their door, are never hit and come back. The computer also played three different days with traffic, and earned €32, €60 and €99. On the poorest one it got stuck for two minutes while turning round in a narrow street, because it does not know about parked cars.
 - **Next:** Eduardo plays some days and judges the prices, the pace and the words. Then stage 6.
+
+**More customers, and shifts that start all over the city (27 December, asked for by Eduardo)**
+
+- **Seven starting points:** the office on Rua do Almada, Campanhã, Boavista, Gaia, Antas, Foz and Matosinhos (`DEPOTS` in `src/places.ts`). The first day starts at the office. After that they take turns, so each comes up once every seven days. Eduardo chose this over picking a place in the garage. Dona Odete says where the firm has borrowed a corner this time, with other words the second time. The button in the garage and the end of each day say where the next day starts.
+- **Eight more regular customers, fourteen in all:** Comandante Salgado (Rua de Gondarém, in Foz) builds a boat in his living room, Dona Zulmira (Rua Heróis de França, in Matosinhos) sells fish so loudly that the opera hears it, Leonor (Rua do Campo Alegre) is an architect who only likes white, Senhor Fonseca (Rua da Vigorosa) referees children's football, Ingrid (Rua de Costa Cabral) came from Norway for six months three years ago, O Grande Valdemar (Rua do Heroísmo) has lost his rabbit, Rosário (Rua Rei Ramiro, in Gaia) tastes Port wine with a cold, and Martim (Rua de Brito Capelo, by the beach) teaches surfing and cannot swim. All are invented. Leonor notices small scratches, and Dona Zulmira and Senhor Fonseca are in a hurry.
+- **Near every start** lives at least one of them. They come up more often than before: there is one in 95% of the rounds, if one lives near enough, instead of 75%.
+- **How it plays:** in a model of six careers of 45 days, 1.6 to 1.8 packages a day are for a regular customer. By day 45 all fourteen have been met, and 6 to 11 of the stories have ended, the first between day 9 and day 25. The seven starts earn about the same, €84 to €97 a day.
+- **The list of customers** begins with those the player knows, opens at the top, and keeps its Back button in sight.
+- **Checks:** a road to start on, packages and customers near every start, the words in both languages (213 lines each, none longer than 140 letters), and that all fourteen wait at their door, are never hit and come back. The computer also works shifts from all seven places, with and without traffic.
+- **Next:** Eduardo judges the new customers and their words.
 
 ### 6. Landmarks and finish
 The final cars and vans, detailed bridges and landmarks, added one area at a time.

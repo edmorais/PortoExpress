@@ -8,7 +8,7 @@ import { afterShift, NOTHING, readProgress, writeProgress } from '../src/game/pr
 import { PARTS, readFriends, REGULARS, type Friends, type RegularId } from '../src/game/regulars.ts';
 import { payFor, RULES, seeded, Shift, type Result, type ShiftEvent, type World } from '../src/game/shift.ts';
 import { Streets, type Stop } from '../src/game/streets.ts';
-import { DEPOT, position } from '../src/places.ts';
+import { DEPOTS, depotOf, position } from '../src/places.ts';
 import { setLanguage } from '../src/text/index.ts';
 import { en } from '../src/text/talk.en.ts';
 import { pt } from '../src/text/talk.pt.ts';
@@ -16,7 +16,7 @@ import { comments, goodMorning } from '../src/ui/talk.ts';
 import { limit, manifest, roads } from './city.ts';
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
-const depot = position(DEPOT, manifest.origin);
+const depots = DEPOTS.map((d) => ({ ...position(d, manifest.origin), id: d.id })), depot = depots[0];
 const world = (seed: number): World => ({ stops: streets.stops, landmarks: streets.landmarks, regulars: streets.regulars, plan: (a, b) => roads.plan(a, b), random: seeded(seed) });
 
 test('every regular customer has a home on the right street, and nobody else lives there', () => {
@@ -29,6 +29,22 @@ test('every regular customer has a home on the right street, and nobody else liv
     assert.ok(!streets.stops.includes(s));
   }
   for (const r of REGULARS) { assert.equal(r.items.length, PARTS); for (const i of r.items) assert.ok(ITEMS.some((o) => o.id === i), i); }
+});
+
+test('days start in different places, and regular customers live near all of them', () => {
+  assert.equal(depotOf(1).id, 'office');
+  assert.deepEqual(DEPOTS.map((_, i) => depotOf(i + 2).id), [...DEPOTS.slice(1), DEPOTS[0]].map((d) => d.id), 'one after the other');
+  for (const d of depots) {
+    const p = roads.nearest(d.x, d.z, 60, true);
+    assert.ok(p && limit.inside(p.x, p.z), `${d.id}: a road to start on`);
+    const near = streets.regulars.filter((s) => { const w = Math.hypot(s.x - d.x, s.z - d.z), plan = roads.plan(d, s); return w > RULES.first[0] && w < RULES.first[1] * 1.3 && plan && plan.metres < RULES.longest && plan.seconds < RULES.slowest; });
+    console.log(`${d.id}: ${near.map((s) => s.regular).join(', ')}`);
+    assert.ok(near.length, d.id);
+    for (const [day, seed] of [[1, 1], [2, 2], [3, 3], [9, 4]]) {
+      const s = new Shift(world(seed), d, day);
+      assert.ok(s.jobs.length >= Math.min(day, 2) && s.jobs.every((j) => j.metres > 300 && j.metres < RULES.longest * 1.7 && j.limit > 30), `${d.id}: packages for day ${day}`);
+    }
+  }
 });
 
 const home = (id: RegularId): Stop => streets.regulars.find((s) => s.regular === id)!;
@@ -74,8 +90,8 @@ test('what was saved about customers is checked', () => {
 test('they come up often enough, once a day at most, and what they get is what their story needs', () => {
   let met = 0, days = 0;
   const seen = new Set<string>();
-  for (let seed = 1; seed <= 40; seed++) {
-    const friends: Friends = { graca: 2, baltasar: 1, quintela: 1 }, s = new Shift(world(seed), depot, 1 + (seed % 4), undefined, friends), today: string[] = [];
+  for (let seed = 1; seed <= 42; seed++) {
+    const friends: Friends = { graca: 2, baltasar: 1, quintela: 1 }, s = new Shift(world(seed), depots[seed % depots.length], 1 + (seed % 4), undefined, friends), today: string[] = [];
     assert.ok(seed % 4 || !s.jobs.some((j) => j.to.regular), 'the very first package is an ordinary one');
     const over = () => (s.phase as string) === 'over';
     for (let i = 0; i < 40 && !over(); i++) {
@@ -96,8 +112,8 @@ test('they come up often enough, once a day at most, and what they get is what t
     met += today.length; days++;
   }
   console.log(`regular customers: ${(met / days).toFixed(1)} a day, ${seen.size} different ones in ${days} days`);
-  assert.ok(met / days > 0.9 && met / days < 3);
-  assert.ok(seen.size >= 5);
+  assert.ok(met / days > 1.5 && met / days < 3.5);
+  assert.ok(seen.size >= REGULARS.length - 2);
 });
 
 test('the boss asks for something every day, and pays once', () => {
@@ -143,12 +159,14 @@ test('the right person says the right thing', () => {
   assert.deepEqual(said(deliver('bia', { ...all, bia: 4 }), { ...all, bia: 4 }), [['bia', bia.story[4]], ['boss', boss.everyone]], 'when the last story ends');
   const ruined = { ...deliver('bia', {}).result, ruined: true } as Result;
   assert.equal(comments({ type: 'ruined', result: ruined }, deliver('bia', {}).shift, {})[0].who, 'boss');
-  const morning = (day: number, bought: Parameters<typeof goodMorning>[1] = []) => goodMorning(new Shift(world(1), depot, day), bought).map((l) => l.words());
+  const morning = (day: number, bought: Parameters<typeof goodMorning>[1] = []) => goodMorning(new Shift(world(1), depot, day), bought, depotOf(day).id).map((l) => l.words());
   assert.deepEqual(morning(1), [boss.mornings[0]]);
-  assert.equal(morning(2)[0], boss.mornings[1]);
-  assert.equal(morning(2).length, 2);
-  assert.equal(morning(9).length, 1);
-  assert.deepEqual(morning(9, ['gps'])[0], boss.upgrades.gps);
-  assert.deepEqual(morning(9, ['gps', 'bigVan'])[0], boss.upgrades.bigVan, 'the last thing that was bought');
+  assert.deepEqual(morning(2).slice(0, 2), [boss.mornings[1], boss.depots.campanha[0]]);
+  assert.equal(morning(2).length, 3);
+  assert.equal(morning(9).length, 2);
+  assert.equal(morning(9)[0], boss.depots.campanha[1], 'something else the second time');
+  assert.equal(morning(8)[0], boss.depots.office[0]);
+  assert.deepEqual(morning(9, ['gps'])[1], boss.upgrades.gps);
+  assert.deepEqual(morning(9, ['gps', 'bigVan'])[1], boss.upgrades.bigVan, 'the last thing that was bought');
   setLanguage('en');
 });

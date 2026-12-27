@@ -37,8 +37,19 @@ export const LANDMARKS = [
 ] as const satisfies Place[];
 export type LandmarkId = (typeof LANDMARKS)[number]['id'];
 
-/** Where shifts start. */
-export const DEPOT = { id: 'depot', lat: 41.15119, lon: -8.61206 };
+/** Where shifts start: at the office on the first day, and at another place every day after that. What the boss says about them is in src/text/talk.*.ts. */
+export const DEPOTS = [
+  { id: 'office', lat: 41.15119, lon: -8.61206 },
+  { id: 'campanha', lat: 41.1492, lon: -8.5855 },
+  { id: 'boavista', lat: 41.1589, lon: -8.63 },
+  { id: 'gaia', lat: 41.1371, lon: -8.616 },
+  { id: 'antas', lat: 41.1625, lon: -8.587 },
+  { id: 'foz', lat: 41.1515, lon: -8.6745 },
+  { id: 'matosinhos', lat: 41.18, lon: -8.688 },
+] as const satisfies Place[];
+export type DepotId = (typeof DEPOTS)[number]['id'];
+/** Where a day starts. The first day is 1. */
+export const depotOf = (day: number) => DEPOTS[(Math.max(1, day) - 1) % DEPOTS.length];
 
 /** Map position of a place, in metres east (x) and south (z) of the map's origin. */
 export function position(place: { lat: number; lon: number }, [lat0, lon0]: [number, number]) {

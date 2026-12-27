@@ -28,7 +28,7 @@ import { dress, lookOf } from './people/looks.ts';
 import { People, type Person } from './people/people.ts';
 import { Walks } from './people/walks.ts';
 import { Zones } from './people/zones.ts';
-import { DEPOT, LANDMARKS, PLACES, position } from './places.ts';
+import { DEPOTS, depotOf, LANDMARKS, PLACES, position } from './places.ts';
 import type { SoundName } from './sound/recipes.ts';
 import type { Moment } from './sound/sound.ts';
 import { FULL, NORMAL, Speaker } from './sound/speaker.ts';
@@ -159,7 +159,7 @@ async function start() {
   const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 }));
   const people = new People(new Walks(lanes, surfaces, city.walls, water, limit, new Zones(walkData, terrain)), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random), figures = new Figures(scene);
   traffic.people = people.onRoad;
-  const parked = new Parked(lanes, surfaces, city.walls, limit, [position(DEPOT, manifest.origin)]);
+  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)));
   // the churches that ring, each with a bell of its own
   speaker.place(([['se', 0.84], ['clerigos', 1.12], ['marques', 1], ['camara', 1.26]] as const).map(([id, pitch]) => ({ ...position(LANDMARKS.find((l) => l.id === id)!, manifest.origin), pitch })));
   const ambience = new Ambience(roads, water, (x, z, reach) => city.trees(x, z, reach));
@@ -307,6 +307,7 @@ async function start() {
     input.clear();
     document.body.classList.toggle('in-shift', !!shift);
     dialog(id).showModal();
+    dialog(id).scrollTop = 0; // a long one would begin at the button that gets the focus, at its end
     openedAt = performance.now();
   }
   function pause() { if (playing && !opened()) { trail.length = 0; open('menu'); } }
@@ -367,10 +368,11 @@ async function start() {
     aim();
     if (stopped === null) setHour(WORK[0], true);
     sure = false;
-    await toDepot();
+    const from = depot();
+    await toDepot(from);
     shift = new Shift(world, car, day(), fittings, progress.regulars);
     talking.hush();
-    talking.say(...goodMorning(shift, bought));
+    talking.say(...goodMorning(shift, bought, from.id));
     bought = [];
     aim();
     notice(shift.jobs.length > 1 ? onBoard(shift.jobs) : text().first(text().items[shift.job.item.id]), false, 5);
@@ -515,7 +517,9 @@ async function start() {
   }
 
   let told = false;
-  const toDepot = () => travel(() => { const p = position(DEPOT, manifest.origin); toRoad(p.x, p.z); });
+  /** ?start=foz: all shifts start there. */
+  const start = DEPOTS.find((d) => d.id === params.get('start')), depot = () => start ?? depotOf(day());
+  const toDepot = (d: (typeof DEPOTS)[number]) => travel(() => { const p = position(d, manifest.origin); toRoad(p.x, p.z); });
   const actions: Record<string, () => void> = {
     garage: () => { look = progress.vehicle; visit('garage'); words(); },
     customers: () => { showCustomers(progress); visit('customers'); },
@@ -532,7 +536,7 @@ async function start() {
       aim();
       if (!staged) { resume(); return; }
       if (stopped === null) setHour(10, true);
-      await toDepot();
+      await toDepot(DEPOTS[0]);
     },
     language: () => {
       setLanguage(language() === 'pt' ? 'en' : 'pt');
@@ -591,7 +595,7 @@ async function start() {
     $('free').textContent = trail.includes('menu') ? t.keepDriving : t.freeDrive;
     $('how-done').textContent = $('how-done').dataset.do === 'back' ? t.back : t.letsGo;
     if ($('savings').textContent) $('savings').textContent = t.savings(money(progress.savings));
-    if (behind === 'garage') { showGarage(progress, look); garage.show(look, colourOf(progress, look), progress.upgrades); }
+    if (behind === 'garage') { showGarage(progress, look, depot().id); garage.show(look, colourOf(progress, look), progress.upgrades); }
     talking.again();
   }
   words();

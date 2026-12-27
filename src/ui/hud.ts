@@ -9,6 +9,7 @@ import { COLOUR_IDS, inks } from '../car/colours.ts';
 import { IDS, ratings, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import { verdict } from '../game/boss.ts';
 import { PARTS, REGULARS } from '../game/regulars.ts';
+import { depotOf, type DepotId } from '../places.ts';
 import { face } from './faces.ts';
 import { picture } from './pictures.ts';
 
@@ -143,7 +144,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', props: 
 
 /** The menu of the garage: cars and vans, colours and upgrades. look: the one that is shown. The buttons say what they do in data-car, data-van
  *  (buys it), data-colour and data-buy. */
-export function showGarage(p: Progress, look: VehicleId) {
+export function showGarage(p: Progress, look: VehicleId, from: DepotId) {
   const t = text(), tall = Math.max(...IDS.map((v) => VEHICLES[v].roof)) + 0.3;
   $('garage-savings').textContent = t.savings(money(p.savings));
   $('fleet').replaceChildren(...IDS.map((v) => {
@@ -191,13 +192,14 @@ export function showGarage(p: Progress, look: VehicleId) {
     return row;
   }));
   // with a van in sight that is not the player's, they still set off in their own car
-  $('start-day').textContent = t.startDay(p.days + 1) + (mayDrive(p, look) ? '' : ` · ${t.vehicles[p.vehicle].name}`);
+  $('start-day').textContent = t.startDay(p.days + 1, t.depots[from]) + (mayDrive(p, look) ? '' : ` · ${t.vehicles[p.vehicle].name}`);
 }
 
-/** The list of regular customers, with the last thing they said. */
+/** The list of regular customers, with the last thing they said. Those the player has not met yet come last. */
 export function showCustomers(p: Progress) {
   const t = text();
-  $('customers-list').replaceChildren(...REGULARS.map(({ id, street }) => {
+  const all = [...REGULARS].sort((a, b) => Number(!p.regulars[a.id]) - Number(!p.regulars[b.id]));
+  $('customers-list').replaceChildren(...all.map(({ id, street }) => {
     const row = document.createElement('li'), about = document.createElement('div'), visits = p.regulars[id] ?? 0, { name, about: who, story, later } = talk().regulars[id];
     const add = <K extends keyof HTMLElementTagNameMap>(tag: K, words: string) => { const e = Object.assign(document.createElement(tag), { textContent: words }); about.append(e); return e; };
     row.innerHTML = face(id, !visits);
@@ -224,7 +226,7 @@ export function showResults(shift: Shift, newBest: boolean, after: Progress | nu
   const t = text();
   $('over-title').textContent = t.dayOver(shift.day);
   $('savings').textContent = after ? t.savings(money(after.savings)) : '';
-  $('tomorrow').textContent = (after && t.tomorrow[shift.day - 1]) ?? '';
+  $('tomorrow').textContent = after ? [t.tomorrow[shift.day - 1], t.startsAt(t.depots[depotOf(shift.day + 1).id])].filter(Boolean).join(' ') : '';
   $('takings').textContent = money(shift.money);
   const { name, verdicts } = talk().boss, said = verdicts[verdict(shift.money, shift.results)];
   $('verdict-face').innerHTML = face('boss');

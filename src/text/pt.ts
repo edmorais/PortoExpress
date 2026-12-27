@@ -9,7 +9,7 @@ export const pt: Text = {
   play: 'Jogar', playOn: (day) => `Continuar: dia ${day}`,
   howTitle: 'Como se joga', letsGo: 'Vamos a isso!',
   how: ['A primeira entrega já está no carro.', 'Siga a seta, mas escolha as ruas: ela aponta a direito, através das paredes e do rio.', 'Pare dentro do anel para entregar a encomenda. Depressa, mas com cuidado.', 'Com várias encomendas a bordo, a ordem é à sua escolha. O relógio para enquanto vê o mapa.'],
-  startDay: (day) => `Começar o dia ${day}`,
+  startDay: (day, where) => `Começar o dia ${day} ${where}`,
   freeDrive: 'Só passear',
   best: (money) => `Melhor turno: ${money}`,
   controls: 'Comandos',
@@ -70,7 +70,8 @@ export const pt: Text = {
   again: 'Dia seguinte',
   day: (day) => `Dia ${day}`,
   savings: (money) => `Poupanças: ${money}`,
-  tomorrow: ['Amanhã começa com duas encomendas a bordo.', 'Amanhã leva até três encomendas de cada vez.'],
+  tomorrow: ['A partir de amanhã leva duas encomendas de cada vez.', 'A partir de amanhã leva até três encomendas de cada vez.'],
+  startsAt: (where) => `Amanhã começa ${where}.`,
   reset: 'Recomeçar do dia 1', resetSure: 'Isto apaga as poupanças, as furgonetas, as melhorias e os clientes. Carregue outra vez para confirmar',
   request: 'Pedido do dia', requestDone: (bonus) => `cumprido! +${bonus}`,
   requests: { onTime: (done, many) => `${done} de ${many} a horas`, packages: (done, many) => `${done} de ${many} encomendas`, perfect: (done, many) => `${done} de ${many} sem um arranhão`, money: (done, many) => `${done} de ${many}` },
@@ -109,6 +110,9 @@ export const pt: Text = {
   },
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',
+  },
+  depots: {
+    office: 'no escritório', campanha: 'em Campanhã', boavista: 'na Boavista', gaia: 'em Gaia', antas: 'nas Antas', foz: 'na Foz', matosinhos: 'em Matosinhos',
   },
   landmarks: {
     saoBento: 'Estação de São Bento', clerigos: 'Torre dos Clérigos', casaMusica: 'Casa da Música', bolhao: 'Mercado do Bolhão', camara: 'Câmara Municipal', campanhaStation: 'Estação de Campanhã',

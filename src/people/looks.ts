@@ -18,6 +18,14 @@ const CAST: Record<RegularId, typeof plain & { tall: number; wide: number; skin:
   helena: { ...plain, woman: true, tall: 0.99, wide: 0.98, skin: 3, hair: 5, top: 3, bottom: 1, long: true, bag: true },
   quintela: { ...plain, old: true, tall: 0.98, wide: 1.06, skin: 0, hair: 4, top: 8, bottom: 2 },
   bia: { ...plain, woman: true, child: true, tall: 0.72, wide: 0.76, skin: 2, hair: 1, top: 3, bottom: 3, long: true, pack: true },
+  salgado: { ...plain, old: true, tall: 1.02, wide: 1.14, skin: 1, hair: 4, top: 6, bottom: 0, hat: true },
+  zulmira: { ...plain, woman: true, tall: 0.95, wide: 1.16, skin: 1, hair: 1, top: 4, bottom: 5, skirt: true },
+  leonor: { ...plain, woman: true, tall: 1.03, wide: 0.9, skin: 0, hair: 5, top: 11, bottom: 1, long: true },
+  fonseca: { ...plain, tall: 0.96, wide: 1.1, skin: 1, hair: 1, top: 3, bottom: 1 },
+  ingrid: { ...plain, woman: true, tall: 1.06, wide: 0.98, skin: 0, hair: 3, top: 1, bottom: 3, long: true, pack: true },
+  valdemar: { ...plain, tall: 1.08, wide: 0.94, skin: 0, hair: 5, top: 6, bottom: 1, hat: true },
+  rosario: { ...plain, woman: true, tall: 0.98, wide: 1.04, skin: 1, hair: 2, top: 4, bottom: 6, long: true, skirt: true },
+  martim: { ...plain, tall: 1.04, wide: 1, skin: 2, hair: 3, top: 6, bottom: 1 },
 };
 /** The number of a regular customer. */
 export const lookOf = (id: RegularId) => LOOKS + REGULARS.findIndex((r) => r.id === id);

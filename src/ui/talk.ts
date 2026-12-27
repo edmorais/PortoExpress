@@ -1,5 +1,6 @@
 import { PARTS, pleases, REGULARS, type Friends } from '../game/regulars.ts';
 import type { Shift, ShiftEvent } from '../game/shift.ts';
+import { DEPOTS, type DepotId } from '../places.ts';
 import { price, talk } from '../text/index.ts';
 import { face, type Speaker } from './faces.ts';
 
@@ -58,10 +59,12 @@ let turn = 0;
 const some = <T>(list: T[], day: number) => list[(day + turn++) % list.length];
 const boss = (words: () => string): Line => ({ who: 'boss', words });
 
-/** What the boss says at the start of a day. fitted: what was bought since the last one. */
-export function goodMorning(shift: Shift, fitted: (keyof ReturnType<typeof talk>['boss']['upgrades'])[]): Line[] {
+/** What the boss says at the start of a day. fitted: what was bought since the last one. from: where the day starts. */
+export function goodMorning(shift: Shift, fitted: (keyof ReturnType<typeof talk>['boss']['upgrades'])[], from: DepotId): Line[] {
   const { day, request } = shift, lines: Line[] = [];
   if (day <= talk().boss.mornings.length) lines.push(boss(() => talk().boss.mornings[day - 1]));
+  // something else each time the round of all the places comes by
+  if (day > 1) lines.push(boss(() => { const l = talk().boss.depots[from]; return l[Math.floor((day - 2) / DEPOTS.length) % l.length]; }));
   if (fitted.length) lines.push(boss(() => talk().boss.upgrades[fitted[fitted.length - 1]]));
   if (request) lines.push(boss(() => { const l = talk().boss.requests[request.kind]; return l[Math.floor(day / 4) % l.length](request.kind === 'money' ? price(request.many) : String(request.many), price(request.bonus)); }));
   return lines;

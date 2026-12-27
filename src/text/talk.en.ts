@@ -1,5 +1,6 @@
 import type { RequestKind } from '../game/boss.ts';
 import type { RegularId } from '../game/regulars.ts';
+import type { DepotId } from '../places.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { VehicleId } from '../car/vehicles.ts';
 
@@ -8,6 +9,8 @@ interface Boss {
   name: string;
   /** At the start of the first three days. */
   mornings: string[];
+  /** Where the day starts, from the second day on. */
+  depots: Record<DepotId, string[]>;
   /** What she asks for: how many packages, or how much money, and what she pays for it. */
   requests: Record<RequestKind, ((many: string, bonus: string) => string)[]>;
   requestDone: ((bonus: string) => string)[];
@@ -40,6 +43,15 @@ export const en: Talk = {
       'You came back! The cat lost the bet. From today you carry two packages at once.',
       'Up to three packages at once from today. The car can take it. As for you, we’ll see.',
     ],
+    depots: {
+      office: ['Today you start here at the office. The cat has warmed your seat. Have a good look before you sit down.', 'You start at the office today. There’s coffee. On Monday it was fresh.'],
+      campanha: ['Today you start in Campanhã, beside the station. The parcels come by train, and the train comes when it likes.', 'Campanhã again. If somebody asks you about platform seven, you don’t work there.'],
+      boavista: ['Today you start in Boavista. My sister-in-law lends us a corner of her flower shop. Tell her that it smells nice.', 'It’s Boavista today. If you go round the roundabout three times, nobody minds. I’ve done it for years.'],
+      gaia: ['Today you start in Gaia. A wine cellar lends us a corner. The barrels aren’t for delivery, I’ve asked.', 'It’s Gaia today. You get the best view and the steepest streets. That’s fair.'],
+      antas: ['Today you start in Antas, near the stadium. If you hear fifty thousand people shouting, it isn’t about you.', 'It’s Antas today. If there’s a match, don’t tell anybody which club the cat supports.'],
+      foz: ['Today you start in Foz. We share a kiosk with the ice-cream man. If a parcel is cold, it isn’t ours.', 'It’s Foz today. The sea air is free. Bring back as much as fits in the car.'],
+      matosinhos: ['Today you start in Matosinhos, where the fish is. The cat offered to go in your place.', 'It’s Matosinhos today. If something moves in the car, it’s probably lunch.'],
+    },
     requests: {
       onTime: [
         (many, bonus) => `${many} packages on time today and there’s ${bonus} extra for you. Somebody once called us punctual. I’d like to hear it again.`,
@@ -74,7 +86,7 @@ export const en: Talk = {
     ],
     splash: ['A car is not a boat. I’ve checked the papers.', 'If you see my umbrella down there, bring it back.'],
     regulars: 'That was one of our regulars. Treat them well: they tip better every time, and they’ll tell you things that they never tell me.',
-    everyone: 'All six regulars now ask for you by name. The cat and I have talked about it. You can stay.',
+    everyone: 'All our regulars now ask for you by name. The cat and I have talked about it. You can stay.',
     upgrades: {
       gps: 'A GPS? In my day we opened the window and asked somebody’s granny. The granny was never wrong.',
       boxes: 'Padded boxes! I tested one with an egg, from the second floor. We still had an omelette, but a smaller one.',
@@ -169,6 +181,110 @@ export const en: Talk = {
       later: ['We’re up to thirty copies! I’ve hired my brother. He’s four. He does the horoscope.', 'Is it true that a cat runs your company? I have a source.'],
       late: 'Tomorrow’s headline: “Parcel late, street in despair”. It’s already at the printer’s.',
       battered: 'Tomorrow’s headline: “Car attacks box”. Would you like to comment?',
+    },
+    salgado: {
+      name: 'Captain Salgado', about: 'Retired ship’s captain. Steers his flat by the stars.',
+      story: [
+        'Permission to come aboard! These are the plans for my new boat. I’m building it in the living room.',
+        '“Boats for beginners.” Forty years at sea, and nobody ever told me how to make one. We only had to keep them wet on the outside.',
+        'The bow now reaches the kitchen. I have lunch on deck. The plates slide about, just like old times.',
+        'The boat is finished! Nine metres. The door is eighty centimetres. Have some cake while I think.',
+        'The flowers are for the bow. She floats! We had to take out the front wall, but what a view. Here, your share of the treasure.',
+      ],
+      later: ['The council wants the wall back. I’ve explained that it has sailed.', 'Low tide at six, parcel at five. There’s a place for you in my crew.'],
+      late: 'Late! At sea we’d have eaten the cabin boy by now.',
+      battered: 'This one has been through a storm. Which storm? The sea was like glass today.',
+    },
+    zulmira: {
+      name: 'Dona Zulmira', about: 'Sells fish. Has never needed a telephone.',
+      story: [
+        'NEW CUPS! The old ones broke when I called my son in to lunch. He works in Espinho.',
+        'A letter from the opera! A gentleman heard me selling sardines and thought it was Verdi.',
+        'It’s in Italian! I don’t understand a word, so I sing the price of hake. They cry all the same.',
+        'It’s for my throat. The doctor told me to whisper. The neighbours rang to ask who had died.',
+        'Flowers! For me! Three curtain calls, and in the interval I sold forty kilos of sardines. This is for you, MY LOVE!',
+      ],
+      later: ['On Sunday I’m singing in Lisbon. I’m not going there. I’ll just open the window.', 'They want an encore. First they can buy the mackerel.'],
+      late: 'LATE! Didn’t you hear me calling? They heard me in Vigo!',
+      battered: 'Just look at this! If a hake looked like this, I’d give it to the cat. And the cat would complain.',
+    },
+    leonor: {
+      name: 'Leonor', about: 'Architect. Everything in her house is white.',
+      story: [
+        'Finally! No, it isn’t empty. It’s white. On white. Please don’t breathe on it.',
+        'White tiles for the white bathroom. A guest went in on Tuesday. We can still hear him.',
+        'Flowers from my mother. With colours. I’ve put them in the wardrobe. The wardrobe looks… happy.',
+        'My mother again: a ceramic cockerel. It’s hideous. I’ve moved it only six times today. It looks best by the window.',
+        'I’ve won the prize! “For her bold use of a cockerel.” My mother is unbearable. Take this, it’s far too colourful for my house.',
+      ],
+      later: ['I’m going to paint one wall yellow. Don’t tell the magazines.', 'My mother has three clients now. They used to be mine.'],
+      late: 'Time is a line. Yours turned out very long.',
+      battered: 'A slanting corner. Interesting. But it wasn’t in the plans.',
+    },
+    fonseca: {
+      name: 'Senhor Fonseca', about: 'Referee of children’s football. Never off duty.',
+      story: [
+        'The new rule book! Page one: the referee is always right. I wrote that page myself.',
+        'It’s for my throat. Eleven against eleven, all of them seven years old, and twenty-two mothers who know the rules better than I do.',
+        'On Sunday I showed my own mother the red card. She was shouting from the stand. The flowers are for her.',
+        'The flowers came back. With a note: “Offside.” I’m trying again with a cake.',
+        'Her licence! My mother is my assistant now. She has a flag, and nobody argues. Here’s your win bonus. I’ve checked: it isn’t a bribe.',
+      ],
+      later: ['Yesterday my mother sent off the ice-cream man. Quite right too.', 'Good delivery. Clean, fair and inside the box.'],
+      late: 'Time-wasting! Yellow card.',
+      battered: 'Foul! And from behind! I’ll have to look at that again on video.',
+    },
+    ingrid: {
+      name: 'Ingrid', about: 'Student from Norway. Came for six months, three years ago.',
+      story: [
+        'Thank you! I came for six months. That was three years ago. My thesis is nearly finished. It’s been nearly finished since spring.',
+        'A grammar! In the café I order in perfect Portuguese, and they answer in English. This is war.',
+        'Cod! In Norway we catch it. Here there are a thousand recipes. I’ve tried the first one. The firemen were very kind.',
+        'Today I complained about the weather, the bus and the price of bread, all in one sentence. The baker gave me a discount.',
+        'My thesis is bound! And somebody asked me the way. I didn’t know it, so I explained for ten minutes. I’m from Porto now! For you.',
+      ],
+      later: ['My mother came to visit. I corrected the way she says “francesinha”. She was so proud.', 'It’s eighteen degrees. In Norway that’s July. I’m wearing two jumpers.'],
+      late: 'In Norway this would be late. Here I believe the words are “I’m just around the corner”.',
+      battered: 'At school I learned the word “dented”. Thank you for the example.',
+    },
+    valdemar: {
+      name: 'The Great Valdemar', about: 'Magician. Sometimes things disappear.',
+      story: [
+        'Flowers for my sleeve! Yesterday I pulled out a cauliflower. They clapped, but it isn’t the same.',
+        'I pull away the tablecloth, and the plates stay on the table. In theory. See you on Thursday, with more plates.',
+        '“Lost: white rabbit.” I’ve had posters made. On Saturday I made him disappear, and he took it seriously.',
+        'The rabbit has written! He’s in Gaia, and he has met somebody. The cake is for when they come home. It’s carrot.',
+        'Posters for the new show: “Nine Rabbits and a Hat”! He’s back, with a wife and seven children. Look behind your ear: that’s for you.',
+      ],
+      later: ['We need a bigger hat. Do you deliver hats too?', 'The rabbits have asked for a contract. The eldest reads the small print.'],
+      late: 'Late? You appeared out of nowhere. That’s my job.',
+      battered: 'Every night I saw a box in half. But afterwards I put it back together.',
+    },
+    rosario: {
+      name: 'Rosário', about: 'Tastes Port wine. Her nose is insured.',
+      story: [
+        'Quick, the drops! I have a cold, and tomorrow I taste two hundred wines. My nose is insured, but not against colds.',
+        'Hold the fish closer. Closer. More. Nothing. It doesn’t smell of anything! Make a note: still ill.',
+        'The results are in. With my cold, I gave the gold medal to barrel nineteen. Nineteen is the vinegar.',
+        'The vinegar has sold out! In Paris they drink it from tall glasses. I needed new ones, and a straight face.',
+        'I can smell the flowers! My nose is back. The vinegar still tastes wonderful, that’s what worries me. Here’s your commission.',
+      ],
+      later: ['You had grilled sardines for lunch. With peppers. Don’t make that face, it’s my job.', '“Notes of petrol, cat and hurry.” That’s you. It’s a compliment.'],
+      late: 'Wine gets better with time. Parcels don’t.',
+      battered: 'Full-bodied, with a rough finish. I’m talking about the box.',
+    },
+    martim: {
+      name: 'Martim', about: 'Surfing instructor. Has never been in the water.',
+      story: [
+        '“Surfing in ten lessons.” I’m on lesson three. My pupils are on lesson four, so I have to hurry.',
+        'My swimming certificate! Look closely. It says that I didn’t pass. But the stamp is lovely.',
+        'It’s for seasickness. I was on the sand. But I was looking at the waves.',
+        'The cake is from my pupils. They think I’m calm. I’m not calm, I’m terrified. From the beach it looks the same.',
+        'A pupil painted it: me, standing on a wave! It was an accident, but I was standing. The whole beach clapped. Here, this is for you.',
+      ],
+      later: ['Today I swam to the buoy. Somebody had brought it closer. I pretended not to notice.', 'Lesson ten! It says: “Now forget the book.” I’d underlined everything.'],
+      late: 'No stress, the waves are late too. Stay a bit longer, actually. My pupils want me to go in.',
+      battered: 'This looks like me after lesson two.',
     },
   },
 };

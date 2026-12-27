@@ -163,7 +163,9 @@ body.in-shift .when-free, body:not(.in-shift) .when-shift { display: none; }
 #bench .main { margin-top: .6rem; padding-block: .15rem; }
 #bench .pair button { margin-top: .65rem; padding-block: .25rem; }
 button:disabled { opacity: .65; cursor: default; background: #efe3d0; }
-#customers { width: min(52rem, 94vw); }
+#customers { width: min(52rem, 94vw); padding-bottom: 0; }
+/* always in reach, however long the list gets */
+#customers footer { position: sticky; bottom: 0; padding: .35rem 0 1.1rem; background: var(--paper); }
 #customers-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); gap: .75rem; }
 #customers-list li { display: grid; grid-template-columns: 4.5rem 1fr; gap: .85rem; align-items: start; padding: .75rem; border-radius: .3rem; background: #f7e8d0; line-height: 1.25; }
 #customers-list h2 { margin: 0; }

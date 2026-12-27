@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { seeded } from '../src/game/shift.ts';
+import { REGULARS } from '../src/game/regulars.ts';
 import { Streets } from '../src/game/streets.ts';
 import { dress, lookOf, LOOKS } from '../src/people/looks.ts';
 import { People, type Driver, type Person } from '../src/people/people.ts';
@@ -107,7 +108,7 @@ test('the player never touches anybody, however they drive', () => {
 
 test('regular customers wait at their door, jump aside like everybody else, and come back', () => {
   const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes), looks = new Set<string>();
-  assert.equal(streets.regulars.length, 6);
+  assert.equal(streets.regulars.length, REGULARS.length);
   for (const s of streets.regulars) {
     const people = new People(walks, ground, walls, crowds, seeded(4)), y = height(s.x, s.z), id = s.regular!, away = driver(s.x + 40, s.z, y);
     people.most = 0;
@@ -129,7 +130,7 @@ test('regular customers wait at their door, jump aside like everybody else, and 
     step(car, 12);
     assert.ok(!p.waits && Math.hypot(p.x - home.x, p.z - home.z) > 1.5, `${id} should walk away with the package`);
   }
-  assert.equal(looks.size, 6);
+  assert.equal(looks.size, REGULARS.length);
 });
 
 test('people keep calm when the car stands, and look different', () => {

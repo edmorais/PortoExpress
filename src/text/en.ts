@@ -1,4 +1,4 @@
-import type { LandmarkId, PlaceId } from '../places.ts';
+import type { DepotId, LandmarkId, PlaceId } from '../places.ts';
 import type { ItemId } from '../game/items.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { ColourId } from '../car/colours.ts';
@@ -15,7 +15,7 @@ export const en = {
   play: 'Play', playOn: (day: number) => `Continue: day ${day}`,
   howTitle: 'How to play', letsGo: 'Let’s go!',
   how: ['The first delivery is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.', 'With several packages on board, you choose the order. The clock stops while you look at the map.'],
-  startDay: (day: number) => `Start day ${day}`,
+  startDay: (day: number, where: string) => `Start day ${day} ${where}`,
   freeDrive: 'Just drive around',
   best: (money: string) => `Best shift: ${money}`,
   controls: 'Controls',
@@ -82,7 +82,8 @@ export const en = {
   day: (day: number) => `Day ${day}`,
   savings: (money: string) => `Savings: ${money}`,
   // after the first day and after the second
-  tomorrow: ['Tomorrow you start with two packages on board.', 'Tomorrow you will carry up to three packages at once.'],
+  tomorrow: ['From tomorrow you carry two packages at once.', 'From tomorrow you carry up to three packages at once.'],
+  startsAt: (where: string) => `Tomorrow you start ${where}.`,
   reset: 'Start again from day 1', resetSure: 'This deletes your savings, vans, upgrades and customers. Press again to confirm',
   // the boss's request, and the regular customers
   request: 'Today’s request', requestDone: (bonus: string) => `done! +${bonus}`,
@@ -125,6 +126,10 @@ export const en = {
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',
   } satisfies Record<PlaceId, string> as Record<PlaceId, string>,
+  // where a day of work starts
+  depots: {
+    office: 'at the office', campanha: 'in Campanhã', boavista: 'in Boavista', gaia: 'in Gaia', antas: 'in Antas', foz: 'in Foz', matosinhos: 'in Matosinhos',
+  } satisfies Record<DepotId, string> as Record<DepotId, string>,
   landmarks: {
     saoBento: 'São Bento station', clerigos: 'Clérigos Tower', casaMusica: 'Casa da Música', bolhao: 'Bolhão market', camara: 'City Hall', campanhaStation: 'Campanhã station',
     se: 'Porto Cathedral', cristal: 'Crystal Palace gardens', santoAntonio: 'Santo António hospital', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
