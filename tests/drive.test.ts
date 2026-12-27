@@ -1,5 +1,6 @@
 // Drives the real map without graphics. Needs public/city (npm run map).
 import { test } from 'node:test';
+import { readdirSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { WallMap } from '../src/city/walls.ts';
 import { ground, manifest, roads, walls, water } from './city.ts';
@@ -13,9 +14,9 @@ const none = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 test('fits the itch.io limits', () => {
   assert.ok(manifest.tiles.length < 900);
-  const size = manifest.tiles.reduce((s, t) => s + t[2], 0);
-  console.log(`${manifest.tiles.length} tiles, ${(size / 1e6).toFixed(0)} MB`);
-  assert.ok(size < 430e6); // the limit is 500 MB for everything, and the largest other files need room too
+  const folder = new URL('../public/city/', import.meta.url), size = readdirSync(folder).reduce((s, name) => s + statSync(new URL(name, folder)).size, 0);
+  console.log(`${manifest.tiles.length} tiles, ${(size / 1e6).toFixed(0)} MB with everything else in the folder`);
+  assert.ok(size < 485e6); // the limit is 500 MB for the whole game, and its code, letters and pictures need a few of those
 });
 
 test('every place has a connected road nearby', () => {

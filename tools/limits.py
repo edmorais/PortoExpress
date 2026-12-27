@@ -139,7 +139,7 @@ class Limit:
                 self.solid.append((*p[k], *p[q], min(g[k], g[q]) - .5, max(g[k], g[q]) + 1.5))
         for i, j in runs(state == 'road'):
             y = net.surfaces(p[i:j], g[i:j].copy())
-            self.close(p[i:j], d[i:j], np.where(np.abs(y - g[i:j]) < 1.3, y, g[i:j]))
+            self.close(p[i:j], d[i:j], np.where(np.abs(y - g[i:j]) < 1.3, y, g[i:j]), terrain)
         open_runs = []   # roads at other heights: follow each one across the line
         for i, y in decks:
             for r in open_runs:
@@ -151,7 +151,7 @@ class Limit:
         for r in open_runs:
             if len(r) > 3:
                 k = [i for i, _ in r]
-                self.close(p[k], d[k], net.surfaces(p[k], np.array([y for _, y in r])))
+                self.close(p[k], d[k], net.surfaces(p[k], np.array([y for _, y in r])), terrain)
         for i, j in runs(state == 'fence'):   # no short pieces of one kind within the other
             for flag in (True, False):
                 for a, b in list(runs(homely[i:j] == flag)):
@@ -160,15 +160,16 @@ class Limit:
         for kind, thick, colour in (('wall', .25, '#d8cdb8'), ('fence', .06, '#4d5f57')):
             for i, j in runs((state == 'fence') & (homely if kind == 'wall' else ~homely)):
                 j = min(j + 1, len(p))   # up to where the next piece begins
-                green.build(self.out, self.solid, terrain, thin([(tuple(q), False) for q in p[i:j].tolist()]), kind, FENCE_HIGH, thick, colour, 0)
+                green.build(self.out, self.solid, terrain, thin([(tuple(q), False) for q in p[i:j].tolist()]), kind, FENCE_HIGH, thick, colour, 0, 4)
         self.state = state
         return self.out, self.solid
 
     def quad(self, a, b, c, d, colour):
         self.out.extend([((a, b, c), colour, 255), ((a, c, d), colour, 255)])
 
-    def close(self, p, d, y):
-        """Red and white blocks across a road, and signs or arrows behind them."""
+    def close(self, p, d, y, terrain):
+        """Red and white blocks across a road, and signs or arrows behind them. They reach down to
+        the ground where a slope begins right behind the road, but not from a bridge."""
         if len(p) < 3:
             return
         p, y = np.vstack([p[0] - d[0] * .3, p, p[-1] + d[-1] * .3]), np.r_[y[0], y, y[-1]]
@@ -183,13 +184,19 @@ class Limit:
             u = (b - a)[[0, 2]] / math.hypot(*(b - a)[[0, 2]])
             into = np.array([-u[1], 0, u[0]])   # towards the city
             ring = [[c + into * w + np.array([0, h, 0]) for w, h in ((FOOT, -.15), (FOOT, .12), (TOP, HIGH), (-TOP, HIGH), (-FOOT, .12), (-FOOT, -.15))] for c in (a, b)]
+            x, z = (np.array([c[m] + into[m] * w for c in (a, b, (a + b) / 2) for w in (-FOOT, FOOT)]) for m in (0, 2))
+            low = max(0, min(a[1], b[1]) - .1 - float(terrain.many(x, z).min()))
+            low = low if low < 3.5 else 0
+            for r in ring:
+                for i in (0, 5):
+                    r[i][1] -= low
             colour = (RED, WHITE)[k % 2]
             for i in range(5):
                 self.quad(*(tuple(v) for v in (ring[0][i], ring[1][i], ring[1][i + 1], ring[0][i + 1])), colour)
             for r in ring:
                 self.quad(*(tuple(v) for v in (r[1], r[2], r[3], r[4])), colour)
             a, b = a - np.r_[u[0], 0, u[1]] * .03 + into * FOOT, b + np.r_[u[0], 0, u[1]] * .03 + into * FOOT
-            self.solid.append((a[0], a[2], b[0], b[2], min(a[1], b[1]) - .5, max(a[1], b[1]) + 3))
+            self.solid.append((a[0], a[2], b[0], b[2], min(a[1], b[1]) - .5 - low, max(a[1], b[1]) + 3))
         middle, turn = at(s[-1] / 2), self.turns and min(min(math.dist(at(s[-1] / 2)[[0, 2]], q) for q in t) for t in self.turns) < TURN_NEAR
         m = max(1, round(s[-1] / (3.4 if turn else 9)))
         for k in range(m):

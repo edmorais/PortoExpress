@@ -270,7 +270,8 @@ class Greenery:
                 return True
         return False
 
-    def build(self, out, solid, terrain, line, kind, high, thick, colour, least=1.5):
+    def build(self, out, solid, terrain, line, kind, high, thick, colour, least=1.5, guard=0):
+        """guard: it is also at least a metre higher than the ground this far away, so that no car can jump over from a bank."""
         if len(line) < 2 or sum(math.dist(a, b) for a, b in zip(line, line[1:])) < least:
             return
         points = [line[0]]
@@ -278,7 +279,11 @@ class Greenery:
             n = max(1, math.ceil(math.dist(a, b) / 7))
             points += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
         p = np.array(points)
-        g = terrain.many(p[:, 0], p[:, 1]).tolist()
+        g = terrain.many(p[:, 0], p[:, 1])
+        more = np.zeros(len(p))
+        for v in np.arange(8) * math.pi / 4 if guard else ():
+            more = np.maximum(more, terrain.many(p[:, 0] + guard * math.cos(v), p[:, 1] + guard * math.sin(v)) + 1 - g - high)
+        g, more = g.tolist(), more.round(2).tolist()
         def quad(a, b, c, d, colour, light=255):
             out.extend([((a, b, c), colour, light), ((a, c, d), colour, light)])
         r = thick / 2
@@ -288,7 +293,7 @@ class Greenery:
                 continue
             self.length[kind] += l
             nx, nz = -(z1 - z0) / l * r, (x1 - x0) / l * r
-            at = lambda k, s, h: ((x0, x1)[k] + nx * s, g[i + k] + h, (z0, z1)[k] + nz * s)
+            at = lambda k, s, h: ((x0, x1)[k] + nx * s, g[i + k] + h + (more[i + k] if h > 1 else 0), (z0, z1)[k] + nz * s)
             if kind == 'fence':
                 quad(at(0, 0, -.2), at(1, 0, -.2), at(1, 0, high - .09), at(0, 0, high - .09), colour, FENCE)
                 quad(at(0, 0, high - .09), at(1, 0, high - .09), at(1, 0, high), at(0, 0, high), colour)   # top rail
@@ -296,16 +301,16 @@ class Greenery:
                 for s in (-1, 1):
                     quad(at(0, s, -.4), at(1, s, -.4), at(1, s, high), at(0, s, high), colour)
             quad(at(0, -1, high), at(1, -1, high), at(1, 1, high), at(0, 1, high), CAP if kind == 'wall' else colour)
-            low, top = min(g[i], g[i + 1]) - .5, max(g[i], g[i + 1]) + high
+            low, top = min(g[i], g[i + 1]) - .5, max(g[i] + more[i], g[i + 1] + more[i + 1]) + high
             for s in (-1, 1) if thick > .5 else (0,):   # thick ones stop the car at both faces, not in the middle
                 (ax, _, az), (bx, _, bz) = at(0, s, 0), at(1, s, 0)
                 solid.append((ax, az, bx, bz, low, top))
         if kind != 'fence':
             for k, (x, z), (u, v) in ((0, points[0], points[1]), (-1, points[-1], points[-2])):   # the two ends
                 l = math.dist((x, z), (u, v)) or 1
-                low, top = g[k] - .5, g[k] + high
+                low, top = g[k] - .5, g[k] + high + more[k]
                 nx, nz = -(v - z) / l * r, (u - x) / l * r
-                quad((x - nx, g[k] - .4, z - nz), (x + nx, g[k] - .4, z + nz), (x + nx, g[k] + high, z + nz), (x - nx, g[k] + high, z - nz), colour)
+                quad((x - nx, g[k] - .4, z - nz), (x + nx, g[k] - .4, z + nz), (x + nx, top, z + nz), (x - nx, top, z - nz), colour)
                 if thick > .5:
                     solid.append((x - nx, z - nz, x + nx, z + nz, low, top))
 

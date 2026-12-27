@@ -74,7 +74,7 @@ test('what was saved about customers is checked', () => {
 test('they come up often enough, once a day at most, and what they get is what their story needs', () => {
   let met = 0, days = 0;
   const seen = new Set<string>();
-  for (let seed = 1; seed <= 14; seed++) {
+  for (let seed = 1; seed <= 40; seed++) {
     const friends: Friends = { graca: 2, baltasar: 1, quintela: 1 }, s = new Shift(world(seed), depot, 1 + (seed % 4), undefined, friends), today: string[] = [];
     assert.ok(seed % 4 || !s.jobs.some((j) => j.to.regular), 'the very first package is an ordinary one');
     const over = () => (s.phase as string) === 'over';

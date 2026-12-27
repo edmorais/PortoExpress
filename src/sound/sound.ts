@@ -66,6 +66,7 @@ export class Sound {
   private echoed = -9;
   private echoing = false;
   private carAir: Knob;
+  private engineKnob: Knob;
   private pull: Loop[] = [];
   private roll: Loop[] = [];
   private loops: Record<'squeal' | 'tyres' | 'wind' | 'rough' | 'scrape' | 'diesel' | 'sea' | 'river' | 'city' | 'crickets', Loop>;
@@ -99,7 +100,8 @@ export class Sound {
     this.echo = ctx.createConvolver(); this.echo.buffer = this.tunnel(); this.echo.connect(this.world);
     this.echoIn = ctx.createGain();
     this.echoKnob = new Knob(this.echoIn.gain, 0);
-    const carAir = ctx.createBiquadFilter(); carAir.type = 'lowpass'; carAir.connect(this.road);
+    const carAir = ctx.createBiquadFilter(), own = ctx.createGain(); carAir.type = 'lowpass'; carAir.connect(own).connect(this.road);
+    this.engineKnob = new Knob(own.gain, 1);
     this.carAir = new Knob(carAir.frequency, 9000);
     // the engine's loops start together and stay in step, whatever their speed
     const start = ctx.currentTime + 0.02;
@@ -112,6 +114,8 @@ export class Sound {
 
   /** 0 to 1. */
   set volume(v: number) { this.volumeKnob.turn(v, this.ctx.currentTime, 0.03); }
+  /** How loud the player's own engine is, 0 to 1. */
+  set engine(v: number) { this.engineKnob.turn(v, this.ctx.currentTime, 0.03); }
   /** Silences the city, but not the menus. */
   set playing(on: boolean) { this.worldKnob.turn(on ? 1 : 0, this.ctx.currentTime, on ? 0.15 : 0.06); if (!on) for (const [who, h] of this.horns) this.hush(who, h); }
 

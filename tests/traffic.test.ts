@@ -7,7 +7,7 @@ import { Car } from '../src/car/physics.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Parked, type ParkedCar } from '../src/traffic/parked.ts';
 import { Path } from '../src/traffic/path.ts';
-import { knock, Traffic, Vehicle, type Body } from '../src/traffic/traffic.ts';
+import { knock, TRAFFIC, Traffic, Vehicle, type Body } from '../src/traffic/traffic.ts';
 import { ground, limit, manifest, nodes, roads, walls } from './city.ts';
 
 const lanes = new Lanes(roads, limit, walls), DT = 1 / 30;
@@ -28,7 +28,7 @@ const total = { cars: 0, moving: 0, km: 0, touch: 0, deep: 0, wall: 0, samples: 
 function run(name: string, x: number, z: number, seconds: number) {
   const random = seeded(7), t = new Traffic(lanes, ground, random), me = player(x, z), seen = (px: number, _: number, pz: number) => Math.hypot(px - x, pz - z) < 200;
   me.y -= 50; // nobody has to drive around the player here
-  t.most = 60;
+  t.most = Math.max(...TRAFFIC);
   t.fill(me);
   const start = t.cars.length, was = new Map<Vehicle, number>(), pairs = new Set<Vehicle>();
   let km = 0, moving = 0, samples = 0, touch = 0, deep = 0, wall = 0, stuck = 0;
@@ -79,7 +79,7 @@ test('traffic flows everywhere, also around a player who stands in the way', () 
   for (const run of somewhere(36, 21)) {
     const lane = lanes.lanes(run) - 1, p = new Path(lanes, seeded(1), run, lane).spot(lanes.length(run) / 2), a = lanes.from(run) * 3, b = lanes.to(run) * 3;
     const me: Body = { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(nodes[a] - nodes[b], nodes[a + 1] - nodes[b + 1]), vx: 0, vz: 0, long: 1.95, wide: 0.8 }, t = new Traffic(lanes, ground, seeded(run));
-    t.most = 50;
+    t.most = Math.max(...TRAFFIC);
     t.fill(me);
     let here = 0;
     for (let f = 0; f < 25 / DT; f++) {

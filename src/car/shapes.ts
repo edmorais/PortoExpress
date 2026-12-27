@@ -16,6 +16,8 @@ export interface Design extends Form {
   mirror: [z: number, y: number, size: number];
   /** The parcel painted on the side: the mark of the player's little firm. */
   parcel: [z: number, y: number, size: number];
+  /** What the number plates say. */
+  number: string;
   face: 'square' | 'round'; fog?: boolean; rails?: boolean; wiper?: boolean;
   /** glass and lights: how far the window reaches to the side, and where the lights begin. split: two doors instead of one. */
   back: { glass: number; lights: number; split?: boolean; handle: [x: number, y: number, wide: number]; plate: number };
@@ -31,6 +33,7 @@ const back = (rows: P2[], dz: number): Row[] => rows.map(([z, y], i) => [z, y, d
 
 export const DESIGNS: Record<VehicleId, Design> = {
   city: {
+    number: 'P0-RT-01',
     width: [[0.2, 0.7], [0.36, 0.732], [0.58, 0.745], [0.8, 0.735], [0.95, 0.708], [1.36, 0.595], [1.5, 0.55]],
     taper: [[-1.72, 0.14], [-1.5, 0.055], [-1.15, 0], [1.2, 0], [1.48, 0.025], [1.7, 0.09]],
     rows: [
@@ -48,6 +51,7 @@ export const DESIGNS: Record<VehicleId, Design> = {
     back: { glass: 0.88, lights: 0.8, handle: [0, 0.845, 0.52], plate: 0.735 }, aerial: [0, 1.45], rack: [0.42, 0.36],
   },
   hatch: {
+    number: 'P0-RT-02',
     width: [[0.2, 0.765], [0.36, 0.8], [0.6, 0.812], [0.8, 0.8], [0.93, 0.768], [1.345, 0.62], [1.5, 0.565]],
     taper: [[-2, 0.13], [-1.8, 0.05], [-1.4, 0], [1.45, 0], [1.78, 0.025], [2, 0.1]],
     rows: [
@@ -65,6 +69,7 @@ export const DESIGNS: Record<VehicleId, Design> = {
     back: { glass: 0.88, lights: 0.8, handle: [0, 0.835, 0.62], plate: 0.735 }, aerial: [0.06, 1.42], rack: [0.57, 0.45],
   },
   estate: {
+    number: 'P0-RT-03',
     width: [[0.2, 0.795], [0.36, 0.83], [0.6, 0.845], [0.8, 0.835], [0.93, 0.805], [1.36, 0.665], [1.5, 0.61]],
     taper: [[-2.25, 0.14], [-2.05, 0.055], [-1.6, 0], [1.7, 0], [2.02, 0.025], [2.25, 0.09]],
     rows: [
@@ -82,6 +87,7 @@ export const DESIGNS: Record<VehicleId, Design> = {
     back: { glass: 0.88, lights: 0.78, handle: [0, 0.835, 0.66], plate: 0.735 }, aerial: [0.02, 1.42], rack: [0.72, 0.58],
   },
   van: {
+    number: 'P0-RT-04',
     width: [[0.2, 0.785], [0.36, 0.82], [0.6, 0.832], [0.95, 0.825], [1.1, 0.805], [1.5, 0.74], [1.9, 0.7]],
     taper: [[-2.1, 0.14], [-1.9, 0.06], [-1.4, 0], [1.9, 0], [2, 0.01], [2.15, 0.05]],
     rows: [
@@ -99,6 +105,7 @@ export const DESIGNS: Record<VehicleId, Design> = {
     back: { glass: 0.8, lights: 0.86, split: true, handle: [0.13, 1.02, 0.1], plate: 0.77 }, aerial: [0.1, 1.83], rack: [0.92, 0.62],
   },
   bigVan: {
+    number: 'P0-RT-05',
     width: [[0.24, 0.865], [0.42, 0.905], [0.7, 0.92], [1.15, 0.912], [1.4, 0.89], [1.9, 0.845], [2.3, 0.8]],
     taper: [[-2.55, 0.15], [-2.3, 0.06], [-1.8, 0], [2.3, 0], [2.42, 0.012], [2.6, 0.05]],
     rows: [
@@ -207,7 +214,7 @@ export function body(d: Design): Shell {
   }
   const pw = 0.265 / s.half(rows[1][0], rows[1][1]), ph = 0.056 / (rows[2][1] - rows[1][1]), sign = s.at(1, 0, 0.58, 0.02);
   s.patch('plate', 1, [[-pw, 0.58 - ph], [pw, 0.58 - ph], [pw, 0.58 + ph], [-pw, 0.58 + ph]], 0.008);
-  s.letters(sign[1], sign[2], -1);
+  s.letters(d.number, sign[1], sign[2], -1);
   if (d.fog) for (const k of [-1, 1]) s.patch('lamp', 1, [[k * 0.52, 0.45], [k * 0.74, 0.45], [k * 0.74, 0.85], [k * 0.52, 0.85]], 0.006);
   s.patch('trim', 10, [[-0.62, 0.03], [-0.6, 0.0], [0.02, 0.12], [0.02, 0.16]], 0.012);
   s.patch('trim', 10, [[0.0, 0.03], [0.02, 0.0], [0.64, 0.12], [0.64, 0.16]], 0.012);
@@ -216,7 +223,7 @@ export function body(d: Design): Shell {
   const dz = rows[19][2], z = (y: number) => between(edge(16, 22).map(([a, b]): P2 => [-b, a]), -y) + dz, [hx, hy, hw] = d.back.handle, plate = d.back.plate;
   s.box('trim', hw, 0.05, 0.04, hx, hy, z(hy) - 0.005);
   s.box('plate', 0.5, 0.115, 0.02, 0, plate, z(plate) + 0.004);
-  s.letters(plate, z(plate) + 0.015, 1);
+  s.letters(d.number, plate, z(plate) + 0.015, 1);
   for (const i of [17, 18, 19, 20, 21]) for (const k of [-1, 1]) s.patch('trim', i, [[k * (lights - 0.03), 0], [k * lights, 0], [k * lights, 1], [k * (lights - 0.03), 1]], 0.003);
   for (const [i, v] of [[18, 0], [18, 0.86], [19, 0.93], [20, 0.86]]) for (const k of [-1, 1]) s.patch('trim', i, [[k * lights, v], [k, v], [k, v + 0.14], [k * lights, v + 0.14]], 0.003);
   const [upper, lower] = [rows[18], rows[21]];

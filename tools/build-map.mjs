@@ -1,4 +1,5 @@
 // Runs Blender in the background to turn blender/Porto.blend into public/city/.
+// Then finish-map.ts closes open lots and puts barriers wherever a car could fall.
 // Set BLENDER to the full path of blender.exe if it is not found automatically.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -25,4 +26,5 @@ const result = spawnSync(findBlender(), [
   '--python-exit-code', '1', '--python', join(root, 'tools/export_map.py'), '--', join(root, 'public/city'),
 ], { stdio: 'inherit' });
 if (result.error) console.error(result.error.message);
-process.exit(result.status ?? 1);
+if (result.status !== 0) process.exit(result.status ?? 1);
+process.exit(spawnSync(process.execPath, [join(root, 'tools/finish-map.ts')], { stdio: 'inherit' }).status ?? 1);

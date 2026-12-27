@@ -67,6 +67,10 @@ export class Parked {
   private corner(e: number, node: number): number {
     const r = this.lanes.roads, n = r.nodes, c = r.other(e, node) * 3, x = n[c] - n[node * 3], z = n[c + 1] - n[node * 3 + 1], l = Math.hypot(x, z) || 1, arms = r.at(node);
     if (arms.length < 2) return 3;
+    if (arms.length === 2) { // on the inside of a bend there is less room
+      const d = r.other(arms[0] === e ? arms[1] : arms[0], node) * 3, ex = n[d] - n[node * 3], ez = n[d + 1] - n[node * 3 + 1], m = Math.hypot(ex, ez) || 1, sin = Math.abs(x * ez - z * ex) / l / m, cos = -(x * ex + z * ez) / l / m;
+      if (cos > 0.5) return sin < 0.02 ? 0 : (r.full[e] / 10) * (sin / (1 + cos)) + 0.3;
+    }
     let most = 0;
     for (const o of arms) {
       if (o === e) continue;
@@ -99,6 +103,8 @@ export class Parked {
         const a = r.edges[o * 2] * 3, b = r.edges[o * 2 + 1] * 3, ex = n[b] - n[a], ez = n[b + 1] - n[a + 1], l = Math.hypot(ex, ez) || 1, t = Math.max(0, Math.min(1, ((x - n[a]) * ex + (z - n[a + 1]) * ez) / (l * l)));
         const away = Math.hypot(x - n[a] - ex * t, z - n[a + 1] - ez * t), same = Math.abs(ex * fx + ez * fz) > 0.9 * l;
         if (away < r.half[o] / 10 + (same ? -1.5 : 1)) return false;
+        // two streets side by side: only one of them parks its cars on the strip between them
+        if (same && o < e && t > 0 && t < 1 && away < r.half[o] / 10 + c.wide + 0.1 && a !== r.edges[e * 2] * 3 && a !== r.edges[e * 2 + 1] * 3 && b !== r.edges[e * 2] * 3 && b !== r.edges[e * 2 + 1] * 3 && this.lanes.rows(o).some((v) => v > 0)) return false;
       }
     }
     return true;

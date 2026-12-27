@@ -6,7 +6,7 @@ Game axes: x = east, z = south. h is the height above the ground, y the height a
 import heapq, json, math, os, zlib
 from collections import defaultdict
 import numpy as np
-import limits, more_buildings, motorways
+import limits, more_buildings, motorways, street_lines
 from terrain import ROUND, STEEPEST
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'porto-roads.json')
@@ -14,6 +14,7 @@ CLASSES = ['service', 'residential', 'unclassified', 'tertiary', 'secondary', 'p
 HALF_WIDTH = {'service': 2.0, 'residential': 3.5, 'unclassified': 3.5, 'tertiary': 3.8, 'secondary': 4.2, 'primary': 4.8}
 PAVED = {'residential', 'unclassified', 'tertiary', 'secondary', 'primary'}
 PAVEMENT = 1.6
+SHOULDERS, LEVEL_SHOULDERS = (1.6, 3.1), .6   # the ground is level with the road up to this many metres outside its edge: how much that counts
 SINK_LENGTH = {'motorway': 130.0, 'trunk': 110.0}   # longer means gentler ramps; 70 m for everything else
 CLEARANCE = 5.0      # road surface to road surface where one passes over another
 HEADROOM = 4.6       # at least this much is left after rounding off the ramps
@@ -222,7 +223,8 @@ class Network:
                 weight.append(w * d / n)
                 height.append(level(i, (k + .5) / n))
                 hold.append(20 if (x // 20, z // 20) in near and e.kind != 'service' else 1)   # firmly, where a river bridge begins
-        self.terrain.level(np.array(left), np.array(right), np.array(weight), np.array(height), np.array(hold))
+        left, right, weight, height = (np.array(v) for v in (left, right, weight, height))
+        self.terrain.level(left, right, weight, height, np.array(hold), self.terrain.shoulders(left, right, height, weight, SHOULDERS, LEVEL_SHOULDERS))
         self.terrain.simplify([(self.pos[e.a], self.pos[e.b], e.full + 7) for e in self.edges if e.kind != 'service'])
 
     def street_heights(self):
@@ -299,6 +301,7 @@ class Network:
         indoors = more_buildings.indoors(data['ways'], data['nodes'])
         limits.Limit().add_turns(data['ways'], place)
         self.lines, self.tidied = motorways.tidy(data['ways'], place, DECKS)
+        self.straightened = street_lines.tidy(data['ways'], place, DECKS, {str(k) for k in EXTRA_POINTS})
         self.halves, self.lanes_at, self.on_line = [], [], [[] for _ in self.lines]   # per way: half widths and lanes at its points, or None
         x0, z0, x1, z1 = bounds
         inside = lambda p: x0 < p[0] < x1 and z0 < p[1] < z1

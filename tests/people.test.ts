@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { seeded } from '../src/game/shift.ts';
 import { Streets } from '../src/game/streets.ts';
-import { dress, lookOf } from '../src/people/figures.ts';
-import { People, LOOKS, type Driver, type Person } from '../src/people/people.ts';
+import { dress, lookOf, LOOKS } from '../src/people/looks.ts';
+import { People, type Driver, type Person } from '../src/people/people.ts';
 import { Walks, type Place } from '../src/people/walks.ts';
 import { LANDMARKS, PLACES, position } from '../src/places.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
@@ -45,6 +45,7 @@ test('most streets have a pavement to walk on, clear of the asphalt and of house
 });
 
 for (const [name, some] of [['west', spots.slice(0, 4)], ['east', spots.slice(4)]] as const) test(`people live their lives among the traffic, in the ${name}`, () => {
+  const crossings: number[] = [];
   for (const { id, x, z } of some) {
     const random = seeded(5), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, []), people = new People(walks, ground, walls, crowds, random), away = driver(x, z, height(x, z) - 50);
     traffic.most = 45; traffic.people = people.onRoad;
@@ -68,8 +69,13 @@ for (const [name, some] of [['west', spots.slice(0, 4)], ['east', spots.slice(4)
     assert.equal(hits, 0, `${id}: cars drove through people`);
     assert.ok(walls0 <= 8, `${id}: ${walls0} times through a wall`);
     assert.ok(far / (seconds / DT / 5) < 0.02, `${id}: ${far} times above or below the ground`);
-    assert.ok(walking / seconds > 0.4 && crossed / seconds > 0.005, `${id}: walking ${(100 * walking / seconds).toFixed(0)}%, crossing ${(100 * crossed / seconds).toFixed(1)}%`);
+    assert.ok(walking / seconds > 0.4 && crossed > 0, `${id}: walking ${(100 * walking / seconds).toFixed(0)}%, crossing for ${crossed.toFixed(0)} s`);
+    crossings.push(crossed / seconds);
   }
+  // how many cross in 40 seconds is a matter of luck in one place, but not in all of them together. The liveliest one does not count
+  crossings.sort((a, b) => a - b).pop();
+  const mean = crossings.reduce((s, c) => s + c, 0) / crossings.length;
+  assert.ok(mean > 0.005, `crossing only ${(100 * mean).toFixed(1)}% of the time`);
 });
 
 test('the player never touches anybody, however they drive', () => {

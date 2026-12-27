@@ -2,6 +2,8 @@ import type { Limit } from '../city/limit.ts';
 import type { Roads, Water } from '../city/roads.ts';
 import type { Streets } from '../game/streets.ts';
 
+const LETTERS = "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif";
+
 const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', PICKUP = '#b36b00', ROUTE = '#2467c9';
 /** Colour and least width in pixels, per class of road, from the bottom up. */
 const LOOK: [name: string, colour: string, least: number][] = [
@@ -110,7 +112,7 @@ export class CityMap {
     // north
     const nx = Math.sin(car.yaw), ny = -Math.cos(car.yaw), r = size / 2 - 10 * pixel;
     c.fillStyle = INK;
-    c.font = `700 ${11 * pixel}px system-ui, sans-serif`;
+    c.font = `600 ${13 * pixel}px ${LETTERS}`;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.strokeStyle = LAND; c.lineWidth = 3 * pixel;
     c.strokeText('N', nx * r, ny * r); c.fillText('N', nx * r, ny * r);
@@ -134,7 +136,7 @@ export class CityMap {
     const c = canvas.getContext('2d', { alpha: false })!;
     this.paint(c, x0, z0, width, height, scale, pixel);
     const at = (p: Point): [number, number] => [(p.x - x0) * scale, (p.z - z0) * scale];
-    const [cx, cy] = at(car), taken: [number, number, number][] = [[cx, cy, 16 * pixel]], font = `700 ${15 * pixel}px system-ui, sans-serif`;
+    const [cx, cy] = at(car), taken: [number, number, number][] = [[cx, cy, 16 * pixel]], font = `600 ${17 * pixel}px ${LETTERS}`;
     for (const g of goals) taken.push([...at(g), 12 * pixel]);
     this.spots = goals.map((g) => { const [x, y] = at(g); return { x: x / pixel, y: y / pixel, number: g.number }; });
     c.font = font;
@@ -198,8 +200,8 @@ export class CityMap {
       if (Math.abs(angle) > Math.PI / 2) angle += Math.PI;
       best.set(name, { x: (ax + bx) / 2, y: (ay + by) / 2, angle, length, rank });
     }
-    const size = 11.5 * pixel;
-    c.font = `600 ${size}px system-ui, sans-serif`;
+    const size = 13 * pixel;
+    c.font = `600 ${size}px ${LETTERS}`;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const [name, l] of [...best].sort((a, b) => b[1].rank - a[1].rank || b[1].length - a[1].length)) {
       const word = this.streets.names[name], wide = c.measureText(word).width;
@@ -236,7 +238,7 @@ function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, colou
   c.strokeStyle = '#fff'; c.lineWidth = 2 * pixel; c.stroke();
   if (!number) return;
   c.fillStyle = '#fff';
-  c.font = `700 ${Math.round(r * 1.4)}px system-ui, sans-serif`;
+  c.font = `600 ${Math.round(r * 1.55)}px ${LETTERS}`;
   c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(String(number), x, y + r * 0.06);
 }

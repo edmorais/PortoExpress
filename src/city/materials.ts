@@ -88,7 +88,7 @@ const paint = patch(new MeshLambertMaterial({ vertexColors: true, ...FILL_GAPS }
   float g = spots(vLocal.xz, 40.0) * 0.6 + spots(vLocal.xz, 7.0) * 0.4;
   #endif
   diffuseColor.rgb *= worn(g);
-  if (vLocal.y < -1.9) { // water shows the sky
+  if (vLocal.y < -1.9 || vColor.b > vColor.r * 3.0) { // water shows the sky, also where the rough ground in the distance lets it slope up to the bank
     totalEmissiveRadiance = mirror * (0.6 + 0.5 * (worn(g) - 1.0));
     diffuseColor.rgb *= 0.35;
   }
@@ -218,7 +218,7 @@ landmark.onBeforeCompile = (shader, renderer) => {
 export const structureMaterials = [structure, upright, bars, lines, inside, landmark];
 
 /** With anti-aliasing, bars narrower than a pixel become see-through instead of speckled. */
-export function smoothFences(antialias: boolean) { bars.alphaToCoverage = railings.alphaToCoverage = antialias; }
+export function smoothFences(antialias: boolean) { for (const m of [bars, railings]) if (m.alphaToCoverage !== antialias) { m.alphaToCoverage = antialias; m.needsUpdate = true; } }
 
 // everything in the city has the light of light.ts. Fences and railings have no shadows on them: they would stand in their own
 for (const m of [groundMaterial, landMaterial, structure, upright, lines, inside]) cartoon(m, 'vec2(1.0)', true, true);

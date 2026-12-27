@@ -737,7 +737,7 @@ def split(tris, owner, along, spacing):
 
 
 def cut(tris, owner, holes):
-    """Removes holes (n,3,2) from triangles (n,3,2)."""
+    """Removes holes (n,3,2) from triangles (n,3,2), and with them the hairlines of ground between two holes."""
     if not len(holes):
         return tris, owner
     size = 5.0
@@ -777,6 +777,16 @@ def cut(tris, owner, holes):
                 inner.append(m); outer.append(m)
         return inner, outer
     area = lambda p: abs(sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(p, p[1:] + p[:1]))) / 2
+    inside = lambda q: any(all(turn(a, b, q) >= 0 for a, b in zip(facing[h], facing[h][1:] + facing[h][:1])) for h in cells.get((math.floor(q[0] / size), math.floor(q[1] / size)), ()))
+    def hairline(p):   # a car on the road below would hop over it
+        a, b = max(zip(p, p[1:] + p[:1]), key=lambda e: math.dist(*e))
+        long = math.dist(a, b)
+        wide = max(abs(turn(a, b, q)) for q in p) / long
+        if wide > .07:
+            return False
+        x, z, off = sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p), (wide + .03) / long
+        dx, dz = (b[1] - a[1]) * off, (a[0] - b[0]) * off
+        return inside((x + dx, z + dz)) and inside((x - dx, z - dz))
     for i in np.flatnonzero(near).tolist():
         t = tris[i].tolist()
         x0, z0, x1, z1 = min(p[0] for p in t), min(p[1] for p in t), max(p[0] for p in t), max(p[1] for p in t)
@@ -801,6 +811,8 @@ def cut(tris, owner, holes):
             whole[i] = True
             continue
         for p in pieces:
+            if hairline(p):
+                continue
             for k in range(1, len(p) - 1):
                 if area([p[0], p[k], p[k + 1]]) > 5e-4:
                     new.append((p[0], p[k], p[k + 1])); whose.append(owner[i])
@@ -1063,6 +1075,7 @@ def main():
     (terrain.h / UNIT).round().astype(np.int16).tofile(os.path.join(OUT, 'terrain.bin'))
     log('ground up to', terrain.h.max().round(1), 'm')
     net.report()
+    log('straightened streets', net.straightened)
     motorways = Motorways(net)
     sheets = RoadSheets(net, ROADS, motorways.between())
     flat_lines, raised_lines = motorways.paint(sheets.special)
@@ -1111,7 +1124,7 @@ def main():
             banks += [(wide, ribbon(*fewer(l, wide, .4))) for l in on_land([net.pos[a] for a in line], mask)]
     banks = [tris for _, tris in sorted(banks, key=lambda b: b[0])]
     paved = []   # pedestrian streets up to the houses
-    def paint_all(flat, spacing, least=0):
+    def paint_all(flat, spacing, least=0, fronts=()):
         paint(in_one_layer(banks, spacing), VERGE_GREEN)
         for tris, colour in areas[:2]:
             paint(tris, colour)
@@ -1130,6 +1143,7 @@ def main():
             for l, half, full in flat[c]:
                 if not isinstance(half, list) and full > half:
                     paint(ribbon(l, full), KERB)
+        paint(fronts, KERB)
         if len(paved):
             paint(paved, dict(AREAS)['areas_pedestrian'])
         for tris, colour in paths:
@@ -1279,7 +1293,9 @@ def main():
     built.fill(np.array(sheets.feet, np.float64))   # the pillars of the bridges
     paved = walks.paving(lines('roads_pedestrian'), built.at)
     layers = []
-    paint_all(flat, terrain.wide)
+    fronts = pavements.fronts(net, built)
+    log('strips of pavement up to the houses', len(fronts) // 2)
+    paint_all(flat, terrain.wide, fronts=fronts)
     paint(ponds, dict(AREAS)['water'])
     paint(pavements.strips(beside, net, asphalt), KERB)
     for c in ('tertiary', 'secondary', 'primary'):

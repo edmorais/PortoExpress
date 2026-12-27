@@ -59,6 +59,15 @@ export function fill(outline: P2[], holes: P2[][] = []) {
   return ShapeUtils.triangulateShape(v(outline), holes.map(v)).map((t) => t.map((i) => all[i])).filter((t) => area(t) > 1e-7);
 }
 
+/** The signs on number plates, as lines from x, y to x, y. A sign reaches from -0.5 to 0.5 both ways. */
+const TOP = [-0.5, 0.5, 0.5, 0.5], MIDDLE = [-0.5, 0, 0.5, 0], BOTTOM = [-0.5, -0.5, 0.5, -0.5], LEFT = [-0.5, -0.5, -0.5, 0.5], RIGHT = [0.5, -0.5, 0.5, 0.5];
+const LEFT_UP = [-0.5, 0, -0.5, 0.5], LEFT_DOWN = [-0.5, -0.5, -0.5, 0], RIGHT_UP = [0.5, 0, 0.5, 0.5], RIGHT_DOWN = [0.5, -0.5, 0.5, 0];
+const SIGNS: Record<string, number[][]> = {
+  '-': [[-0.35, 0, 0.35, 0]], P: [LEFT, TOP, MIDDLE, RIGHT_UP], R: [LEFT, TOP, MIDDLE, RIGHT_UP, [0, 0, 0.5, -0.5]], T: [TOP, [0, -0.5, 0, 0.5]],
+  0: [LEFT, TOP, BOTTOM, RIGHT], 1: [[0.1, -0.5, 0.1, 0.5], [-0.35, 0.25, 0.1, 0.5]], 2: [TOP, RIGHT_UP, MIDDLE, LEFT_DOWN, BOTTOM], 3: [TOP, RIGHT, MIDDLE, BOTTOM],
+  4: [LEFT_UP, MIDDLE, RIGHT], 5: [TOP, LEFT_UP, MIDDLE, RIGHT_DOWN, BOTTOM],
+};
+
 export class Shell {
   readonly parts = new Map<Part, number[]>();
   readonly form: Form;
@@ -142,16 +151,12 @@ export class Shell {
     this.add(part, new BoxGeometry(w, h, l), new Matrix4().makeRotationX(tilt).setPosition(x, y, z));
   }
 
-  /** The number plate: 00-00-PE, for Porto Express. way: 1 to be read from behind, -1 from the front. */
-  letters(y: number, z: number, way: number) {
-    const w = 0.031, h = 0.068, t = 0.0115, bar = (x: number, u: number, v: number, a: number, b: number) => this.box('trim', a, b, 0.006, way * (x + u), y + v, z);
-    for (const [i, sign] of [...'00-00-PE'].entries()) {
-      const x = -0.193 + i * 0.055, left = () => bar(x, -w / 2, 0, t, h + t), level = (v: number) => bar(x, 0, v, w, t);
-      if (sign === '-') { level(0); continue; }
-      left(); level(h / 2);
-      if (sign === '0') { bar(x, w / 2, 0, t, h + t); level(-h / 2); } else level(0);
-      if (sign === 'P') bar(x, w / 2, h / 4, t, h / 2);
-      if (sign === 'E') level(-h / 2);
+  /** What the number plate says. y, z: where its middle is. way: 1 to be read from behind, -1 from the front. */
+  letters(text: string, y: number, z: number, way: number) {
+    const w = 0.031, h = 0.068, t = 0.0115;
+    for (const [i, sign] of [...text].entries()) for (const [x0, y0, x1, y1] of SIGNS[sign]) {
+      const x = 0.055 * (i - (text.length - 1) / 2) + (w * (x0 + x1)) / 2, dx = way * w * (x1 - x0), dy = h * (y1 - y0);
+      this.add('trim', new BoxGeometry(Math.hypot(dx, dy) + t, t, 0.006), new Matrix4().makeRotationZ(Math.atan2(dy, dx)).setPosition(way * x, y + (h * (y0 + y1)) / 2, z));
     }
   }
 

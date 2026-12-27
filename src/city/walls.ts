@@ -41,17 +41,17 @@ export class WallMap {
     }
   }
 
-  /** How far along the line from a to b (0 to 1) the first wall at height y is. 1 means clear. */
-  firstHit(ax: number, az: number, bx: number, bz: number, y: number): number {
+  /** How far along the line from a to b (0 to 1) the first wall at height y is. 1 means clear. end: the height at b, if it is another one. */
+  firstHit(ax: number, az: number, bx: number, bz: number, y: number, end = y): number {
     let best = 1;
-    const dx = bx - ax, dz = bz - az;
+    const dx = bx - ax, dz = bz - az, low = Math.min(y, end), high = Math.max(y, end);
     this.near((ax + bx) / 2, (az + bz) / 2, Math.hypot(dx, dz) / 2, (x0, z0, x1, z1, bottom, top) => {
-      if (y < bottom || y > top) return;
+      if (high < bottom || low > top) return;
       const ex = x1 - x0, ez = z1 - z0, det = dx * ez - dz * ex;
       if (Math.abs(det) < 1e-9) return;
       const t = ((x0 - ax) * ez - (z0 - az) * ex) / det;
       const s = ((x0 - ax) * dz - (z0 - az) * dx) / det;
-      if (t >= 0 && t < best && s >= 0 && s <= 1) best = t;
+      if (t >= 0 && t < best && s >= 0 && s <= 1 && (low === high || (y + (end - y) * t >= bottom && y + (end - y) * t <= top))) best = t;
     });
     return best;
   }

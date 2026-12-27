@@ -185,7 +185,7 @@ test('no loose pieces of barrier stand on the asphalt', () => {
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(ax + dx * t - x, az + dz * t - z) < roads.half[e] / 10 + 0.2 && Math.abs(roads.y[a] + (roads.y[b] - roads.y[a]) * t - y) < 1.6;
   });
-  const done = new Set<number>(), loose: string[] = [];
+  const done = new Set<number>(), alone: number[][] = [];
   let rings = 0;
   for (let i = 0; i < parts.length; i++) {
     if (done.has(i)) continue;
@@ -207,10 +207,22 @@ const road = (side: number) => {
         const px = x - ((z1 - z0) / l) * side, pz = z + ((x1 - x0) / l) * side;
         return Math.abs(ground.surface(px, pz, top + 0.3) - bottom) < 0.4 && onRoad(px, pz, bottom);
       };
-      if (road(-1.1) && road(1.1)) beside += length(j);
+      // one with a drop on one side stands where it should
+      const level = (side: number) => ground.surface(x - ((z1 - z0) / l) * side, z + ((x1 - x0) / l) * side, top + 0.3);
+      if (road(-1.1) && road(1.1) && Math.abs(level(-1.1) - level(1.1)) < 0.45) beside += length(j);
     }
-    if (beside > total * 0.9) loose.push(spot(parts[group[0]][0], parts[group[0]][1]));
+    if (beside > total * 0.9) alone.push(group);
   }
+  // the end of a longer wall, such as the first metres beside a ramp, is not loose
+  const name = (w: number[]) => w.slice(0, 4).map((v) => v.toFixed(2)).join(), suspects = new Set(alone.flat().map((j) => name(parts[j])));
+  const loose = alone.filter((group) => !group.some((j) => [[parts[j][0], parts[j][1]], [parts[j][2], parts[j][3]]].some(([x, z]) => {
+    let held = false;
+    walls.near(x, z, 1, (x0, z0, x1, z1, bottom, top) => {
+      const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x0 + dx * t - x, z0 + dz * t - z) < 0.7 && top > parts[j][4] + 0.3 && bottom < parts[j][5] && top - bottom > 0.5 && !suspects.has(name([x0, z0, x1, z1]))) held = true;
+    });
+    return held;
+  }))).map((group) => spot(parts[group[0]][0], parts[group[0]][1]));
   console.log(`${parts.length} low walls near roads, ${rings} short groups, loose on the asphalt: ${loose.length}: ${loose.slice(0, 40).join(' | ')}`);
-  assert.ok(loose.length <= 8);   // ends of walls between two streets, seen in pictures
+  assert.ok(loose.length <= 2);
 });

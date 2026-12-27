@@ -1,7 +1,8 @@
 // What the game remembers between visits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterShift, counts, NOTHING, readProgress, writeProgress } from '../src/game/progress.ts';
+import { COLOUR_IDS, inks } from '../src/car/colours.ts';
+import { afterShift, colourOf, counts, NOTHING, paint, readProgress, writeProgress } from '../src/game/progress.ts';
 import type { Result } from '../src/game/shift.ts';
 
 const result = (left: number, condition: number, ruined = false) => ({ job: { to: {}, left, condition }, ruined, pay: 10, tip: 0 }) as unknown as Result;
@@ -9,7 +10,7 @@ const shift = { left: -4, money: 42.5, results: [result(10, 1), result(-5, 1), r
 
 test('a finished shift adds a day, its money and its packages', () => {
   const one = afterShift(NOTHING, shift);
-  assert.deepEqual(one, { days: 1, savings: 42.5, best: 42.5, packages: 3, good: 1, upgrades: {}, regulars: {}, vehicle: 'hatch', vans: [] });
+  assert.deepEqual(one, { days: 1, savings: 42.5, best: 42.5, packages: 3, good: 1, upgrades: {}, regulars: {}, vehicle: 'hatch', vans: [], paint: {} });
   const two = afterShift(one, { ...shift, money: 20.1 });
   assert.deepEqual([two.days, two.savings, two.best, two.packages], [2, 62.6, 42.5, 6]);
   assert.deepEqual(NOTHING.days, 0, 'nothing is changed in place');
@@ -38,6 +39,18 @@ test('the chosen car and the vans are saved, and nobody gets a van for nothing',
   assert.deepEqual(read('"vehicle":"bigVan","vans":["van"]'), ['hatch', ['van']]);
   assert.deepEqual(read('"vehicle":"rocket","vans":["rocket","city","bigVan","bigVan"]'), ['hatch', ['bigVan']]);
   assert.deepEqual(read('"vehicle":"estate","vans":"van"'), ['estate', []]);
+});
+
+test('every car and van keeps its own colour', () => {
+  let p = paint(paint(NOTHING, 'hatch', 'blue'), 'van', 'yellow');
+  assert.deepEqual([colourOf(p, 'hatch'), colourOf(p, 'van'), colourOf(p, 'city')], ['blue', 'yellow', 'red'], 'also a van that is still for sale');
+  assert.deepEqual(readProgress(writeProgress(p)).paint, { hatch: 'blue', van: 'yellow' });
+  p = paint(p, 'hatch', 'red');
+  assert.deepEqual(p.paint, { van: 'yellow' }, 'back to the colour from the factory');
+  assert.deepEqual(NOTHING.paint, {}, 'nothing is changed in place');
+  for (const odd of ['"savings":5', '"paint":null', '"paint":"blue"', '"paint":["blue"]', '"paint":{"hatch":"plaid","rocket":"blue","city":7}']) assert.deepEqual(readProgress(`{"version":1,"days":2,${odd}}`).paint, {}, odd);
+  assert.equal(new Set(COLOUR_IDS.map((c) => inks(c).body)).size, COLOUR_IDS.length);
+  for (const c of COLOUR_IDS) for (const hex of Object.values(inks(c))) assert.match(hex, /^#[0-9a-f]{6}$/);
 });
 
 test('those who played before there were days keep their best shift', () => {

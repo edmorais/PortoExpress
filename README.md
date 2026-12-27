@@ -1,7 +1,7 @@
-# Porto Express
+# Porto Delivery Ace
 
 A browser game about delivering packages by car through the real streets of Porto.
-See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you choose one of three cars, collect packages, up to three at once, and deliver them to real streets before time runs out. Your savings buy upgrades in the workshop, such as a GPS, a better engine or a roof rack, and two vans that carry more. Your boss asks for something every day, and six regular customers tell you their stories, one delivery at a time. All of this is kept in the browser. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills, among traffic and parked cars. The river and the sea lie two metres below the quays.
+See [PLAN.md](PLAN.md) for the design and stages. In a shift of 8 minutes you choose one of three cars, collect packages, up to three at once, and deliver them to real streets before time runs out. You choose its colour in the garage. There your savings also buy upgrades, such as a GPS, a better engine or a roof rack, and two vans that carry more. Your boss asks for something every day, and six regular customers tell you their stories, one delivery at a time. All of this is kept in the browser. You can also just drive through the whole city, including the raised VCI motorway, the tunnels and the river bridges, over gentle versions of its real hills, among traffic and parked cars. The river and the sea lie two metres below the quays.
 
 ## Run it
 
@@ -13,7 +13,7 @@ npm run map     # exports blender/Porto.blend to public/city (about fifteen minu
 npm run dev     # then open http://localhost:5173
 ```
 
-`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, that doors stand on the ground and addresses have one, that everything that looks like a wall stops the car, that motorways are even and have a barrier in the middle, that traffic flows, keeps to its lanes and stops for the player, that lamp posts are solid and block no street, that people keep to the pavements and are never hit, that every sound is clean and belongs where it is heard, that the player's cars and vans have no holes and are as big as the physics believe, and that no car can get past the edge of the map. `npm run build` makes the version to upload, in `dist/`.
+`npm test` checks the rules of the game, works whole shifts, and drives across the map without graphics, along the VCI, and over and under every overpass, through every tunnel, across the river bridges, and checks that streets follow the hills, are level from side to side, stay out of the water and are not blocked by buildings, that roads and tunnels have no holes, that doors stand on the ground and addresses have one, that everything that looks like a wall stops the car, that motorways are even and have a barrier in the middle, that traffic flows, keeps to its lanes and stops for the player, that lamp posts are solid and block no street, that people keep to the pavements and are never hit, that every sound is clean and belongs where it is heard, that the player's cars and vans have no holes and are as big as the physics believe, that no car can fall off a quay or a raised road, that pavements are even and streets do not zigzag, and that no car can get past the edge of the map. `npm run build` makes the version to upload, in `dist/`.
 
 If Blender is not found, set the `BLENDER` environment variable to the full path of the program.
 
@@ -27,7 +27,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 | Horn | H | press the left stick |
 | City map | M | X |
 | Another package | E, or 1 to 6 | LB |
-| Change camera | C | Y |
+| Change camera: behind the car, further back, from above, bonnet | C | Y |
 | Back to the road | R | View |
 | Menu, and travel to other areas | Esc or P | Start |
 | Frame-rate panel | F | |
@@ -39,7 +39,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `?drive=foz,campanha` lets the autopilot drive between two places.
 - `?lang=pt` or `?lang=en` sets the language.
 - `?seed=3` always gives the same packages, and `?auto` lets the computer drive the shift.
-- `?day=3` tries out the third day of work, or any other. `?savings=500` gives you money for the workshop, and `?upgrades=all`, `none` or a list such as `gps,tyres1` fits upgrades (`gps`, `boxes`, `tyres`, `engine`, `rack`). `?car=city`, `hatch`, `estate`, `van` or `bigVan` drives another car or van. `?regulars=4` starts with four parts of every customer's story told, and `?regulars=graca2,bia5` only some (`graca`, `baltasar`, `tome`, `helena`, `quintela`, `bia`). Nothing is saved with any of these.
+- `?day=3` tries out the third day of work, or any other. `?savings=500` gives you money for the garage, and `?upgrades=all`, `none` or a list such as `gps,tyres1` fits upgrades (`gps`, `boxes`, `tyres`, `engine`, `rack`). `?car=city`, `hatch`, `estate`, `van` or `bigVan` drives another car or van, and `?colour=blue` paints it (the names are in `src/car/colours.ts`). `?regulars=4` starts with four parts of every customer's story told, and `?regulars=graca2,bia5` only some (`graca`, `baltasar`, `tome`, `helena`, `quintela`, `bia`). Nothing is saved with any of these.
 - `?time=morning`, `noon`, `dusk`, `night` or an hour such as `18:30` stops the clock at that time. Without it, a shift goes from 8:00 to 21:00. While you just drive around, T hurries to the next time of day.
 - `?traffic=0` drives without other cars, and `?traffic=100`, the most there can be, puts more of them around the player. `?auto` and `?drive` have none unless you ask.
 - `?people=0` empties the pavements, and `?people=130` is the most there can be. `?auto` and `?drive` have none unless you ask.
@@ -52,7 +52,8 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `src/text/en.ts` and `src/text/pt.ts` hold the words on the buttons and the display. `src/text/talk.en.ts` and `src/text/talk.pt.ts` hold everything that the boss and the customers say.
 - `src/game/regulars.ts` sets where the regular customers live and what they order, `src/ui/faces.ts` draws them, and `src/game/boss.ts` sets what the boss asks for.
 - `RULES` in `src/game/shift.ts` sets the times, distances, pay, damage and how many packages there are at once, `src/game/upgrades.ts` sets what upgrades cost and do, `src/game/progress.ts` keeps what is saved between visits, and `src/game/items.ts` lists the packages.
-- `src/car/vehicles.ts` sets how each car and van drives, what it carries and what it costs, `src/car/shapes.ts` what it looks like, and `src/ui/pictures.ts` draws it for the menus.
+- `src/car/vehicles.ts` sets how each car and van drives, what it carries and what it costs, `src/car/shapes.ts` what it looks like, and `src/ui/pictures.ts` draws it for the menus. `src/car/colours.ts` lists the colours.
+- `index.html` and `src/style.css` hold the menus, `src/ui/titleView.ts` the view behind the title, `src/ui/lettering.ts` the name of the game in big letters (`tools/title-city.js` draws the city inside them), `src/ui/fonts/` the fonts, and `src/ui/garage.ts` the garage. The choices in the settings come from `src/quality.ts` and `src/sound/speaker.ts`.
 - `src/places.ts` lists the landmarks and where shifts start.
 
 ## Road data
@@ -66,13 +67,16 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `tools/lodges.py` gives old Gaia its low white wine lodges with rows of tiled roofs, because the Blender map has those buildings far too high. `GAIA` and `AFURADA` in `tools/old_town.py` say how far the old houses there reach.
 `tools/old_town.py` gives Ribeira and the streets around Aliados their look of around 1900: stone fronts, glazed tiles, iron balconies, and roofs with dormers and domes. Around them, fewer and fewer buildings have it.
 `tools/landmarks_centre.py`, `tools/landmarks_west.py`, `tools/landmarks_east.py`, `tools/landmarks_gaia.py` and `tools/landmarks_matosinhos.py` hold the detailed landmarks (`tools/landmarks.py` puts them in the map), made with the small modelling kit in `tools/model_kit.py`, `tools/river_bridges.py` the bridges over the Douro for cars, and `tools/rail_bridges.py` the two for trains (both use `tools/bridge_kit.py`). `npm run map` puts them in the city, and `src/city/materials.ts` lights them at night.
+`src/camera.ts` holds the four camera views. `FAR` and `HIGH` set how far away the two higher ones are.
 `src/city/day.ts` holds the course of a day: the sun, the colours, the lamps, and how busy the city is at each hour. `src/city/light.ts` turns it into the cartoon light, and `src/ink.ts` draws the ink lines.
 `data/map-limit.json` is the line where the player has to stop, and the places where motorways turn back. `tools/limits.py` builds the barriers, fences and walls along it, so you can move the line and run `npm run map` again.
-`src/traffic/` holds the other cars: `lanes.ts` works out where they may drive, `traffic.ts` how they drive, and `parked.ts` where they park. `src/quality.ts` sets how many there are.
-`src/people/` holds the people on the pavements: `walks.ts` works out where they can walk along the streets, `zones.ts` holds the pedestrian streets, squares and park paths that `tools/walks.py` takes from the map, `people.ts` what they do and how they dodge, and `figures.ts` draws them.
+`src/traffic/` holds the other cars: `lanes.ts` works out where they may drive, `traffic.ts` how they drive, and `parked.ts` where they park. `TRAFFIC` in `traffic.ts` sets how many there are in light, normal and heavy traffic, which is the difficulty of the game.
+`src/people/` holds the people on the pavements: `walks.ts` works out where they can walk along the streets, `zones.ts` holds the pedestrian streets, squares and park paths that `tools/walks.py` takes from the map, `gait.ts` how they move their legs, `looks.ts` what they wear, `people.ts` what they do and how they dodge, and `figures.ts` draws them.
 `src/sound/` makes all the sounds: `recipes.ts` says how each is made, `gearbox.ts` what the engine does, `surroundings.ts` what there is to hear at a place, and `sound.ts` mixes them. `LOUD` in `sound.ts` sets how loud each one is.
 `tools/motorways.py` straightens the motorways and shapes their slip roads, and `tools/lane_lines.py` makes their lines, the barrier in the middle and the grass beside them.
-`tools/pavements.py` paints a strip of sidewalk wherever a building stands right beside the road.
+`tools/street_lines.py` straightens the lines of all other streets and rounds their bends. `MOST` says how far a point may move.
+`tools/pavements.py` paints a strip of sidewalk wherever a building stands right beside the road, and pavement up to houses that stand a little further back.
+`tools/finish-map.ts` runs after Blender: it closes open lots with walls (`tools/lots.ts`) and puts barriers and railings wherever a car could fall (`tools/drops.ts`). `tools/tile-parts.ts` adds them to the finished tiles.
 `python tools/road_network.py` reports on road heights and crossings without running Blender.
 
 ## Height data

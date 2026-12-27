@@ -91,7 +91,7 @@ function plans(which: ArrayLike<number>, table: Uint32Array): FacadeData {
 export function parseTile(buffer: ArrayBuffer, tileSize: number): TileData {
   const u = new Uint32Array(buffer, 0, 28);
   const f = new Float32Array(buffer, 0, 28);
-  if (u[0] !== MAGIC) throw new Error('Not a Porto Express tile');
+  if (u[0] !== MAGIC) throw new Error('Not a tile of this game');
   const [, nBV, nBI, bWide, nGV, nGI, gWide, nSV, nSI, sWide, nWalls, nItems] = u;
   const [nFV, nFI, fWide, nRim, nCut, nTrees, plain, nPlans] = u.subarray(20);
   const cells = (tileSize / CELL) ** 2;

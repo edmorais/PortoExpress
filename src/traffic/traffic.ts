@@ -108,6 +108,9 @@ export class Vehicle implements Body {
   }
 }
 
+/** The difficulty of the game: how many cars drive around the player at most, in light, normal and heavy traffic. With 100, junctions of motorways jam. */
+export const TRAFFIC = [30, 70, 90], NORMAL_TRAFFIC = 1;
+
 export class Traffic {
   readonly cars: Vehicle[] = [];
   /** People on the road, for whom the drivers brake. */

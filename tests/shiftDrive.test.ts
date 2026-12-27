@@ -12,7 +12,7 @@ import { DEPOT, LANDMARKS, position } from '../src/places.ts';
 import { address } from '../src/text/index.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Parked } from '../src/traffic/parked.ts';
-import { knock, Traffic } from '../src/traffic/traffic.ts';
+import { knock, NORMAL_TRAFFIC, TRAFFIC, Traffic } from '../src/traffic/traffic.ts';
 import { ground, limit, manifest, roads, walls } from './city.ts';
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
@@ -88,7 +88,7 @@ test('packages arrive in time through traffic, even without overtaking', () => {
     car.place(p.x, p.z, Math.atan2(-p.dx, -p.dz), p.y);
     const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: car.vehicle.body[1], wide: car.vehicle.body[0] }, look = () => Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz });
     const shift = new Shift(world(seed), car, day, fit({}, id)), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [depot]);
-    traffic.most = 60; traffic.fill(look()); traffic.clear(car.x, car.z, 9);
+    traffic.most = TRAFFIC[NORMAL_TRAFFIC]; traffic.fill(look()); traffic.clear(car.x, car.z, 9);
     let pilot: Autopilot | null = null, target = null, hits = 0, was = 0, waited = 0, standing = 0;
     for (let i = 0; shift.phase !== 'over' && i < 120 * 1000; i++) {
       if (shift.target !== target) { target = shift.target; car.load = shift.load; pilot = new Autopilot(keepRight(roads.route(car, target)!), cruise); }

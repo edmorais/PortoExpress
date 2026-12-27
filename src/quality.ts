@@ -1,11 +1,12 @@
-/** scale: sharpness of the picture. view: how far the city goes on, in metres, before the haze hides it. cars: how many
- *  drive around the player. parked: how far away there are parked cars. people: how many walk around the player. */
-export interface Level { low: boolean; scale: number; view: number; cars: number; parked: number; people: number }
+/** scale: sharpness of the picture. view: how far the city goes on, in metres, before the haze hides it. parked:
+ *  how far away there are parked cars. people: how many walk around the player. How many cars drive around is not a matter of
+ *  graphics, because it makes the game easier or harder: see TRAFFIC in traffic/traffic.ts. */
+export interface Level { low: boolean; scale: number; view: number; parked: number; people: number }
 
 /** Best first. */
 export const LEVELS: Level[] = [
-  { low: false, scale: 1, view: 2200, cars: 70, parked: 220, people: 110 }, { low: true, scale: 1, view: 1300, cars: 60, parked: 150, people: 80 },
-  { low: true, scale: 0.8, view: 1100, cars: 50, parked: 130, people: 65 }, { low: true, scale: 0.6, view: 850, cars: 40, parked: 110, people: 50 },
+  { low: false, scale: 1, view: 2200, parked: 220, people: 110 }, { low: true, scale: 1, view: 1300, parked: 150, people: 80 },
+  { low: true, scale: 0.8, view: 1100, parked: 130, people: 65 }, { low: true, scale: 0.6, view: 850, parked: 110, people: 50 },
 ];
 const SLOW = 19; // ms per frame, a little over 60 frames per second
 
@@ -16,13 +17,19 @@ const SLOW = 19; // ms per frame, a little over 60 frames per second
  */
 export class QualityPicker {
   level: number;
+  /** The player chose the level in the settings, so it stays, however long the pictures take. */
+  fixed: boolean;
   private stage: 'watch' | 'lightest' | 'climb' | 'settled' = 'watch';
   private before = 0;
 
-  constructor(level = 0) { this.level = level; }
+  constructor(level = 0, fixed = false) { this.level = level; this.fixed = fixed; }
+
+  /** The player's choice: a level, or null to find the right one by measuring, starting from the best. */
+  choose(level: number | null) { this.fixed = level !== null; this.level = level ?? 0; this.stage = 'watch'; this.before = 0; }
 
   /** Takes a typical frame time and returns true if the level changed. */
   measure(ms: number): boolean {
+    if (this.fixed) return false;
     const old = this.level, last = LEVELS.length - 1;
     if (this.stage === 'watch') {
       if (ms > SLOW && this.level < last) { this.before = ms; this.level = last; this.stage = 'lightest'; }

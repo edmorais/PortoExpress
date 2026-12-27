@@ -5,21 +5,17 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, RGBADepthPacking, ShaderMaterial, type PerspectiveCamera, type Scene, type WebGLProgramParametersWithUniforms } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cartoon, vivid } from '../city/light.ts';
-import { REGULARS, type RegularId } from '../game/regulars.ts';
-import { FADE, LOOKS, type Person } from './people.ts';
+import { ANKLE, HIP, KNEE, pose } from './gait.ts';
+import { BOTTOMS, dress, HAIRS, SKINS, TOPS } from './looks.ts';
+import { FADE, type Person } from './people.ts';
 
 const MOST = 140;
-/** Numbers for each person: place and size, body, pose, and four colours. */
-const EACH = 24;
+/** Numbers for each person: place and size, body, pose, four colours, the two legs, and how high they jump. */
+const EACH = 33;
 /** What a triangle belongs to. */
 const SKIN = 0, TOP = 1, BOTTOM = 2, SHOES = 3, HAIR = 4, LONG_HAIR = 5, SKIRT = 6, BAG = 7, HAT = 8, PACK = 9;
 /** Which way it swings: arms and legs, left and right. */
 const STILL = 0, LEG_L = 1, LEG_R = 2, ARM_L = 3, ARM_R = 4;
-
-const SKINS = ['#f1c9a5', '#e3b08a', '#c98f64', '#8a5a3b', '#5c3a26'];
-const HAIRS = ['#2a1c14', '#4a2f1d', '#7a4f2a', '#b98d4f', '#8f8f93', '#1c1a1c'];
-const TOPS = ['#e9e4d8', '#c8452f', '#2f5f9e', '#e2b13c', '#3c7a5a', '#7d3f6b', '#2f3440', '#d9825b', '#6fa8b8', '#8a8f5a', '#b9546a', '#f3f0e6'];
-const BOTTOMS = ['#2b3b57', '#23262d', '#6b5b45', '#3f5a7d', '#8a8478', '#4a3a3f', '#c2b291', '#31463a'];
 
 const part = (g: BufferGeometry, what: number, limb = STILL) => {
   const flat = g.index ? g.toNonIndexed() : g, n = flat.getAttribute('position').count, data = new Float32Array(n * 2);
@@ -27,10 +23,13 @@ const part = (g: BufferGeometry, what: number, limb = STILL) => {
   flat.deleteAttribute('uv'); flat.deleteAttribute('normal');
   return flat.setAttribute('part', new BufferAttribute(data, 2));
 };
-/** A box that is narrower at one end. */
-function block(w0: number, d0: number, w1: number, d1: number, y0: number, y1: number, x = 0, z = 0) {
-  const g = new BoxGeometry(1, 1, 1), p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) { const up = p.getY(i) > 0; p.setXYZ(i, p.getX(i) * (up ? w1 : w0) + x, up ? y1 : y0, p.getZ(i) * (up ? d1 : d0) + z); }
+/** A box that is narrower at one end. joint: where it can bend. */
+function block(w0: number, d0: number, w1: number, d1: number, y0: number, y1: number, x = 0, z = 0, joint?: number) {
+  const g = new BoxGeometry(1, 1, 1, 1, joint ? 2 : 1), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const h = p.getY(i), y = h > 0.1 ? y1 : h < -0.1 ? y0 : joint!, t = (y - y0) / (y1 - y0);
+    p.setXYZ(i, p.getX(i) * (w0 + (w1 - w0) * t) + x, y, p.getZ(i) * (d0 + (d1 - d0) * t) + z);
+  }
   return g;
 }
 
@@ -38,7 +37,7 @@ function block(w0: number, d0: number, w1: number, d1: number, y0: number, y1: n
 function body(): BufferGeometry {
   const limbs = [-1, 1].flatMap((s) => {
     const leg = s < 0 ? LEG_L : LEG_R, arm = s < 0 ? ARM_L : ARM_R;
-    return [part(block(0.12, 0.14, 0.165, 0.19, 0.08, 0.84, s * 0.09), BOTTOM, leg), part(block(0.13, 0.27, 0.11, 0.16, 0, 0.1, s * 0.09, -0.045), SHOES, leg),
+    return [part(block(0.12, 0.14, 0.165, 0.19, ANKLE, HIP, s * 0.09, 0, KNEE), BOTTOM, leg), part(block(0.13, 0.27, 0.11, 0.16, 0, 0.1, s * 0.09, -0.045), SHOES, leg),
       part(block(0.085, 0.1, 0.12, 0.14, 0.88, 1.36, s * 0.255), TOP, arm), part(block(0.08, 0.1, 0.085, 0.1, 0.76, 0.89, s * 0.255), SKIN, arm)];
   });
   const g = mergeGeometries([...limbs,
@@ -54,61 +53,36 @@ function body(): BufferGeometry {
   return g;
 }
 
-/** The regular customers look like their portraits in src/ui/faces.ts. */
-const plain = { woman: false, old: false, child: false, long: false, skirt: false, bag: false, hat: false, pack: false };
-const CAST: Record<RegularId, typeof plain & { tall: number; wide: number; skin: number; hair: number; top: number; bottom: number }> = {
-  graca: { ...plain, woman: true, old: true, tall: 0.88, wide: 0.98, skin: 0, hair: 4, top: 5, bottom: 4, skirt: true, bag: true },
-  baltasar: { ...plain, tall: 1, wide: 1.2, skin: 1, hair: 0, top: 11, bottom: 1 },
-  tome: { ...plain, tall: 1.05, wide: 0.96, skin: 1, hair: 5, top: 6, bottom: 0, long: true },
-  helena: { ...plain, woman: true, tall: 0.99, wide: 0.98, skin: 3, hair: 5, top: 3, bottom: 1, long: true, bag: true },
-  quintela: { ...plain, old: true, tall: 0.98, wide: 1.06, skin: 0, hair: 4, top: 8, bottom: 2 },
-  bia: { ...plain, woman: true, child: true, tall: 0.72, wide: 0.76, skin: 2, hair: 1, top: 3, bottom: 3, long: true, pack: true },
-};
-/** The number of a regular customer. */
-export const lookOf = (id: RegularId) => LOOKS + REGULARS.findIndex((r) => r.id === id);
-
-/** Which parts somebody has, and how tall they are, from their number. */
-export function dress(look: number): (typeof CAST)[RegularId] {
-  if (look >= LOOKS) return CAST[REGULARS[look - LOOKS].id];
-  const r = (k: number) => { const h = Math.imul(look + 11, 0x9e3779b1) ^ Math.imul(k + 3, 0x85ebca6b); return (((h ^ (h >>> 13)) * 0x5bd1e995) >>> 0) / 4294967296; };
-  const woman = r(0) < 0.5, old = r(1) < 0.22, child = !old && r(2) < 0.09, tall = child ? 0.62 + 0.18 * r(3) : (woman ? 0.93 : 1) * (0.95 + 0.11 * r(3)) * (old ? 0.96 : 1);
-  return {
-    woman, old, child, tall, wide: tall * (child ? 1.08 : 0.94 + 0.2 * r(4) + (old ? 0.06 : 0)),
-    skin: Math.floor(r(5) ** 1.7 * SKINS.length), hair: old ? 4 : [0, 1, 1, 2, 3, 5][Math.floor(r(6) * 6)], top: Math.floor(r(7) * TOPS.length), bottom: Math.floor(r(8) * BOTTOMS.length),
-    long: woman && r(9) < 0.7, skirt: woman && !child && r(10) < 0.42, bag: !child && r(11) < 0.3, hat: r(12) < (old ? 0.35 : 0.06), pack: !old && r(13) < 0.22,
-  };
-}
-
 const MOVE = /* glsl */ `
   int what = int(part.x + 0.5), limb = int(part.y + 0.5), has = int(wear.w + 0.5);
   vec3 p = position;
   float shown = what == ${LONG_HAIR} ? float(has & 1) : what == ${SKIRT} ? float((has >> 1) & 1) : what == ${BAG} ? float((has >> 2) & 1) : what == ${HAT} ? float((has >> 3) & 1) : what == ${PACK} ? float((has >> 4) & 1) : 1.0;
-  // arms and legs: how far they swing grows with the speed
-  float turn = pose.x * 6.2832, quick = pose.y, fear = pose.z, swing = min(1.0, quick * 0.42) + 0.13 * max(0.0, quick - 2.0), c = 1.0, s = 0.0;
+  float turn = pose.x * 6.2832, quick = pose.y, fear = pose.z, lean = min(0.32, 0.03 * quick);
   bool leg = limb == ${LEG_L} || limb == ${LEG_R}, arm = limb == ${ARM_L} || limb == ${ARM_R};
   float hand = limb == ${LEG_L} || limb == ${ARM_L} ? -1.0 : 1.0;
-  if (leg || arm) {
-    float high = leg ? 0.84 : 1.33, a = sin(turn) * hand * (leg ? 0.62 : -0.5) * swing;
-    if (arm) a += fear * (2.5 + 0.35 * sin(turn * 3.0 + hand)) + pose.w * hand * 0.0;
-    // the knee bends while the leg comes forward
-    float knee = leg ? max(0.0, cos(turn) * -hand) * 0.9 * swing : 0.0, low = max(0.0, 0.45 - p.y);
-    if (leg) { p.z += low * sin(knee) ; p.y += low * (1.0 - cos(knee)); }
-    // talking with one hand
-    if (arm && hand > 0.0) a += pose.w * (0.55 + 0.4 * sin(turn));
-    c = cos(a); s = sin(a);
-    float y = p.y - high, z = p.z;
-    p.y = high + y * c - z * -s; p.z = z * c + y * s;
-    if (arm && fear > 0.0) p.x += hand * fear * max(0.0, p.y - high) * 0.35;
+  if (leg) { // gait.ts has worked out how the hip, the knee and the ankle turn
+    vec3 bend = hand < 0.0 ? legLeft.xyz : legRight.xyz;
+    if (what == ${SHOES}) p.yz = swung(p.yz, ${ANKLE.toFixed(3)}, bend.z);
+    p.yz = swung(p.yz, ${KNEE.toFixed(3)}, -bend.y * (what == ${SHOES} || position.y < ${(KNEE - 0.01).toFixed(3)} ? 1.0 : position.y < ${(KNEE + 0.01).toFixed(3)} ? 0.5 : 0.0));
+    p.yz = swung(p.yz, ${HIP.toFixed(3)}, bend.x);
+  } else if (arm) {
+    float a = -hand * legRight.w + fear * (2.5 + 0.35 * sin(turn * 3.0 + hand));
+    if (hand > 0.0) a += pose.w * (0.55 + 0.4 * sin(turn)); // talking with one hand
+    p.yz = swung(p.yz, 1.33, a);
+    if (fear > 0.0) p.x += hand * fear * max(0.0, p.y - 1.33) * 0.35;
   }
-  if (what == ${SKIRT}) p.z *= 1.0 + 0.35 * swing * abs(sin(turn)) * (0.87 - p.y);
-  // up and down with every step, and leaning forward in a hurry
-  float bob = abs(cos(turn)) * 0.045 * swing * step(0.05, quick), lean = min(0.32, 0.03 * quick);
-  p.y += bob;
+  if (what == ${SKIRT}) p.z *= 1.0 + 0.6 * abs(legLeft.x - legRight.x) * (0.87 - p.y);
+  p.y += legLeft.w;
+  // leaning forward in a hurry
   p.z -= lean * max(0.0, p.y - 0.8) * 0.6;
   p *= vec3(wear.y, wear.x, wear.y) * shown * stand.w;
   float cy = cos(wear.z), sy = sin(wear.z);
   vec3 transformed = stand.xyz + vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);`;
-const DECLARE = '#include <common>\nattribute vec2 part;\nattribute vec4 stand, wear, pose;';
+const DECLARE = `#include <common>
+attribute vec2 part;
+attribute vec4 stand, wear, pose, legLeft, legRight;
+/** Turns a point (y, z) around a joint at a height. What hangs down swings forward. */
+vec2 swung(vec2 p, float joint, float a) { float c = cos(a), s = sin(a), y = p.x - joint; return vec2(joint + y * c - p.y * s, p.y * c + y * s); }`;
 
 const shaped = (shader: WebGLProgramParametersWithUniforms) => { shader.vertexShader = shader.vertexShader.replace('#include <common>', DECLARE).replace('#include <begin_vertex>', MOVE); };
 
@@ -120,6 +94,7 @@ export class Figures {
   private colours = [SKINS, TOPS, BOTTOMS, HAIRS].map((l) => l.map((c) => vivid(new Color(c))));
   private known = new Map<number, ReturnType<typeof dress>>();
   private count = 0;
+  private patch = { wide: { value: 0.75 }, dark: { value: 0.55 } };
 
   constructor(scene: Scene) {
     const g = new InstancedBufferGeometry(), base = body();
@@ -128,6 +103,7 @@ export class Figures {
     const from = (at: number, size: number) => new InterleavedBufferAttribute(this.data, size, at), stand = from(0, 4);
     g.setAttribute('stand', stand); g.setAttribute('wear', from(4, 4)); g.setAttribute('pose', from(8, 4));
     ['skin', 'top', 'bottom', 'hair'].forEach((name, i) => g.setAttribute(name, from(12 + i * 3, 3)));
+    g.setAttribute('legLeft', from(24, 4)); g.setAttribute('legRight', from(28, 4));
     const material = new MeshLambertMaterial({ flatShading: true });
     material.onBeforeCompile = (shader) => {
       shaped(shader);
@@ -146,19 +122,20 @@ export class Figures {
     depth.onBeforeCompile = shaped;
     this.mesh.customDepthMaterial = depth;
     this.mesh.receiveShadow = true;
-    // a soft patch under everybody, used instead of real shadows at low quality
+    // a soft patch under everybody, instead of a real shadow at low quality. At the best one it is smaller: real shadows begin a little
+    // away from the feet, and without it people would seem to hover
     const b = new InstancedBufferGeometry(), flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    b.setIndex(flat.index); b.setAttribute('position', flat.getAttribute('position')); b.setAttribute('uv', flat.getAttribute('uv')); b.setAttribute('stand', stand);
+    b.setIndex(flat.index); b.setAttribute('position', flat.getAttribute('position')); b.setAttribute('uv', flat.getAttribute('uv')); b.setAttribute('stand', stand); b.setAttribute('jump', from(32, 1));
     this.blobs = new Mesh(b, new ShaderMaterial({
-      transparent: true, depthWrite: false,
-      vertexShader: 'attribute vec4 stand; varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position * 0.75 * stand.w + stand.xyz + vec3(0.0, 0.03, 0.0), 1.0); }',
-      fragmentShader: 'varying vec2 p; void main() { gl_FragColor = vec4(0.03, 0.03, 0.06, 0.55 * smoothstep(1.0, 0.35, length(p))); }',
+      transparent: true, depthWrite: false, uniforms: this.patch,
+      vertexShader: 'attribute vec4 stand; attribute float jump; uniform float wide; varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position * wide * stand.w + stand.xyz + vec3(0.0, 0.03 - jump, 0.0), 1.0); }',
+      fragmentShader: 'uniform float dark; varying vec2 p; void main() { gl_FragColor = vec4(0.03, 0.03, 0.06, dark * smoothstep(1.0, 0.35, length(p))); }',
     }));
     for (const m of [this.mesh, this.blobs]) { m.frustumCulled = false; scene.add(m); }
     this.setLowDetail(false);
   }
 
-  setLowDetail(low: boolean) { this.mesh.castShadow = !low; this.blobs.visible = low; }
+  setLowDetail(low: boolean) { this.mesh.castShadow = !low; this.patch.wide.value = low ? 0.75 : 0.7; this.patch.dark.value = low ? 0.55 : 0.42; }
 
   /** x, z: the player. reach: how far away the last people are. */
   draw(all: readonly Person[], camera: PerspectiveCamera, x: number, z: number, reach: number) {
@@ -172,10 +149,12 @@ export class Figures {
       if (!d) this.known.set(p.look, (d = dress(p.look)));
       const size = Math.max(0, Math.min(1, (reach + 2 - Math.hypot(p.x - x, p.z - z)) / FADE)), k = p.leap;
       const v = p.speed, talks = p.chatting && v < 0.2, o = n++ * EACH;
-      out[o] = p.x + p.hx * k; out[o + 1] = p.y + Math.min(1.7, 0.9 * Math.hypot(p.hx, p.hz)) * Math.sin(Math.PI * k); out[o + 2] = p.z + p.hz * k; out[o + 3] = size;
+      out[o + 32] = Math.min(1.7, 0.9 * Math.hypot(p.hx, p.hz)) * Math.sin(Math.PI * k);
+      out[o] = p.x + p.hx * k; out[o + 1] = p.y + out[o + 32]; out[o + 2] = p.z + p.hz * k; out[o + 3] = size;
       out[o + 4] = d.tall; out[o + 5] = d.wide; out[o + 6] = p.yaw; out[o + 7] = (d.long ? 1 : 0) + (d.skirt ? 2 : 0) + (d.bag ? 4 : 0) + (d.hat ? 8 : 0) + (d.pack ? 16 : 0);
       out[o + 8] = talks ? (performance.now() / 2600 + p.look * 0.37) % 1 : p.stride; out[o + 9] = v < 0.15 ? 0 : v; out[o + 10] = p.fear; out[o + 11] = talks ? 1 : 0;
       skins[d.skin].toArray(out, o + 12); tops[d.top].toArray(out, o + 15); bottoms[d.bottom].toArray(out, o + 18); hairs[d.hair].toArray(out, o + 21);
+      pose(p.stride, p.going / d.wide, out, o + 24);
     }
     this.count = n;
     this.mesh.geometry.instanceCount = this.blobs.geometry.instanceCount = n;

@@ -25,6 +25,15 @@ Direção-Geral do Território (DGT), Portugal, available under the Creative Com
 - Changes made: reduced to a 10 m grid and converted to the map's own coordinates. For the game, the heights are also smoothed, lowered to 60% and
   limited in steepness, so they are not suitable for measuring anything. The coastline in the game is also worked out from these heights.
 
+## Fonts
+
+The three files in `src/ui/fonts/` come from Google Fonts, reduced by Google to the letters of western European languages. They are available
+under the SIL Open Font License 1.1: free to use, change and share, but not to sell on their own.
+
+- Kanit Bold Italic and Black Italic, © 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
+- Barlow Condensed SemiBold, © 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+- Licence text: https://openfontlicense.org
+
 ## Libraries
 
 - Three.js, MIT License, © three.js authors

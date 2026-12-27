@@ -3,7 +3,9 @@ import { address, clock, distance, money, price, percent, talk, text, type Langu
 import type { Text } from '../text/en.ts';
 import type { Device } from '../input.ts';
 import type { Progress } from '../game/progress.ts';
+import { colourOf } from '../game/progress.ts';
 import { canBuy, canBuyVan, fit, mayDrive, priceOf, UPGRADES } from '../game/upgrades.ts';
+import { COLOUR_IDS, inks } from '../car/colours.ts';
 import { IDS, ratings, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import { verdict } from '../game/boss.ts';
 import { PARTS, REGULARS } from '../game/regulars.ts';
@@ -25,11 +27,33 @@ export function fillWords(language: Language, device: Device) {
   const t = text();
   document.documentElement.lang = language;
   for (const e of document.querySelectorAll<HTMLElement>('[data-t]')) e.textContent = t[e.dataset.t as keyof Text] as string;
+  for (const e of document.querySelectorAll<HTMLElement>('[data-label]')) e.ariaLabel = t[e.dataset.label as keyof Text] as string;
   for (const b of document.querySelectorAll<HTMLElement>('[data-do=language]')) b.lang = language === 'pt' ? 'en' : 'pt';
   for (const b of document.querySelectorAll<HTMLElement>('[data-place]')) b.textContent = t.places[b.dataset.place as keyof Text['places']];
-  $('how').replaceChildren(...t.how.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+  $('how-list').replaceChildren(...t.how.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
   for (const e of document.querySelectorAll('.controls, #hint')) e.textContent = t.hints[device];
   $('switch').textContent = t.another[device];
+}
+
+export type Setting = 'traffic' | 'volume' | 'engine' | 'quality';
+
+/** The settings. quality: the level now, and whether the player fixed it. The first choice, -1, leaves it to the game. */
+export function showSettings(traffic: number, volume: number, engine: number, quality: { level: number; fixed: boolean }) {
+  const t = text(), row = (id: Setting, names: string[], chosen: number, first = 0) => {
+    const focus = $(id).contains(document.activeElement);
+    $(id).replaceChildren(...names.map((name, i) => {
+      const b = Object.assign(document.createElement('button'), { textContent: name, ariaPressed: String(i + first === chosen) });
+      b.dataset.set = id; b.dataset.value = String(i + first);
+      return b;
+    }));
+    if (focus) $(id).querySelector<HTMLElement>('[aria-pressed=true]')!.focus();
+  };
+  row('traffic', t.traffics, traffic);
+  $('traffic-what').textContent = t.trafficWhat[traffic];
+  row('volume', t.volumes, volume);
+  row('engine', t.engines, engine);
+  row('quality', [t.automatic, ...t.qualities], quality.fixed ? quality.level : -1, -1);
+  $('quality-what').textContent = quality.fixed ? t.qualityWhat[quality.level] : t.qualityNow(t.qualities[quality.level].toLocaleLowerCase(t.locale));
 }
 
 let noticeUntil = 0;
@@ -117,58 +141,57 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), { textContent: words }, props);
 
-/** The cars and vans to choose from: on the start screen those that the player may drive, and in the workshop also the vans that are
- *  for sale. look: the one to describe. The buttons say which one they are in data-car, and which van they buy in data-van. */
+/** The menu of the garage: cars and vans, colours and upgrades. look: the one that is shown. The buttons say what they do in data-car, data-van
+ *  (buys it), data-colour and data-buy. */
 export function showGarage(p: Progress, look: VehicleId) {
-  const t = text();
-  for (const garage of document.querySelectorAll<HTMLElement>('.garage')) {
-    const all = garage.classList.contains('all'), id = all || mayDrive(p, look) ? look : p.vehicle, about = garage.querySelector('.about')!;
-    const list = IDS.filter((v) => all || mayDrive(p, v)), tall = Math.max(...list.map((v) => VEHICLES[v].roof)) + 0.3;
-    garage.querySelector('.cars')!.replaceChildren(...list.map((v) => {
-      const b = make('button'), mine = mayDrive(p, v);
-      b.dataset.car = v;
-      b.innerHTML = picture(v, tall, p.upgrades);
-      b.append(make('b', t.vehicles[v].name));
-      if (all) b.append(make('small', mine ? (v === p.vehicle ? t.inUse : '') : price(VEHICLES[v].price)));
-      b.ariaPressed = String(v === id);
-      b.classList.toggle('locked', !mine);
-      return b;
-    }));
-    const marks = make('dl'), scores = ratings(VEHICLES[id]);
-    for (const k of ['power', 'turning', 'care'] as const) {
-      const bar = make('dd', '', { className: 'trust', role: 'img', ariaLabel: t.marks(scores[k], 5) });
-      for (let i = 0; i < 5; i++) bar.append(make('i', '', { className: i < scores[k] ? 'known' : '' }));
-      marks.append(make('dt', t[k]), bar);
-    }
-    const words = make('div');
-    words.append(make('p', t.vehicles[id].what), make('p', t.takes(Math.max(...RULES.rounds.flat()) + fit(p.upgrades, id).room), { className: 'takes' }));
-    about.replaceChildren(words, marks);
-    if (!mayDrive(p, id)) {
-      const b = make('button', t.buy(price(VEHICLES[id].price)), { disabled: !canBuyVan(p, id) });
-      b.dataset.van = id;
-      about.append(b);
-    }
+  const t = text(), tall = Math.max(...IDS.map((v) => VEHICLES[v].roof)) + 0.3;
+  $('garage-savings').textContent = t.savings(money(p.savings));
+  $('fleet').replaceChildren(...IDS.map((v) => {
+    const b = make('button'), mine = mayDrive(p, v);
+    b.dataset.car = v;
+    b.innerHTML = picture(v, tall, p.upgrades, colourOf(p, v));
+    b.append(make('b', t.vehicles[v].name));
+    if (!mine) b.append(make('small', price(VEHICLES[v].price)));
+    b.ariaPressed = String(v === look);
+    b.classList.toggle('locked', !mine);
+    return b;
+  }));
+  const marks = make('dl'), scores = ratings(VEHICLES[look]);
+  for (const k of ['power', 'turning', 'care'] as const) {
+    const bar = make('dd', '', { className: 'trust', role: 'img', ariaLabel: t.marks(scores[k], 5) });
+    for (let i = 0; i < 5; i++) bar.append(make('i', '', { className: i < scores[k] ? 'known' : '' }));
+    marks.append(make('dt', t[k]), bar);
   }
-}
-
-/** The list of upgrades. The buttons say what they buy in data-buy. */
-export function showWorkshop(p: Progress) {
-  const t = text();
-  $('shop-savings').textContent = t.savings(money(p.savings));
-  $('shop-list').replaceChildren(...UPGRADES.map(({ id, prices }) => {
+  $('about').replaceChildren(make('h2', t.vehicles[look].name), make('p', t.vehicles[look].what), make('p', t.takes(Math.max(...RULES.rounds.flat()) + fit(p.upgrades, look).room), { className: 'takes' }), marks);
+  if (!mayDrive(p, look)) {
+    const b = make('button', t.buy(price(VEHICLES[look].price)), { className: 'buy', disabled: !canBuyVan(p, look) });
+    b.dataset.van = look;
+    $('about').append(b);
+  }
+  const mine = colourOf(p, look);
+  $('colour-name').textContent = t.colours[mine];
+  $('colours').replaceChildren(...COLOUR_IDS.map((c) => {
+    const b = make('button', '', { ariaLabel: t.colours[c], title: t.colours[c], ariaPressed: String(c === mine) });
+    b.dataset.colour = c;
+    b.style.setProperty('--colour', inks(c).body);
+    return b;
+  }));
+  $('upgrades').replaceChildren(...UPGRADES.map(({ id, prices }) => {
     const row = document.createElement('li'), { name, what } = t.upgrades[id], level = p.upgrades[id] ?? 0, cost = priceOf(p.upgrades, id);
-    const title = make('h2', name, { id: `shop-${id}` });
+    const title = make('h3', name, { id: `upgrade-${id}` });
     if (level && prices.length > 1) title.append(make('small', t.level(level, prices.length)));
     row.append(title, make('p', what));
     if (cost === null) row.append(make('span', t.fitted, { className: 'fitted' }));
     else {
-      const b = make('button', t.buy(price(cost)), { disabled: !canBuy(p, id) });
+      const b = make('button', price(cost), { className: 'buy', disabled: !canBuy(p, id), ariaLabel: t.buy(price(cost)) });
       b.dataset.buy = id;
       b.setAttribute('aria-describedby', title.id);
       row.append(b);
     }
     return row;
   }));
+  // with a van in sight that is not the player's, they still set off in their own car
+  $('start-day').textContent = t.startDay(p.days + 1) + (mayDrive(p, look) ? '' : ` · ${t.vehicles[p.vehicle].name}`);
 }
 
 /** The list of regular customers, with the last thing they said. */

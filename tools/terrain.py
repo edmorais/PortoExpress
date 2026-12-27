@@ -145,7 +145,7 @@ ROUND = 30.0          # metres over which the heights of streets are smoothed
 PIN = .05             # how much streets keeping their own height counts, against EVEN and SMOOTH below
 FAR = 5               # distant tiles use every fifth point of that,
 ROUGH = 2.5           # or every point where that would be further off than this many metres
-CLOSE = .05           # the ground uses its full detail where it would be further off than this many metres near a street,
+CLOSE = .04           # the ground uses its full detail where it would be further off than this many metres near a street,
 LOOSE = .3            # or this many elsewhere. Other squares of two by two are flat, which keeps the map small
 UNIT = 0.02           # heights are stored in 2 cm steps, as in the tiles
 WATER = -2.0          # level of the river and the sea. The quays are at 0. Also in src/city/tileFormat.ts
@@ -312,10 +312,11 @@ class Terrain:
         return (np.stack([k, np.where(up, k + 1, k + self.cols), k + self.cols + 1], 1),
                 np.where(up[:, None], np.stack([1 - u, u - v, v], 1), np.stack([1 - v, v - u, u], 1)))
 
-    def level(self, left, right, weight, height, hold):
+    def level(self, left, right, weight, height, hold, beside):
         """Changes the ground as little as possible so that roads are level from side to side, at their own height.
         left, right: points (n,2) on the two edges of a road, weight: how much each pair counts, height: of the road there,
-        hold: how firmly it has to keep that height."""
+        hold: how firmly it has to keep that height. beside: more points (n,2) next to the road, on the pavement and behind
+        it, with how much they count and the number of their pair above. They should be as high as the middle of the road."""
         h, n, wide = self.h.ravel(), self.h.size, np.hypot(*(left - right).T)   # also under the river, so that its quays are level with the road beside them
         (a, wa), (b, wb) = self.corners(*left.T), self.corners(*right.T)
         points, share = np.hstack([a, b]), np.hstack([wa, -wb]) / wide[:, None]
@@ -323,7 +324,11 @@ class Terrain:
         # and flat between the two sides, without a crease or a bulge
         points, share = np.vstack([np.hstack([points, middle]), np.hstack([a, b, middle])]), np.vstack([
             np.hstack([share, 0 * part]), np.hstack([wa, wb, -2 * part]) / wide[:, None]])
-        weight, pin, both = weight * EVEN, weight * PIN * hold, np.r_[weight, weight] * EVEN
+        spots, count, pair = beside
+        c, wc = self.corners(*spots.T)
+        points = np.vstack([points, np.hstack([c, middle[pair], middle[pair]])])
+        share = np.vstack([share, np.hstack([wc, -part[pair], 0 * part[pair]]) / wide[pair, None]])
+        weight, pin, both = weight * EVEN, weight * PIN * hold, np.r_[weight, weight, count] * EVEN
         def bend(v):
             p = np.pad(v.reshape(self.h.shape), 1, mode='edge')
             return (4 * p[1:-1, 1:-1] - p[2:, 1:-1] - p[:-2, 1:-1] - p[1:-1, 2:] - p[1:-1, :-2]).ravel()
@@ -354,6 +359,24 @@ class Terrain:
             now = rest @ z
             q, was = z + now / was * q, now
         self.use((np.maximum(h + move, 0).reshape(self.h.shape) / UNIT).round() * UNIT, self.grid)
+
+    def shoulders(self, left, right, height, weight, steps, much):
+        """Places beside the roads for level(): so many metres outside both edges, except where a cliff or a road at
+        another height begins there."""
+        cell, tall = 3.0, 2.5
+        cols, rows = int((BOUNDS[2] - BOUNDS[0]) / cell) + 1, int((BOUNDS[3] - BOUNDS[1]) / cell) + 1
+        low, high = np.full(rows * cols, 1e9), np.full(rows * cols, -1e9)
+        def square(p):
+            return ((p[:, 1] - BOUNDS[1]) / cell).astype(int).clip(0, rows - 1) * cols + ((p[:, 0] - BOUNDS[0]) / cell).astype(int).clip(0, cols - 1)
+        for t in np.linspace(0, 1, 5):   # heights of all roads, on a map
+            k = square(left + (right - left) * t)
+            np.minimum.at(low, k, height); np.maximum.at(high, k, height)
+        out = (left - right) / np.hypot(*(left - right).T)[:, None]
+        spots = np.concatenate([p for s in steps for p in (left + out * s, right - out * s)])
+        pair = np.tile(np.arange(len(left)), 2 * len(steps))
+        k, h = square(spots), height[pair]
+        free = (np.abs(self.many(*spots.T) - h) < tall) & (low[k] > h - .4) & (high[k] < h + .4)
+        return spots[free], (weight[pair] * much)[free], pair[free]
 
     def simplify(self, streets):
         """Flattens squares of 2 x 2 where that hardly shows. streets: ((x, z), (x, z), distance from the middle to keep exact).

@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e8b98a">
-  <title>Porto Express</title>
+  <title>Porto Delivery Ace</title>
   <link rel="icon" href="data:,">
+  <link rel="preload" href="/src/ui/fonts/kanit-black-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <canvas id="view" aria-label="Porto Express"></canvas>
+  <canvas id="view" aria-label="Porto Delivery Ace"></canvas>
 
   <!-- data-t: which words from src/text go there -->
   <div id="hud" hidden>
@@ -54,38 +55,72 @@
   </div>
 
   <main id="loading">
-    <h1>Porto Express</h1>
+    <h1><span class="unseen">Porto Delivery Ace</span><span id="loading-name" class="lettering" aria-hidden="true"></span></h1>
     <label for="progress" id="loading-text"></label>
     <progress id="progress" max="1" value="0"></progress>
   </main>
 
   <!-- data-stay: Escape does not close it -->
-  <dialog id="start" data-stay aria-labelledby="start-title">
-    <h1 id="start-title">Porto Express</h1>
-    <p id="tagline" data-t="tagline"></p>
+  <dialog id="title" class="whole" data-stay aria-labelledby="title-name">
+    <h1 id="title-name"><span class="unseen">Porto Delivery Ace</span><span id="lettering" class="lettering" aria-hidden="true"></span></h1>
     <p id="so-far"></p>
-    <ol id="how"></ol>
-    <p class="controls"></p>
-    <section class="garage" aria-labelledby="start-garage"><h2 id="start-garage" data-t="garage"></h2><div class="cars" role="group" aria-labelledby="start-garage"></div><div class="about" role="status"></div></section>
-    <button data-do="shift" class="main" data-t="startShift" autofocus></button>
-    <div class="pair"><button data-do="workshop"></button><button data-do="customers" data-t="customers"></button></div>
-    <div class="pair three"><button data-do="free" data-t="freeDrive"></button><button data-do="sound"></button><button data-do="language" data-t="other"></button></div>
-    <button data-do="reset" class="quiet" hidden></button>
+    <nav>
+      <button data-do="garage" class="main" id="play" autofocus></button>
+      <button data-do="customers" data-t="customers"></button>
+      <button data-do="how" data-t="howTitle"></button>
+      <button data-do="settings" data-t="settings"></button>
+      <button data-do="credits" data-t="credits"></button>
+    </nav>
+    <div id="small-print">
+      <button data-do="language" data-t="other"></button><button data-do="reset" hidden></button>
+      <p id="credit"><span data-t="creditMap"></span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-t="creditPeople"></a> · <span data-t="creditHeights"></span> <a href="https://www.dgterritorio.gov.pt" target="_blank" rel="noopener">DGT</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, <span data-t="creditChanged"></span></p>
+    </div>
+  </dialog>
+
+  <!-- data-back: Escape goes back to the menu before it -->
+  <dialog id="garage" class="whole" data-back aria-labelledby="garage-title">
+    <header><h1 id="garage-title" data-t="garage"></h1><p id="garage-savings" role="status"></p></header>
+    <div id="stage"></div>
+    <section id="fleet" role="group" data-label="garageAll"></section>
+    <div id="bench">
+      <section id="about" role="status"></section>
+      <section><h2 id="colour-title"><span data-t="colour"></span> <small id="colour-name"></small></h2><div id="colours" role="group" aria-labelledby="colour-title"></div></section>
+      <section><h2 data-t="upgradesTitle"></h2><ul id="upgrades"></ul></section>
+      <footer>
+        <button data-do="shift" class="main" id="start-day" autofocus></button>
+        <div class="pair"><button data-do="free" id="free"></button><button data-do="back" data-t="back"></button></div>
+      </footer>
+    </div>
   </dialog>
 
   <dialog id="menu" aria-labelledby="menu-title">
     <h1 id="menu-title" data-t="paused"></h1>
     <button data-do="resume" class="main" data-t="keepDriving" autofocus></button>
-    <button data-do="shift" class="when-free" data-t="startShift"></button>
-    <div class="pair when-free"><button data-do="workshop"></button><button data-do="customers" data-t="customers"></button></div>
+    <div class="pair when-free"><button data-do="garage"></button><button data-do="customers" data-t="customers"></button></div>
     <button data-do="end" class="when-shift" data-t="endShift"></button>
-    <div class="pair"><button data-do="sound"></button><button data-do="language" data-t="other"></button></div>
+    <div class="pair"><button data-do="settings" data-t="settings"></button><button data-do="language" data-t="other"></button></div>
     <div class="when-free">
       <h2 data-t="goTo"></h2>
       <div id="places"></div>
     </div>
     <h2 data-t="controls"></h2>
     <p class="controls"></p>
+    <button data-do="title" class="when-free" data-t="toTitle"></button>
+  </dialog>
+
+  <!-- the choices are filled in by showSettings in src/ui/hud.ts -->
+  <dialog id="settings" data-back aria-labelledby="settings-title">
+    <h1 id="settings-title" data-t="settings"></h1>
+    <h2 data-t="difficulty"></h2>
+    <div class="choice"><h3 id="traffic-title" data-t="traffic"></h3><div id="traffic" role="group" aria-labelledby="traffic-title"></div></div>
+    <p id="traffic-what" class="what" role="status"></p>
+    <h2 data-t="soundTitle"></h2>
+    <div class="choice"><h3 id="volume-title" data-t="volume"></h3><div id="volume" role="group" aria-labelledby="volume-title"></div></div>
+    <div class="choice"><h3 id="engine-title" data-t="engine"></h3><div id="engine" role="group" aria-labelledby="engine-title"></div></div>
+    <h2 data-t="graphics"></h2>
+    <div class="choice"><h3 id="quality-title" data-t="quality"></h3><div id="quality" role="group" aria-labelledby="quality-title"></div></div>
+    <p id="quality-what" class="what" role="status"></p>
+    <button data-do="back" class="main" data-t="back"></button>
   </dialog>
 
   <dialog id="big-map" aria-labelledby="map-title">
@@ -102,16 +137,8 @@
     <div id="results"></div>
     <p id="savings"></p>
     <p id="tomorrow"></p>
-    <button data-do="shift" class="main" data-t="again" autofocus></button>
-    <div class="pair three"><button data-do="workshop"></button><button data-do="customers" data-t="customers"></button><button data-do="free" data-t="freeDrive"></button></div>
-  </dialog>
-
-  <!-- data-back: Escape goes back to the menu before it -->
-  <dialog id="shop" data-back aria-labelledby="shop-title">
-    <header><h1 id="shop-title" data-t="workshop"></h1><p id="shop-savings" role="status"></p></header>
-    <section class="garage all" aria-labelledby="shop-garage"><h2 id="shop-garage" data-t="garageAll"></h2><div class="cars" role="group" aria-labelledby="shop-garage"></div><div class="about" role="status"></div></section>
-    <ul id="shop-list"></ul>
-    <button data-do="back" class="main" data-t="back" autofocus></button>
+    <button data-do="garage" class="main" data-t="again" autofocus></button>
+    <div class="pair three"><button data-do="customers" data-t="customers"></button><button data-do="free" data-t="freeDrive"></button><button data-do="title" data-t="toTitle"></button></div>
   </dialog>
 
   <dialog id="customers" data-back aria-labelledby="customers-title">
@@ -121,7 +148,27 @@
     <button data-do="back" class="main" data-t="back" autofocus></button>
   </dialog>
 
-  <p id="credit"><span data-t="creditMap"></span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-t="creditPeople"></a> · <span data-t="creditHeights"></span> <a href="https://www.dgterritorio.gov.pt" target="_blank" rel="noopener">DGT</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, <span data-t="creditChanged"></span></p>
+  <!-- also shown once before the very first shift, see main.ts -->
+  <dialog id="how" data-back aria-labelledby="how-title">
+    <h1 id="how-title" data-t="howTitle"></h1>
+    <ol id="how-list"></ol>
+    <h2 data-t="controls"></h2>
+    <p class="controls"></p>
+    <button class="main" id="how-done" autofocus></button>
+  </dialog>
+
+  <dialog id="credits" data-back aria-labelledby="credits-title">
+    <h1 id="credits-title" data-t="credits"></h1>
+    <p><strong>Porto Delivery Ace</strong><br><span data-t="creditBy"></span> Eduardo Morais.<br><span data-t="creditMade"></span></p>
+    <h2 data-t="creditMapTitle"></h2>
+    <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-t="creditPeople"></a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL)</a>. <span data-t="creditMapUse"></span></p>
+    <h2 data-t="creditHillsTitle"></h2>
+    <p><a href="https://www.dgterritorio.gov.pt" target="_blank" rel="noopener">Direção-Geral do Território</a>, <span data-t="creditHills"></span>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. <span data-t="creditHillsUse"></span></p>
+    <h2 data-t="creditCodeTitle"></h2>
+    <p><span data-t="creditCode"></span> <a href="https://github.com/edmorais/PortoExpress" target="_blank" rel="noopener">GitHub</a>, <span data-t="creditCodeLicence"></span> <a href="https://threejs.org" target="_blank" rel="noopener">Three.js</a>, © three.js authors, <span data-t="creditThree"></span></p>
+    <p data-t="creditInvented"></p>
+    <button data-do="back" class="main" data-t="back" autofocus></button>
+  </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -6,6 +6,8 @@ import type { Surface } from '../car/physics.ts';
 import type { WallMap } from '../city/walls.ts';
 import type { ParkedCar } from '../traffic/parked.ts';
 import type { Body, Vehicle } from '../traffic/traffic.ts';
+import { onward } from './gait.ts';
+import { dress, LOOKS } from './looks.ts';
 import type { Link, Place, Walks } from './walks.ts';
 
 /** walk: along the pavement. wait: at the kerb. cross: over the street. stand: looking around or chatting. flee: out of the
@@ -15,8 +17,6 @@ export type State = 'walk' | 'wait' | 'cross' | 'stand' | 'flee' | 'shock' | 'ho
 export interface Driver extends Body { turn: number; horn: boolean }
 export interface Crowd { x: number; z: number; many: number }
 
-/** Different people: numbers that people/figures.ts turns into a body and clothes. */
-export const LOOKS = 4096;
 const SIZE = 0.25, FASTEST = 6.8;
 /** Seconds that people look ahead, and how much room they want beside the car. */
 const AHEAD = 1.3, WARNED = 2.3, ROOM = 0.55, TICK = 0.1;
@@ -41,8 +41,10 @@ export class Person implements Body {
   pace: number;
   /** What they look like. */
   readonly look: number;
-  /** How far the legs have got, and how frightened somebody looks. */
-  stride = 0; fear = 0;
+  /** What they look like decides how long their steps are. 1: 1.7 m tall. */
+  readonly size: number;
+  /** How far the legs have got with two steps, how fast they carry somebody forward, and how frightened somebody looks. */
+  stride = 0; going = 0; fear = 0;
   /** Seconds left of what they are doing, or since they began. */
   time = 0;
   link: Link | null = null;
@@ -63,7 +65,7 @@ export class Person implements Body {
   /** A leap over the car: from how far away, and how much of it is left, 1 to 0. Only for the picture. */
   hx = 0; hz = 0; leap = 0;
 
-  constructor(from: Place, to: Place, way: number, share: number, pace: number, look: number) { this.from = from; this.to = to; this.way = way; this.share = share; this.pace = pace; this.look = look; }
+  constructor(from: Place, to: Place, way: number, share: number, pace: number, look: number) { this.from = from; this.to = to; this.way = way; this.share = share; this.pace = pace; this.look = look; this.size = dress(look).wide; }
   get speed() { return Math.hypot(this.vx, this.vz); }
   /** Whether cars have to watch out for them. */
   get onRoad() { return this.state === 'cross' || this.state === 'flee' || this.state === 'home' || this.state === 'shock'; }
@@ -463,8 +465,10 @@ export class People {
     p.x += mx; p.z += mz;
     this.out(p, car, true);
     for (const c of cars) if (Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4) this.out(p, c, false); // some cut the corner
+    // the legs go by how far somebody really gets, in the direction they look
     const v = p.speed;
-    p.stride = (p.stride + (v * dt) / (1.25 + 0.28 * v)) % 1;
+    p.going = dt > 0 ? -(mx * Math.sin(p.yaw) + mz * Math.cos(p.yaw)) / dt : 0;
+    p.stride = onward(p.stride, p.going, p.size, dt);
     if (v > 0.25 && p.state !== 'stand') facing = Math.atan2(-p.vx, -p.vz);
     if (facing !== null) { let a = facing - p.yaw; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; p.yaw += a * (1 - Math.exp(-dt / (p.state === 'flee' ? 0.05 : 0.14))); }
   }

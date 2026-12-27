@@ -1,6 +1,6 @@
-# Porto Express: game plan
+# Porto Delivery Ace: game plan
 
-Status, 26 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. The bridges over the Douro are approved too. The final hatchback is built. After seeing it, Eduardo asked for two more cars to choose from and for vans to buy. Those are built too, and Eduardo moved on after seeing them. They were the last part of stage 6. Stage 7, the release, has begun.
+Status, 26 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. The bridges over the Douro are approved too. The final hatchback is built. After seeing it, Eduardo asked for two more cars to choose from and for vans to buy. Those are built too, and Eduardo moved on after seeing them. They were the last part of stage 6. Stage 7, the release, is stopped for now at Eduardo's request. Eduardo chose the final title, Porto Delivery Ace, and asked for a title screen, a garage and a credits page. The garage and the credits are built, for Eduardo to judge. The title screen works, but its lettering is still to be chosen.
 
 ## The game
 
@@ -22,7 +22,7 @@ You drive a small 1990s-style car, and later perhaps a van, around the real stre
 | Streets | Real names and one-way directions from OpenStreetMap |
 | Driving | Arcade, with weight. The car handles more heavily when loaded |
 | Vehicles | Three original cars in a 1990s style to choose from at the start, and two vans to buy. None copies a real model |
-| Camera | Chase view, with a button for the bonnet view |
+| Camera | Four views on one button: behind the car, further back, from above the houses, and from the bonnet |
 | Street life | Moving traffic and pedestrians. Pedestrians always dodge the car |
 | Traffic rules | None enforced. Oncoming traffic is the only risk |
 | Crashes | You lose speed, and the package is damaged, which lowers your pay |
@@ -52,7 +52,7 @@ Checked in `blender/Porto.blend`:
 ## Technical approach
 
 - **Game:** TypeScript, Three.js and Vite, built to plain static files.
-- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 369 files, about 420 MB in total, including raised roads, tunnels, hills, the coast, walls and trees. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
+- **Map pipeline:** scripts run Blender in the background and never change the original file. They cut the city into 500 m tiles: 369 files, about 460 MB in total, including raised roads, tunnels, hills, the coast, walls and trees. Open sea needs no files. Each tile has its ground twice: in detail, and in larger pieces for when it is far away.
 - **Loading:** tiles load around the car, up to 2.2 km away, or 850 m on the weakest computers. Simple shapes for distant tiles turned out not to be needed. Each tile is sorted into 16 squares, and only the squares in view are drawn (`src/city/pieces.ts`).
 - **Roads:** the network comes from a fresh OpenStreetMap extract, which includes names, directions, bridges and tunnels. It is aligned to the Blender map using the coordinates stored in the file.
 - **Terrain:** roads and buildings are placed on a softened height map: real heights, lowered to 60%. Streets are smoothed along their length and kept to slopes of about 13%, so that they are not bumpy. Cliffs without streets stay steep. Bridges and tunnels keep their own heights.
@@ -143,12 +143,13 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 
 - **Streets:** cars use 908 of the 931 km of streets. About 700 km are one-way, from OpenStreetMap. They keep right, use every lane, and stay out of dead ends, small service roads and the edge of the map.
 - **Drivers:** they keep their distance, slow down for corners, give way at crossings and roundabouts, change lanes and queue. There are no traffic lights. A driver who has waited too long goes first, so nothing stays blocked. They brake for the player and wait behind a car that stands in the way.
-- **How many:** at most 70 around the player, or 40 on the weakest computers. They appear and disappear out of sight, about 200 m away, or further when the player drives fast.
+- **How many:** at most 30, 70 or 90 around the player. This is the difficulty of the game, and the player chooses it in the settings: light, normal or heavy traffic. It has nothing to do with the graphics. They appear and disappear out of sight, about 200 m away, or further when the player drives fast.
 - **Parked cars:** about 19,000 places in the whole city, always the same ones, half on the pavement where there is one. Those within 220 m are there, at most 200, or within 110 m on the weakest computers. They leave a lane free, and stay clear of crossings, lamps and walls.
-- **Cars:** hatchbacks, saloons, vans, and black taxis with a green roof, in ten colours. Lights and brake lights work, and headlights light the road at night.
+- **Cars:** hatchbacks, saloons, vans, and black taxis with a green roof, in ten colours. Parts that lie on each other are at least 12 mm apart, because the graphics card mixes them up when they are closer, and they flicker (`tests/cars.test.ts`). Lights and brake lights work, and headlights light the road at night.
 - **Crashes:** all of them are solid. Moving cars are pushed aside and stop for a moment, parked ones stay where they are, and the package suffers.
 - **The player's rules:** driving the wrong way is allowed, as planned. The shift starts in the right-hand lane.
-- **Checks:** 60 cars at ten places for a minute each, 36 places with the player standing in the road, crashes from five sides, every parked car in the city, and whole shifts through traffic. A driver who always waits and never overtakes delivers 9 packages in four shifts, 7 of them in time, against 15 on empty streets.
+- **How much harder:** the computer worked the same six shifts with a driver who never overtakes. In light traffic it delivered 29 packages, 5 of them late, and earned €328. In normal traffic it was 17, 2 late, €167, and in heavy traffic 17, 7 late, €128. With 100 cars the junctions of the motorways jam, so 90 is the most.
+- **Checks:** 90 cars at eleven places for a minute each, 36 places with the player standing in the road, crashes from five sides, every parked car in the city, and whole shifts through traffic. A driver who always waits and never overtakes delivers 9 packages in four shifts, 7 of them in time, against 15 on empty streets.
 - **Speed:** on built-in Intel graphics at the lightest level, a frame on the same stretch by the river took 41.5 ms before this work and takes 27.8 ms now, without traffic. Traffic adds 1 to 3 ms. With it, three fixed places take 29 to 34 ms, which is about 30 frames per second. **The target of 60 is still not met there.** On the laptop's own graphics card the best level keeps 60, with 99% of frames under 17.4 ms.
 - **Still to do:** some queues at busy crossings, for example in Ribeira and Matosinhos, last longer than 15 seconds.
 
@@ -159,7 +160,7 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 - **Other cars:** the six nearest have an engine, from the side where they are, higher as they come and lower as they leave. Drivers blow the horn when the player blocks the road for some seconds, or hits them hard.
 - **The city:** the hum of the streets, the sea along the west coast, the river, gulls, birds where there are trees, crickets at night, and four churches and towers whose bells ring now and then. Tunnels echo.
 - **Music:** only a few notes on a Portuguese guitar when a shift starts or ends, and when a package is collected, delivered, late or ruined.
-- **Volume:** a button in the menus goes through off, low, medium and loud, and the choice is remembered. Browsers allow sound only after the first key or click. Menus silence the city.
+- **Volume:** off, low, medium or loud, in the settings. The player's own engine has a volume of its own there: off, quiet or normal. Both choices are remembered. Browsers allow sound only after the first key or click. Menus silence the city.
 - **Checks:** loops without clicks, the engine at the right pitch, no distortion in recordings of the real game, the sea and river where they belong, and no "off the road" sound for a car in its lane anywhere in the city. It makes no measurable difference to the speed on the built-in Intel graphics.
 - **Still to do:** Eduardo has not judged the voices and steps of people by ear yet. They came later than the recording.
 
@@ -169,6 +170,7 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 - **What they do:** walk alone or in pairs, stop, chat in small groups, wait at the kerb, and cross when no car is near. After six seconds of waiting they step out if the cars have room to stop, and the cars brake. There are more people around the sights and the centre, and fewer in the morning and at night.
 - **They always dodge:** they see where the player's car will be in the next 1.3 seconds, or 2.3 if it blows its horn, and jump aside. If a house is in the way, they jump through its door and come out later. As a last resort they leap over the car, so nobody is ever hit. There is no penalty.
 - **Look:** one low-poly body in the comic look. Height, clothes, hair, skirts, bags, hats and backpacks come from one number, for about 4,000 different people. The graphics card moves the arms and legs.
+- **How they walk (`src/people/gait.ts`):** a foot on the ground stays where it is while the body passes over it. Then the knee bends, and the foot swings forward and lands on its heel. The steps follow the distance that somebody really covers, and small people take shorter ones. In four crowds of 80 people, the foot on the ground slid about 160 cm for every metre walked before this work, because it was lifted on its way back, and slides about 5 cm now. Under everybody there is a soft dark patch, because real shadows begin a little away from the feet.
 - **Voices:** a murmur near groups, steps on the stone, and short cries of those who jump. All are made by the game, like the other sounds.
 - **Checks:** 40 seconds of life with traffic at the seven main places, where no car touches anybody, and a car that chases people along the pavements at 11 to 130 km/h without touching one.
 - **Speed:** at most 110, 80, 65 or 50 people, by quality. On the built-in Intel graphics they cost about 1 ms of 31 ms per frame.
@@ -188,12 +190,12 @@ Several packages at once, upgrades including the GPS, saved progress, free roam,
 
 **Saved progress (first version, `src/game/progress.ts`)**
 
-- **What is kept:** finished days, savings, the best shift, and how many packages arrived, in this browser only. The start screen shows the day and the savings, and has a button to start again from the first day.
+- **What is kept:** finished days, savings, the best shift, and how many packages arrived, in this browser only. The colour of each car and van is kept too. The title screen shows the day and the savings, and has a button to start again from the first day.
 - **When:** at the end of a shift. If the page is closed in the middle of one, that shift is lost.
 
 **Upgrades (first version, `src/game/upgrades.ts` and `src/game/gps.ts`)**
 
-- **The workshop:** a screen where savings buy upgrades. It opens from the start screen, from the results of a day, and from the menu when no shift is going on. The button says so when there is enough money for something.
+- **Where:** in the garage (see "Title screen, garage and credits"), on the same screen as the cars. The button in the menu says so when there is enough money for something.
 - **What there is:**
 
 | Upgrade | Price | What it does |
@@ -302,7 +304,7 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 **The cars and vans (`src/car/vehicles.ts`, `shapes.ts` and `shell.ts`)**
 
-- **Three cars to choose from** on the start screen, all free. The player can change between shifts, there or in the workshop. The two vans are sold in the workshop.
+- **Three cars to choose from,** all free. The player chooses in the garage and can change between shifts. The two vans are sold there too.
 
 | | Price | Packages per round | 0 to 50 km/h | Top speed | Turning circle | What it is like |
 |---|---|---|---|---|---|---|
@@ -314,15 +316,16 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 - **With the roof rack** each takes one more, so the large van can carry six. The extra packages go to places near the others. Keys 5 and 6 choose them.
 - **What they earn:** the computer worked nine shifts of the third day with each, without traffic and without other upgrades. The hatchback made about €96 a shift, the small van €119 and the large van €131. The city car and the estate make about as much as the hatchback, so the choice between the cars is one of taste.
-- **The shapes:** all five are one family: bright red, with grey plastic bumpers, round wheel arches and an aerial. None is a copy of a real one. The city car has round headlights, the others square ones with orange corners. Both vans have two back doors and a big parcel on the side. The hatchback is as big as the old placeholder.
-- **No brand:** where a badge would be there is nothing. The doors carry a small parcel, the mark of the player's little firm, and the number plate says 00-00-PE, for Porto Express.
+- **The shapes:** all five are one family, with grey plastic bumpers, round wheel arches and an aerial. None is a copy of a real one. The city car has round headlights, the others square ones with orange corners. Both vans have two back doors and a big parcel on the side. The hatchback is as big as the old placeholder.
+- **The colour** is the player's choice, one for each car and van. Red is what they start with (`src/car/colours.ts`).
+- **No brand:** where a badge would be there is nothing. The doors carry a small parcel, the mark of the player's little firm, and the number plates go from P0-RT-01 (the city car) to P0-RT-05 (the large van), so that they read "Porto". The firm is called Porto Express, which was the first title of the game.
 - **Lights:** tail lights glow at night and get brighter when braking, and white lights come on in reverse.
-- **The workshop can be seen on all of them:** the second level of tyres brings alloy wheels, the first engine a wider exhaust, and the second a double exhaust and a spoiler on the roof. The rack and its packages were there before, and now sit on the new roof.
+- **The upgrades can be seen on all of them:** the second level of tyres brings alloy wheels, the first engine a wider exhaust, and the second a double exhaust and a spoiler on the roof. The rack and its packages were there before, and now sit on the new roof.
 - **Made in code,** so there is nothing more to download. The hatchback has about 4,000 triangles in some 30 pieces. The drawings in the menus are made from the same measurements.
 - **Sound and view:** each engine has its own pitch, and vans rattle like a diesel and have a deeper horn. The camera stands further back behind the vans, and the driver's view is higher.
 - **Speed:** on built-in Intel graphics a frame takes as long with the hatchback or the large van as without it, in three places.
 - **Checks:** `tests/vehicles.test.ts` shoots rays at all five from all sides to find holes, compares their size with the one the physics use, and tries every upgrade. The computer worked shifts with each of them. The estate and the large van also drove through every tunnel, over every bridge and under every overpass. The fastest, the smallest and the largest tried to get out at all 162 road ends.
-- **Narrow streets:** the vans get through wherever the hatchback does. The computer drove 67 tight places to find out. Three spots stop every car, and did so before: at 4814, 3035, at 1372, 1785 and at −2937, −2729.
+- **Narrow streets:** the vans get through wherever the hatchback does. The computer drove 67 tight places to find out.
 - **A fault this showed:** on steep roads the nose of a long car could hit a kerb it was already level with. Each part of the car now has its own height.
 - **Not done:** no driver can be seen, because the windows are dark, and damage does not show on the car.
 
@@ -332,8 +335,36 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **The rule:** at most 200 m², or up to 700 m² where OpenStreetMap says it is something simple such as a shed. Where packages are delivered, the block keeps a door.
 - **Roofs on posts,** such as those of petrol stations, are low blocks too. The Blender map had many of them as high as houses.
 
+**Title screen, garage and credits**
+
+- **The way through:** title screen, garage, then a shift or a free drive. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
+- **Title screen (`src/ui/titleView.ts`):** the player's own car stands on the riverside of Gaia at dusk, with the Dom Luís I bridge and Ribeira behind it. It is the real city of the game, with people walking by. The credit for the map and the heights is here.
+- **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours, buys vans and upgrades, and starts the day.
+- **Credits:** a page of its own, with the full notice for the map and the heights.
+- **Settings:** from the title screen and the pause menu. The difficulty, which is how much traffic there is, the volume, the player's own engine, and the graphics: automatic, or one of four levels that then stays. The picture behind the panel shows the change at once. The graphics do not change the traffic, only how many people walk around.
+- **Keys and gamepad:** all menus work without a mouse. The arrows go to the nearest button in that direction (`src/ui/steps.ts`), and going back returns to the button you came from.
+- **Slow computers:** the title screen lowers the graphics level by itself, as the game does.
+- **Lettering (`src/ui/lettering.ts`):** Eduardo chose it from samples: big slanted letters with the game's own city inside "PORTO", as dark red silhouettes in front of a sunset. `tools/title-city.js` draws that picture from the game. The letters come in once, after the loading screen, which shows them too.
+- **Style of all screens:** Kanit for titles, large numbers and main buttons, and Barlow Condensed for everything else, also on the maps. Signs are slanted and red, with a white and a dark edge. The button that the mouse, the keys or the gamepad are on looks like such a sign. All texts grow a little on large screens.
+
+**Closed lots, barriers and straighter streets**
+
+- **Empty lots:** where a street front was open, there is now a garden wall or a low wall with railings, from house to house (`tools/lots.ts`). Long ones have gates, and bushes and trees grow behind the walls of deep lots. Within 2.7 km of Aliados every open lot is closed, and further out those in rows of houses.
+- **Nowhere to fall:** the build looks along every edge that a car can reach, on quays, raised roads, cuttings and steep banks (`tools/drops.ts`). Where the ground drops by more than half a metre there is a concrete barrier, or an iron railing at the water, and narrow cracks are covered.
+- **How it is built:** `tools/finish-map.ts` adds all this to the finished tiles after Blender, as the last step of `npm run map`. It looks again until nothing is left to close. Everything it adds takes about 13 MB.
+- **Straighter streets:** the lines of OpenStreetMap were drawn by hand, so many streets had small zigzags. Their points now move sideways by up to 80 cm until a street only bends where it really does, and bends are round (`tools/street_lines.py`). Real corners stay, and near bridges, tunnels and motorways points hardly move, because roads and walls share the room there.
+- **Even sides:** the ground is now level with the road up to about 3 m outside the asphalt, not only between the kerbs, except where a cliff or a road at another height begins. Pavements reach the houses where the gap is less than about 2 m, or 5 m in the inner city, so no ragged strip of bare ground is left.
+- **Checked by tests:** `tests/drops.test.ts` looks for places to fall, and `tests/kerbs.test.ts` for uneven sides, zigzags and slivers of ground hanging over a road, both over the whole city.
+
+**Four cameras**
+
+- **The views** (`src/camera.ts`): behind the car, more than twice as far back, from about 37 m above looking steeply down, and from the bonnet. One key goes through them, and the game remembers the last one.
+- **Below a roof:** in tunnels and under bridges the two higher views come down behind the car in time, and go up again when the whole way is open.
+- **Between houses:** the view from above moves further over the car when a house is in the way, and the others come closer.
+- **Checked by a test:** `tests/camera.test.ts` drives six routes with each view and looks at about 1,200 places in the old town. A wall or a ceiling never hides the car on the routes, and in 4 places at most in the old town.
+
 ### 7. Release
-Credits, testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.
+Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.
 
 ## Main risks
 
@@ -350,7 +381,7 @@ Credits, testing on several computers and browsers, the itch.io page and an earl
 
 This is a summary, not legal advice. Check it with a specialist before a paid release.
 
-- **OpenStreetMap:** the data is under the Open Database License (ODbL). The game must visibly credit "© OpenStreetMap contributors", for example on the start screen and in the credits.
+- **OpenStreetMap:** the data is under the Open Database License (ODbL). The game must visibly credit "© OpenStreetMap contributors", for example on the title screen and in the credits.
 - **Road network:** the processed road data shipped with the game probably has to be offered under ODbL as well, so MIT can't cover it.
 - **Buildings:** the exact position of the 3D building shapes under ODbL is less clear.
 - **Elevation:** the Portuguese mapping agency's (DGT) 2 m ground model, published under CC BY 4.0, which requires credit. It covers the map except the sea and part of the south-west corner. The credit is in the game and in `NOTICE.md`.

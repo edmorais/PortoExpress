@@ -60,6 +60,49 @@ def width(net, x, z):
     return max(LEAST, min(WIDE, near - LANE))
 
 
+FRONT, FRONT_INNER = 3.6, 6.5   # pavements reach the houses if the gap is no wider than this, or this in the inner city,
+INNER = (2122, 1568, 2700)      # which is this far around Aliados, as in lots.ts
+BRIDGE = 4                # so many steps without a house in between are paved too
+EVERY, DEEP = 1.5, 2.2    # looked at in steps of this length. A strip may lie this far under a house
+
+
+def fronts(net, built):
+    """Triangles between the pavement of a street and the houses beside it, so that no bare ground is left there.
+    built: a map of where buildings are."""
+    tris = []
+    for e in net.edges:
+        if e.full <= e.half or e.covered or not max(abs(net.h[e.a]), abs(net.h[e.b])) < .3:
+            continue
+        (x0, z0), (x1, z1), (dx, dz) = net.pos[e.a], net.pos[e.b], net.direction(e)
+        long = math.dist((x0, z0), (x1, z1))
+        n = max(1, round(long / EVERY))
+        front = FRONT_INNER if math.dist((x0, z0), INNER[:2]) < INNER[2] else FRONT
+        s, out = (np.arange(n) + .5) * long / n, np.arange(e.full + .1, e.full + front + .1, .25)
+        for side in (-1, 1):
+            nx, nz = -dz * side, dx * side
+            hit = built.at((x0 + dx * s)[:, None] + nx * out, (z0 + dz * s)[:, None] + nz * out)
+            gap = np.where(hit.any(1), out[hit.argmax(1)], 0)
+            found = np.flatnonzero(gap)
+            for p, q in zip(found, found[1:]):   # between two houses
+                if 1 < q - p <= BRIDGE + 1:
+                    gap[p + 1:q] = min(gap[p], gap[q])
+            i = 0
+            while i < n:
+                if not gap[i]:
+                    i += 1
+                    continue
+                j, near, far = i, gap[i], gap[i]
+                while j < n and gap[j] and max(far, gap[j]) - min(near, gap[j]) < DEEP - .5:
+                    near, far = min(near, gap[j]), max(far, gap[j])
+                    j += 1
+                a, b = i * long / n - (.8 if i == 0 else 0), j * long / n + (.8 if j == n else 0)
+                if far > e.full + .4:   # the houses stand further back than the edge of the pavement
+                    p = [(x0 + dx * t + nx * o, z0 + dz * t + nz * o) for t, o in ((a, e.full - .2), (b, e.full - .2), (b, far + .6), (a, far + .6))]
+                    tris += [(p[0], p[1], p[2]), (p[0], p[2], p[3])]
+                i = j
+    return tris
+
+
 def strips(walls, net, asphalt):
     """Triangles (n,3,2). walls: from standing(). asphalt: a map of where it is."""
     p, q, n = walls

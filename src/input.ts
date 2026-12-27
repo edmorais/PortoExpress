@@ -21,15 +21,15 @@ export class Input {
   look = 0;
   /** Held down. */
   horn = false;
-  /** One menu step this frame, from the stick or d-pad. */
-  menuStep = 0;
+  /** One step in a menu this frame, from the arrow keys, the stick or the d-pad: right and down are 1. */
+  readonly step = { x: 0, y: 0 };
   confirm = false;
   device: Device = 'keyboard';
   onDevice: (device: Device) => void = () => {};
   private held = new Set<string>();
   private edges = new Set<string>();
   private padBefore: boolean[] = [];
-  private stepBefore = 0;
+  private stepBefore = '';
 
   constructor() {
     addEventListener('keydown', (e) => {
@@ -37,7 +37,7 @@ export class Input {
       const inMenu = document.querySelector('dialog[open]');
       // in a menu, Escape would also close the dialog by itself and the game would reopen it
       // a key still held from driving must not press the button of a dialog that has just opened
-      if (inMenu ? e.code === 'Escape' || e.repeat : e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+      if (inMenu ? e.code === 'Escape' || e.code.startsWith('Arrow') || e.repeat : e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
       if (!e.repeat) this.edges.add(e.code);
       this.held.add(e.code);
       this.use('keyboard');
@@ -61,9 +61,11 @@ export class Input {
     c.throttle = key('throttle'); c.brake = key('brake');
     c.steer = key('right') - key('left'); c.handbrake = !!key('handbrake');
     this.horn = !!key('horn');
-    this.look = 0; this.menuStep = 0; this.confirm = false;
+    this.look = 0; this.confirm = false;
     this.pressed.clear();
     for (const a of ACTIONS) if (KEYS[a].some((k) => this.edges.has(k))) this.pressed.add(a);
+    const arrow = (code: string) => (this.edges.has(`Arrow${code}`) ? 1 : 0);
+    this.step.x = arrow('Right') - arrow('Left'); this.step.y = arrow('Down') - arrow('Up');
     this.edges.clear();
 
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
@@ -82,9 +84,9 @@ export class Input {
     this.look = deadzone(pad.axes[2] ?? 0, 0, 0.2).x;
     for (const a of ACTIONS) if (PAD[a].some((i) => down[i] && !this.padBefore[i])) this.pressed.add(a);
     this.confirm = down[0] && !this.padBefore[0];
-    const step = down[13] || down[15] || stick.y > 0.6 ? 1 : down[12] || down[14] || stick.y < -0.6 ? -1 : 0;
-    if (step !== this.stepBefore) this.menuStep = step;
-    this.stepBefore = step;
+    const y = down[13] || stick.y > 0.6 ? 1 : down[12] || stick.y < -0.6 ? -1 : 0, x = y ? 0 : down[15] || stick.x > 0.6 ? 1 : down[14] || stick.x < -0.6 ? -1 : 0;
+    if ((x || y) && `${x} ${y}` !== this.stepBefore) Object.assign(this.step, { x, y });
+    this.stepBefore = `${x} ${y}`;
     this.padBefore = down;
   }
 

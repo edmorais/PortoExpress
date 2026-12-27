@@ -1,6 +1,7 @@
 import type { LandmarkId, PlaceId } from '../places.ts';
 import type { ItemId } from '../game/items.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
+import type { ColourId } from '../car/colours.ts';
 import type { VehicleId } from '../car/vehicles.ts';
 
 /** All the words in the game. pt.ts has the same ones in Portuguese. */
@@ -10,20 +11,28 @@ export const en = {
   loading: 'Loading the city…',
   loadFailed: 'The city could not be loaded. Check your connection and reload the page.',
   speed: 'km/h',
-  // start screen
-  tagline: 'Eight minutes, a few packages and a city full of front doors.',
+  // title screen
+  play: 'Play', playOn: (day: number) => `Continue: day ${day}`,
+  howTitle: 'How to play', letsGo: 'Let’s go!',
   how: ['The first delivery is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.', 'With several packages on board, you choose the order. The clock stops while you look at the map.'],
-  startShift: 'Start the shift',
+  startDay: (day: number) => `Start day ${day}`,
   freeDrive: 'Just drive around',
   best: (money: string) => `Best shift: ${money}`,
   controls: 'Controls',
-  sound: (volume: string) => `Sound: ${volume}`,
-  volumes: ['off', 'low', 'medium', 'loud'],
+  // settings
+  settings: 'Settings',
+  soundTitle: 'Sound', volume: 'Volume', volumes: ['Off', 'Low', 'Medium', 'Loud'], engine: 'Your engine', engines: ['Off', 'Quiet', 'Normal'],
+  graphics: 'Graphics', quality: 'Quality', automatic: 'Automatic', qualities: ['Best', 'High', 'Medium', 'Low'],
+  qualityNow: (name: string) => `The game picks what runs smoothly on this computer. Now: ${name}.`,
+  qualityWhat: ['Ink lines, soft shadows and the longest view.', 'Sharp, but without ink lines, and the haze is closer.', 'A slightly softer picture, and fewer people in the streets.', 'The fastest: a coarse picture, a short view, and the fewest people in the streets.'],
+  difficulty: 'Difficulty', traffic: 'Traffic', traffics: ['Light', 'Normal', 'Heavy'],
+  trafficWhat: ['Easier: fewer cars to get around.', 'The game as it is meant to be.', 'Harder: cars everywhere, and little room to overtake.'],
   // pause
   paused: 'Paused',
   keepDriving: 'Keep driving',
   endShift: 'End the shift',
   goTo: 'Go to',
+  toTitle: 'Title screen',
   // on the road
   deliverTo: 'Deliver to',
   collectFrom: 'Collect from',
@@ -38,6 +47,13 @@ export const en = {
   mapHint: 'The dashed line shows the direction, not the route.', mapRoute: 'The blue line is the route your GPS suggests.', mapChoose: { keyboard: 'Choose a package with a click or with its number.', gamepad: 'LB chooses another package.' },
   close: 'Close',
   creditMap: 'Map data ©', creditPeople: 'OpenStreetMap contributors', creditHeights: 'Heights:', creditChanged: 'adapted',
+  // the credits page. Names and links are in index.html
+  credits: 'Credits',
+  creditBy: 'A game by', creditMade: 'Code, models, sounds and words made with Claude, by Anthropic.',
+  creditMapTitle: 'Streets and buildings', creditMapUse: 'Streets, buildings, trees, parks and walls, adapted for the game. House numbers are invented.',
+  creditHillsTitle: 'Hills', creditHills: '2 m ground model', creditHillsUse: 'Made smoother and lower for the game.',
+  creditCodeTitle: 'Code', creditCode: 'The code is on', creditCodeLicence: 'under the MIT licence. 3D graphics:', creditThree: 'MIT licence.',
+  creditInvented: 'The firm, its boss and its customers are invented. The streets are real, but some have been straightened: do not use this game to find your way.',
   you: 'You',
   first: (item: string) => `${item} on board. Off you go!`,
   collected: (item: string) => `${item} on board`,
@@ -74,7 +90,7 @@ export const en = {
   customers: 'Customers', customersHow: 'Deliver on time and in good condition, and they tell you more and tip better.',
   unknown: 'Somebody you haven’t met yet', trust: (known: number, of: number) => `${known} of ${of} parts of the story`, present: 'with a present',
   // the cars and vans
-  garage: 'Your car', garageAll: 'Cars and vans', inUse: 'in use',
+  garage: 'Garage', garageReady: 'Garage: upgrade ready', garageAll: 'Cars and vans',
   power: 'Power', turning: 'Agility', care: 'Smooth ride', marks: (n: number, of: number) => `${n} of ${of}`, takes: (packages: number) => `Takes up to ${packages} packages`,
   vehicles: {
     city: { name: 'City car', what: 'Turns in any street and stops in no time. It is so light that heavy packages slow it down.' },
@@ -83,8 +99,12 @@ export const en = {
     van: { name: 'Small van', what: 'One more package in every round, close to the others. Taller, and never in a hurry.' },
     bigVan: { name: 'Large van', what: 'Two more packages in every round. Wide and heavy: breathe in for the old streets.' },
   } satisfies Record<VehicleId, { name: string; what: string }> as Record<VehicleId, { name: string; what: string }>,
+  colour: 'Colour',
+  colours: {
+    red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', turquoise: 'Turquoise', blue: 'Blue', wine: 'Port wine', pink: 'Pink', white: 'White', graphite: 'Graphite',
+  } satisfies Record<ColourId, string> as Record<ColourId, string>,
   // the workshop
-  workshop: 'Workshop', workshopReady: 'Workshop: upgrade ready',
+  upgradesTitle: 'Upgrades',
   back: 'Back',
   buy: (price: string) => `Buy for ${price}`, fitted: 'Fitted', level: (level: number, of: number) => `level ${level} of ${of}`,
   upgrades: {

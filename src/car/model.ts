@@ -2,19 +2,21 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBa
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cartoon, lampsLit, vivid } from '../city/light.ts';
 import type { Owned } from '../game/upgrades.ts';
+import { COLOURS as PAINTS, FACTORY } from './colours.ts';
 import { body, DESIGNS, shade, tuned, wheel } from './shapes.ts';
 import { between, Shell, type Part } from './shell.ts';
 import { FIRST, VEHICLES, type VehicleId } from './vehicles.ts';
 
-/** A colour of the car. Without light of its own it still shines a little, so that the car stands out in the shade. */
+/** How much the car shines without any light, so that it stands out in the shade. */
+const SHINE = 0.16;
 function paintOf(hex: number, shine?: number, strength = 1) {
-  const color = vivid(new Color(hex)), m = new MeshLambertMaterial({ color, emissive: shine ?? color.clone().multiplyScalar(0.16), emissiveIntensity: strength, flatShading: true });
+  const color = vivid(new Color(hex)), m = new MeshLambertMaterial({ color, emissive: shine ?? color.clone().multiplyScalar(SHINE), emissiveIntensity: strength, flatShading: true });
   cartoon(m);
   return m;
 }
 
 const COLOURS: Record<Part, number> = {
-  paint: 0xc8452e, trim: 0x26262a, bumper: 0x43444b, glass: 0x1b2630, glint: 0x44606e, metal: 0xb9bcc0, lamp: 0xfff3d6, amber: 0xe88a24, tail: 0x5e0f14, reverse: 0xd9d6cc, plate: 0xf2f0e6, card: 0xc9955a, tape: 0xe8cf9e,
+  paint: PAINTS[FACTORY], trim: 0x26262a, bumper: 0x43444b, glass: 0x1b2630, glint: 0x44606e, metal: 0xb9bcc0, lamp: 0xfff3d6, amber: 0xe88a24, tail: 0x5e0f14, reverse: 0xd9d6cc, plate: 0xf2f0e6, card: 0xc9955a, tape: 0xe8cf9e,
 };
 
 /** Draws what the player drives, see shapes.ts. */
@@ -86,6 +88,12 @@ export class CarModel {
       this.rack.add(box);
       this.boxes.push(box);
     }
+  }
+
+  /** Has it painted, in a colour such as 0xc8452e. */
+  colour(hex: number) {
+    const { color, emissive } = this.paints.paint;
+    emissive.copy(vivid(color.set(hex))).multiplyScalar(SHINE);
   }
 
   /** Fills a group with a shape: one mesh for each of its colours. */

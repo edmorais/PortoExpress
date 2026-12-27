@@ -4,9 +4,12 @@ import type { Sample, SoundName } from './recipes.ts';
 import { Sound, type Moment } from './sound.ts';
 import type { Bell } from './surroundings.ts';
 
-/** What the button in the menu goes through. The names are in src/text. */
+/** What there is to choose from in the settings. The names are in src/text. */
 export const VOLUMES = [0, 0.3, 0.65, 1];
 export const NORMAL = 2;
+/** The same for the engine of the player's own car, compared with everything else. */
+export const ENGINES = [0, 0.4, 1];
+export const FULL = 2;
 
 export class Speaker {
   private ctx?: AudioContext;
@@ -18,9 +21,12 @@ export class Speaker {
   private on = false;
   /** One of VOLUMES. */
   level: number;
+  /** One of ENGINES. */
+  engine: number;
 
-  constructor(level: number) {
+  constructor(level: number, engine: number) {
     this.level = VOLUMES[level] === undefined ? NORMAL : level;
+    this.engine = ENGINES[engine] === undefined ? FULL : engine;
     if (this.level) this.make();
     for (const type of ['pointerdown', 'keydown', 'click']) addEventListener(type, () => this.wake(), { capture: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.ctx?.suspend(); else if (this.ctx) this.wake(); });
@@ -57,17 +63,21 @@ export class Speaker {
     this.sound = new Sound(this.ctx, this.samples, this.bells);
     this.samples.clear();
     this.sound.volume = VOLUMES[this.level];
+    this.sound.engine = ENGINES[this.engine];
     this.sound.playing = this.on;
   }
 
-  /** Louder, or from loud to off. */
-  next() {
-    this.level = (this.level + 1) % VOLUMES.length;
+  /** level: one of VOLUMES. A short jingle lets the player hear how loud it is. */
+  setVolume(level: number) {
+    this.level = level;
     if (this.level) this.wake();
     if (this.sound) this.sound.volume = VOLUMES[this.level];
     if (!this.level) setTimeout(() => { if (!this.level) this.ctx?.suspend(); }, 200);
     else this.jingle('collected');
   }
+
+  /** engine: one of ENGINES. */
+  setEngine(engine: number) { this.engine = engine; if (this.sound) this.sound.engine = ENGINES[engine]; }
 
   /** false while a menu is open or the city loads. */
   set playing(on: boolean) { if (on !== this.on) { this.on = on; if (this.sound) this.sound.playing = on; } }
