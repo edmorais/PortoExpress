@@ -108,3 +108,17 @@ test('streets lie at 60% of their real height', () => {
     assert.ok(Math.abs(height - real * 0.6) < 3, `${name}: ${height.toFixed(1)} m instead of ${(real * 0.6).toFixed(1)} m`);
   }
 });
+
+test('bridges leave the streets at their ends on the ground', () => {
+  const { nodes, edges, kinds, covered } = roads, lift = (n: number) => nodes[n * 3 + 2];
+  let raised = 0, square = 0, points = 0;
+  for (let e = 0; e < kinds.length; e++) {
+    const a = edges[e * 2], b = edges[e * 2 + 1], x = (nodes[a * 3] + nodes[b * 3]) / 2, z = (nodes[a * 3 + 1] + nodes[b * 3 + 1]) / 2;
+    if (covered[e] || kinds[e] > 5) continue;
+    if ((lift(a) + lift(b)) / 2 > 0.4) raised += Math.hypot(nodes[a * 3] - nodes[b * 3], nodes[a * 3 + 1] - nodes[b * 3 + 1]);
+    if (x > 1900 && x < 2090 && z > 790 && z < 1070) { points++; square = Math.max(square, lift(a), lift(b)); }
+  }
+  console.log(`streets and their bridges more than 40 cm above the ground: ${(raised / 1000).toFixed(1)} km; around Praça da República at most ${(square * 100).toFixed(0)} cm`);
+  assert.ok(points > 100 && square < 0.1, 'the viaduct lifts Praça da República');
+  assert.ok(raised < 52_000);
+});

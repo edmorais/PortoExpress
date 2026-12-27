@@ -27,6 +27,7 @@ CORNER = 1.0          # extra room between a barrier and a road that turns off
 CEILING = 4.5         # clear height of a tunnel
 LAMP_EVERY = 14.0
 PILLAR_EVERY = 26.0
+LEVEL = .5            # the foot of a ramp is this low. Its pavement ends where the asphalt of a street beside it begins
 SAME = 1.5            # surfaces closer together in height than this are one road
 WELD = .3             # and closer than this, one point
 SNAP = .05            # corners closer together than this, seen from above, become one
@@ -261,10 +262,18 @@ class RoadSheets:
                 kept.append(s); faces.append(r)
         shapes = kept
         own = {(int(x // 25), int(z // 25)) for s in shapes for x, z in s.ring}
-        for i in {i for k in own for i in net.grid.get(k, ()) if not self.special[i]}:   # only to end barriers where these join
+        level_with = {}   # asphalt of streets on the ground, where no pavement of a raised road may lie: face -> rank
+        for i in {i for k in own for i in net.grid.get(k, ()) if not self.special[i]}:   # these also end barriers where they join
             e = net.edges[i]
             (dx, dz), f = net.direction(e), e.full
             faces.append(loop([(p[0] - dz * o, p[1] + dx * o) for p, o in ((net.pos[e.a], -f), (net.pos[e.b], -f), (net.pos[e.b], f), (net.pos[e.a], f))]))
+            if not e.covered:
+                f = e.half
+                p, q = ((net.pos[n][0] + dx * s, net.pos[n][1] + dz * s) for n, s in ((e.a, -.5 * (len(net.links[e.a]) > 1)), (e.b, .5 * (len(net.links[e.b]) > 1))))   # no gaps in bends
+                r = loop([(c[0] - dz * o, c[1] + dx * o) for c, o in ((p, -f), (q, -f), (q, f), (p, f))])
+                if len(set(r)) == 4:
+                    level_with[len(faces)] = RANK.index(e.kind)
+                    faces.append(r)
         g, x0, z0 = getattr(ground, 'grid', 10.0), getattr(ground, 'x0', 0.0), getattr(ground, 'z0', 0.0)
         for s in shapes:   # near the ground, the road has the same folds as the ground
             if s.kind == FULL and s.low and not s.covered:
@@ -280,10 +289,12 @@ class RoadSheets:
         if doubled(v, tris).sum() < 0:   # all of them the same way round, also those without any area
             tris = tris[:, ::-1]
         tris, kept = collapse(v, tris)
+        beside = [max((level_with[f] for f in source[t] if f in level_with), default=-1) for t in kept.tolist()]
         source = [[f for f in source[t] if f < len(shapes)] for t in kept.tolist()]
         area = np.abs(doubled(v, tris))
         mend(v, tris, area, source, [s.kind == FULL for s in shapes])
         middle = v[tris].mean(1)
+        under = ground.many(middle[:, 0], middle[:, 1]) if hasattr(ground, 'many') else np.zeros(len(middle))
         # which road pieces cover each triangle, and how high they are at its middle and corners
         who, what = [], []
         for t, o in enumerate(source):
@@ -316,9 +327,12 @@ class RoadSheets:
         wanted = np.add.reduceat(corner, first) / np.diff(np.r_[first, len(who)])[:, None]
         way_of, seen = np.array([s.way for s in shapes])[what].tolist(), {}
         ends, cells, last = np.r_[first[1:], len(who)].tolist(), [], -1
-        lists = (x.tolist() for x in (first, tris[who[first]], who[first], is_road, all_covered, is_open, is_cut, best))
-        for (i, tri, t, road, inside, above, below, r), j in zip(zip(*lists), ends):
+        up = middle_y[first] - under[who[first]]
+        lists = (x.tolist() for x in (first, tris[who[first]], who[first], is_road, all_covered, is_open, is_cut, best, up))
+        for (i, tri, t, road, inside, above, below, r, up), j in zip(zip(*lists), ends):
             if road:
+                if r < 0 and not inside and not below and abs(up) < LEVEL:
+                    r = beside[t]
                 c, w = Cell(), frozenset(way_of[i:j])
                 c.tri, c.ways, c.partner, c.covered, c.cut = tri, seen.setdefault(w, w), [None] * 3, inside, below
                 c.over = t == last and not cells[-1].covered   # another road passes below

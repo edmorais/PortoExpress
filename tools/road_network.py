@@ -49,6 +49,7 @@ FLAT = .05           # lower than this counts as ground level
 CELL = 25.0
 FLYOVER = 90.0       # a street that passes below a bridge and meets its end within this distance stays level
 DESCENT = .11        # slope of a bridge that comes down to such a street
+GENTLE = .07         # other bridges come down to the ground at their ends if that takes no steeper slope than this
 
 
 def projector(lat0, lon0):
@@ -704,8 +705,9 @@ class Network:
         self.round_off()
 
     def come_down(self, fixed, river):
-        """Bridges are level from end to end. But where a street passes below one and also leads to its end, that street
-        would climb and dip on its way. There it stays level, and the bridge comes down to it if it is long enough."""
+        """Bridges only need their height where they pass over something. A bridge that is long enough comes down to the ground
+        at its ends, and the streets there stay level. Others hang freely from the crossing to the streets, which rise to meet them.
+        Where a street passes below a bridge and also leads to its end, it would climb and dip on its way: there the bridge may be steeper."""
         at, below, held = defaultdict(set), set(), {}
         for w, (line, info, first) in enumerate(self.ways):
             if self.edges[first].bridge:
@@ -748,9 +750,16 @@ class Network:
             room = along([a for a in points if a in held], 1e9, True)
             ends = [a for a in points if a not in held and any(not self.edges[i].bridge for i in self.links[a])
                     and room.get(a, 0) * DESCENT > fixed.get(a, 0)]
-            if any(a in near for a in ends):
+            if not any(a in near for a in ends):
+                ends = []
                 for a in points - held.keys():
-                    fixed.pop(a, None)
+                    if any(not self.edges[i].bridge for i in self.links[a]):
+                        climb = [(self.floor[k] + fixed[k] - self.floor[a]) / max(d, 1) for k, d in along([a], 1e9, True).items() if k in held and fixed.get(k)]
+                        if climb and max(climb) < GENTLE:
+                            ends.append(a)
+            for a in points - held.keys():
+                fixed.pop(a, None)
+            if ends:
                 fixed.update(dict.fromkeys(ends, 0.0))
                 self.down |= set(group)
 

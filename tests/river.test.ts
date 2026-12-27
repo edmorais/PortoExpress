@@ -8,7 +8,7 @@ import { TUNING } from '../src/car/physics.ts';
 type Line = [number, number, number][];   // x, z and height, from one bank to the other
 // name, the top of the deck, how deep the bridge is there at least, and half its width. The arches are checked by hand, in pictures
 const bridges: [string, Line, number, number][] = [
-  ['Arrábida', [[-285, 1950, 41], [-385, 1475, 41]], 1.8, 11],
+  ['Arrábida', [[-285, 1950, 40.8], [-335, 1712.5, 42], [-385, 1475, 41.3]], 1.8, 11],
   ['Infante', [[2924, 2520, 42], [2880, 2275, 45]], 4.4, 5],
   ['Freixo', [[4652, 2640, 19], [4640, 2070, 19.8]], 3.2, 10],
   ['Maria Pia', [[3131, 2654, 36.6], [3428, 2438, 36.6]], 3.1, 2],
@@ -28,6 +28,7 @@ function heightAt([ax, ay, az]: P, [bx, by, bz]: P, [cx, cy, cz]: P, x: number, 
 }
 /** How far a place is from a triangle, seen from above. */
 function away([ax, , az]: P, [bx, , bz]: P, [cx, , cz]: P, x: number, z: number) {
+  if (Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) < 1e-3) return Infinity; // a line or a point: it would seem to be everywhere
   let best = Infinity, left = 0, right = 0;
   for (const [px, pz, qx, qz] of [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]]) {
     const ex = qx - px, ez = qz - pz, u = Math.max(0, Math.min(1, ((x - px) * ex + (z - pz) * ez) / (ex * ex + ez * ez || 1)));
@@ -45,7 +46,8 @@ for (const [name, line, deep, wide] of bridges) {
       const low = Math.min(a[1], b[1], c[1]);
       for (const [i, [px, py, pz]] of spots.entries()) if (low < py - deep + 0.3 && low > py - 14 && away(a, b, c, px, pz) < 10) under[i] = Math.min(under[i], low);
     });
-    const missing = spots.filter((_, i) => under[i] === Infinity);
+    // the beams of the Arrábida end on the banks, where the road is less than 6.5 m above the ground
+    const missing = spots.filter(([x, y, z], i) => under[i] === Infinity && (name !== 'Arrábida' || y - terrain.at(x, z) > 6.5));
     const [ux, uz] = [line.at(-1)![0] - line[0][0], line.at(-1)![1] - line[0][1]], long = Math.hypot(ux, uz);
     const across = spots.flatMap(([x, y, z]) => [-1, -0.5, 0, 0.5, 1].map((o): P => [x - (uz / long) * wide * o, y, z + (ux / long) * wide * o]));
     triangles('buildings', box(line, 40), (a, b, c) => {
