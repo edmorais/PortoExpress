@@ -19,16 +19,21 @@ export interface Moment {
   /** The hardest hit since the last time, in m/s, what it was, and whether the car touches something. */
   impact: number; struck: Struck; touching: boolean;
   others: readonly Other[];
+  /** Trams nearby, and the bells that ring now. */
+  trams: readonly { x: number; z: number; speed: number }[];
+  rings: readonly { x: number; z: number; old: boolean }[];
   people: readonly Walker[];
   /** Those who cry out now. */
   cries: readonly Cry[];
+  /** Birds that fly up now, and pigeons that coo. */
+  birds: readonly { x: number; z: number; what: 'wings' | 'coo'; many: number }[];
   around: Surroundings;
   /** How much of each time of day there is, together 1. */
   mix: Record<Time, number>;
 }
 
 /** How loud everything is. Loops are equally loud before this, see recipes.ts. */
-const LOUD = { engine: 0.3, squeal: 0.17, tyres: 0.12, wind: 0.13, rough: 0.3, scrape: 0.26, others: 0.42, roar: 0.3, horn: 0.2, sea: 0.34, river: 0.15, city: 0.13, crickets: 0.055, gull: 0.1, bird: 0.06, bell: 0.22, hit: 0.75, jingle: 0.42, crowd: 0.2, step: 0.075, cry: 0.34, music: 0.85 };
+const LOUD = { engine: 0.3, squeal: 0.17, tyres: 0.12, wind: 0.13, rough: 0.3, scrape: 0.26, others: 0.42, roar: 0.3, horn: 0.2, sea: 0.34, river: 0.15, city: 0.13, crickets: 0.055, gull: 0.1, bird: 0.06, bell: 0.22, hit: 0.75, jingle: 0.42, crowd: 0.2, step: 0.075, cry: 0.34, music: 0.85, tram: 0.34, ding: 0.17, wings: 0.3, coo: 0.07 };
 /** The jingles are in D and the music is in C, so together with it they play a whole tone lower. */
 const IN_C = 2 ** (-2 / 12);
 const VOICES = 6, HEARD = 75;
@@ -78,6 +83,7 @@ export class Sound {
   private roll: Loop[] = [];
   private loops: Record<'squeal' | 'tyres' | 'wind' | 'rough' | 'scrape' | 'diesel' | 'sea' | 'river' | 'city' | 'crickets', Loop>;
   private crowd: { loop: Loop; pan: Knob };
+  private tram: { loop: Loop; pan: Knob };
   /** How far the steps nearby had got the last time. */
   private strides = new Map<Walker, number>();
   private cried = -9;
@@ -113,8 +119,8 @@ export class Sound {
     for (let i = 0; i < BANDS.length; i++) { this.pull.push(this.loop(`pull${i}` as SoundName, carAir, start)); this.roll.push(this.loop(`roll${i}` as SoundName, carAir, start)); }
     const near = (name: SoundName) => this.loop(name, this.road, start, random()), far = (name: SoundName) => this.loop(name, this.world, start, random());
     this.loops = { squeal: near('squeal'), tyres: near('tyres'), wind: near('wind'), rough: near('rough'), scrape: near('scrape'), diesel: this.loop('diesel', carAir, start), sea: far('sea'), river: far('river'), city: far('city'), crickets: far('crickets') };
-    const side = ctx.createStereoPanner(); side.connect(this.road);
-    this.crowd = { loop: this.loop('crowd', side, start, random()), pan: new Knob(side.pan, 0) };
+    const placed = (name: SoundName) => { const side = ctx.createStereoPanner(); side.connect(this.road); return { loop: this.loop(name, side, start, random()), pan: new Knob(side.pan, 0) }; };
+    this.crowd = placed('crowd'); this.tram = placed('rails');
   }
 
   private keep(name: string, { rate, channels }: Sample) {
@@ -187,6 +193,7 @@ export class Sound {
     }
 
     this.traffic(m, now);
+    this.rails(m, now);
     this.walkers(m, now);
     this.honk(m.car, m.horn, m.car.vehicle.diesel ? 'hornLow' : 'horn', 1, 0, now);
 
@@ -197,6 +204,10 @@ export class Sound {
     L.crickets.gain.turn(LOUD.crickets * by({ morning: 0, noon: 0, dusk: 0.35, night: 1 }) * clamp(around.green * 1.4) * out, now, 0.8);
     if (out && this.random() < dt * day * (0.09 * around.sea + 0.07 * around.river + 0.012)) this.once(`gull${Math.floor(this.random() * 3)}` as SoundName, this.world, LOUD.gull * (0.25 + 0.75 * this.random() ** 2), this.random() * 1.6 - 0.8, 0.88 + 0.24 * this.random());
     if (out && this.random() < dt * around.green * by({ morning: 0.6, noon: 0.3, dusk: 0.35, night: 0 })) this.once(`bird${Math.floor(this.random() * 4)}` as SoundName, this.world, LOUD.bird * (0.2 + 0.8 * this.random() ** 2), this.random() * 1.8 - 0.9, 0.9 + 0.2 * this.random());
+    for (const b of m.birds) {
+      const dx = b.x - ear.x, dz = b.z - ear.z, d = Math.hypot(dx, dz) || 1, wing = b.what === 'wings';
+      this.once(`${b.what}${Math.floor(this.random() * 2)}` as SoundName, this.road, (wing ? LOUD.wings * Math.min(1, 0.35 + 0.09 * b.many) : LOUD.coo) / (1 + (d / 13) ** 1.6), this.side(ear, dx, dz, d), 0.92 + 0.16 * this.random());
+    }
     this.ringBells(dt, m, now, out);
     // in a tunnel the road echoes
     if (around.tunnel) {
@@ -229,6 +240,22 @@ export class Sound {
     }
     // cars that are gone
     for (const [who, h] of this.horns) if (who !== m.car && !m.others.includes(who as Other)) this.hush(who, h);
+  }
+
+  /** Trams rumble past, and ring their bells: twice in a row. */
+  private rails(m: Moment, now: number) {
+    const { ear } = m;
+    let loud = 0, lean = 0, fast = 0;
+    for (const t of m.trams) {
+      const dx = t.x - ear.x, dz = t.z - ear.z, d = Math.hypot(dx, dz) || 1, close = clamp((110 - d) / 30) * clamp(t.speed / 9) ** 0.8 / (1 + (d / 11) ** 1.6);
+      loud += close; lean += close * this.side(ear, dx, dz, d); fast += close * t.speed;
+    }
+    this.tram.loop.gain.turn(LOUD.tram * Math.min(1, loud), now, 0.08);
+    if (loud) { this.tram.pan.turn(lean / loud, now, 0.08); this.tram.loop.rate.turn(0.6 + 0.045 * (fast / loud), now, 0.1); }
+    for (const r of m.rings) {
+      const dx = r.x - ear.x, dz = r.z - ear.z, d = Math.hypot(dx, dz) || 1;
+      if (d < 160) for (const later of [0, 0.24]) this.once('bell', this.road, LOUD.ding / (1 + (d / 24) ** 1.5), this.side(ear, dx, dz, d), r.old ? 3.7 : 4.6, later);
+    }
   }
 
   /** People talk, walk, and cry out when they have to jump. */
@@ -288,14 +315,14 @@ export class Sound {
 
   private source(name: SoundName | TuneName, loop = false) { const s = this.ctx.createBufferSource(); s.buffer = this.buffers.get(name)!; s.loop = loop; return s; }
 
-  /** Plays something once. */
-  private once(name: SoundName, to: AudioNode, loud: number, side = 0, rate = 1) {
+  /** Plays something once, at once or some seconds later. */
+  private once(name: SoundName, to: AudioNode, loud: number, side = 0, rate = 1, later = 0) {
     if (loud < 0.002) return;
     const s = this.source(name), g = this.ctx.createGain();
     s.playbackRate.value = rate; g.gain.value = loud;
     s.connect(g);
     if (side) { const p = this.ctx.createStereoPanner(); p.pan.value = side; g.connect(p).connect(to); } else g.connect(to);
-    s.start();
+    s.start(later ? this.ctx.currentTime + later : 0);
   }
 
   private loop(name: SoundName, to: AudioNode, start: number, from = 0): Loop {

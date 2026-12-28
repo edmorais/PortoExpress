@@ -26,6 +26,8 @@ export class Lanes {
   private limit: Limit;
   private walls: WallMap;
   /** Free metres to the left and right of the middle of a road, up to a little more than the asphalt. */
+  /** Where buses stop: metres from the beginning of a run. */
+  readonly stops = new Map<number, number[]>();
   private rooms = new Map<number, [number, number]>();
   private kerbs = new Map<number, [number, number]>();
 
@@ -100,16 +102,28 @@ export class Lanes {
     return out;
   }
 
+  /** Bus stops from the map: piece of road, metres from its first point, and whether buses go from there to the second. */
+  addStops(list: number[]) {
+    for (let i = 0; i < list.length; i += 3) {
+      const run = list[i] * 2 + (list[i + 2] ? 0 : 1), at = list[i + 2] ? list[i + 1] : Math.max(0, this.length(run) - list[i + 1]), known = this.stops.get(run);
+      if (known) { known.push(at); known.sort((a, b) => a - b); } else this.stops.set(run, [at]);
+    }
+  }
+
   /** Metres from the middle of the road to the middle of a lane, to the right. Lane 0 is the leftmost. */
-  offset(run: number, lane: number): number {
+  offset(run: number, lane: number): number { const { left, wide } = this.across(run); return left + wide * (lane + 0.5); }
+  /** How wide the lanes of a run are. */
+  wide(run: number): number { return this.across(run).wide; }
+  /** Where its first lane begins, to the right of the middle of the road, and the width of all of them. */
+  private across(run: number): { left: number; wide: number } {
     const r = this.roads, e = run >> 1, half = r.half[e] / 10, rows = this.rows(e), n = r.lanes(e), back = run & 1, free = this.room(e);
     const side = (k: number) => (rows[k] ? rows[k] - PARKED : Math.min(half, free[k] - WALL)), left = -side(back), right = side(1 - back);
     if (!r.oneWay(e)) {
       const middle = r.middleLane(e) ? 1 : 0, wide = (right - left) / (2 * n + middle);
-      return (left + right) / 2 + wide * (middle / 2 + lane + 0.5);
+      return { left: (left + right) / 2 + (wide * middle) / 2, wide };
     }
     const edge = this.fast(run) || r.slipRoad(e) ? Math.max(0, (2 * half - 3.5 * n) / 2) : 0;
-    return left + edge + ((right - left - 2 * edge) * (lane + 0.5)) / n;
+    return { left: left + edge, wide: (right - left - 2 * edge) / n };
   }
   lanes(run: number) { return this.roads.lanes(run >> 1); }
 

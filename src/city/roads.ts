@@ -1,5 +1,6 @@
 import type { Terrain } from './terrain.ts';
 import { WATER, type Manifest } from './tileFormat.ts';
+import type { Tracks } from './tracks.ts';
 
 const CELL = 50;
 const DECK_CELL = 12;
@@ -26,6 +27,8 @@ export class Roads {
   readonly nodes: Float32Array; // x, z, height above the ground, negative in tunnels and cuttings
   /** Height of every node above the river. */
   readonly y: Float32Array;
+  /** The trams, which share many streets with the cars. */
+  readonly tracks: Tracks | null;
   private terrain: Terrain;
   private water: Water;
   readonly edges: Uint32Array;
@@ -51,7 +54,8 @@ export class Roads {
   /** True for nodes in the largest connected part of the network. */
   private main: Uint8Array;
 
-  constructor(buffer: ArrayBuffer, classes: Manifest['classes'], terrain: Terrain, water: Water) {
+  constructor(buffer: ArrayBuffer, classes: Manifest['classes'], terrain: Terrain, water: Water, tracks: Tracks | null = null) {
+    this.tracks = tracks;
     this.water = water;
     this.terrain = terrain;
     const [nNodes, nEdges] = new Uint32Array(buffer, 0, 2);
@@ -130,7 +134,9 @@ export class Roads {
   /** Parked cars beside an edge, seen from its first point: 1 on the left, 2 on the right, 3 on both sides. */
   parked(edge: number) { return this.rows[edge] & 3; }
   /** How many of the places in that row are taken, from 0 to 3. */
-  crowded(edge: number) { return this.rows[edge] >> 2; }
+  crowded(edge: number) { return (this.rows[edge] >> 2) & 3; }
+  /** Whether buses use a street. */
+  buses(edge: number) { return (this.rows[edge] & 16) > 0; }
   typicalSpeed(edge: number) { return this.speed[this.kinds[edge]]; }
   /** Every piece of road that meets a node. */
   at(node: number) { return this.links.subarray(this.firstLink[node], this.firstLink[node + 1]); }

@@ -64,6 +64,10 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `data/porto-trees.json` holds every tree on public land in Porto, with its species and age, from the open data of the City of Porto. `node tools/fetch-trees.mjs` downloads a newer copy.
 `data/porto-buildings.json` holds buildings that the Blender map lacks, also from OpenStreetMap. `node tools/fetch-buildings.mjs` downloads a newer copy, and adds buildings whose numbers you give it, such as `way/123`.
 `data/porto-small.json` lists the buildings that OpenStreetMap knows to be small: bus shelters, kiosks, sheds and roofs on posts. `node tools/fetch-small.mjs` downloads a newer copy. `tools/small_buildings.py` turns those that stand alone into plain low blocks.
+`data/porto-rails.json` holds the tracks and stops of the metro and the old trams, and `data/porto-buses.json` the bus stops and the streets with bus lines, also from OpenStreetMap. `node tools/fetch-rails.mjs` downloads newer copies of both.
+`tools/tram_tracks.py` lays the tracks, with platforms, masts, wires, cuttings and a bridge, and `tools/bus_stops.py` puts up the bus stops. They write `tracks.json` and `buses.json` for the game.
+`data/porto-signs.json` holds stop and give-way signs, pedestrian crossings and speed limits, also from OpenStreetMap. `node tools/fetch-signs.mjs` downloads a newer copy. `tools/signs.ts` runs last of all and decides which traffic signs stand where. `APART` and `CROWD` in it say how many are too many. `src/city/signs.ts` draws them, and `src/city/signPosts.ts` makes their posts solid.
+`tools/mended_buildings.py` lists single buildings that are wrong in the Blender map, and what to do with them.
 `tools/streets.py` exports the street names and makes up the addresses.
 `tools/facades.py` decides where every building gets its doors, windows, shops, balconies and roof. The game paints them in `src/city/facades.ts`.
 `tools/lodges.py` gives old Gaia its low white wine lodges with rows of tiled roofs, because the Blender map has those buildings far too high. `GAIA` and `AFURADA` in `tools/old_town.py` say how far the old houses there reach.
@@ -72,8 +76,9 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `src/camera.ts` holds the four camera views. `FAR` and `HIGH` set how far away the two higher ones are.
 `src/city/day.ts` holds the course of a day: the sun, the colours, the lamps, and how busy the city is at each hour. `src/city/light.ts` turns it into the cartoon light, and `src/ink.ts` draws the ink lines.
 `data/map-limit.json` is the line where the player has to stop, and the places where motorways turn back. `tools/limits.py` builds the barriers, fences and walls along it, so you can move the line and run `npm run map` again.
-`src/traffic/` holds the other cars: `lanes.ts` works out where they may drive, `traffic.ts` how they drive, and `parked.ts` where they park. `TRAFFIC` in `traffic.ts` sets how many there are in light, normal and heavy traffic, which is the difficulty of the game.
+`src/traffic/` holds the other cars: `lanes.ts` works out where they may drive, `traffic.ts` how they drive, and `parked.ts` where they park. `TRAFFIC` in `traffic.ts` sets how many there are in light, normal and heavy traffic, which is the difficulty of the game, and `BUSES` how rare buses are. `trams.ts` drives the metro and the old trams along the tracks in `src/city/tracks.ts`.
 `src/people/` holds the people on the pavements: `walks.ts` works out where they can walk along the streets, `zones.ts` holds the pedestrian streets, squares and park paths that `tools/walks.py` takes from the map, `gait.ts` how they move their legs, `looks.ts` what they wear, `people.ts` what they do and how they dodge, and `figures.ts` draws them.
+`src/birds/` holds the pigeons and seagulls: `flocks.ts` says where they sit, when they fly up and where they go, and `plumage.ts` draws them.
 `src/sound/` makes all the sounds: `recipes.ts` says how each is made, `music.ts` holds the music of the title screen and the garage, `gearbox.ts` what the engine does, `surroundings.ts` what there is to hear at a place, and `sound.ts` mixes them. `LOUD` in `sound.ts` sets how loud each one is.
 `tools/motorways.py` straightens the motorways and shapes their slip roads, and `tools/lane_lines.py` makes their lines, the barrier in the middle and the grass beside them.
 `tools/street_lines.py` straightens the lines of all other streets and rounds their bends. `MOST` says how far a point may move.
@@ -81,7 +86,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `tools/pavements.py` paints a strip of sidewalk wherever a building stands right beside the road, and pavement up to houses that stand a little further back.
 `tools/ground-patches.ts` runs right after Blender. It looks at the painted ground of every square from above, and paints over thin strips and scraps of pavement in the asphalt, and of asphalt outside it. `node tools/ground-patches.ts --check` changes nothing and says how much is left in every fifth square.
 `tools/finish-map.ts` runs next: it closes open lots with walls (`tools/lots.ts`) and puts barriers and railings wherever a car could fall (`tools/drops.ts`). `tools/tile-parts.ts` adds them to the finished tiles.
-`tools/planting.ts` is the very last step. It plants the trees of the city's list where they stand, adds groups on lawns and bare land that nobody has counted, and gives every tree a shape that fits its place. `SPECIES` says which species looks like what.
+`tools/planting.ts` comes after that. It plants the trees of the city's list where they stand, adds groups on lawns and bare land that nobody has counted, and gives every tree a shape that fits its place. `SPECIES` says which species looks like what.
 `src/city/treeForms.ts` is the table of trees: how high and wide each kind is, its outline and its colour. `src/city/trees.ts` draws them.
 `python tools/road_network.py` reports on road heights and crossings without running Blender.
 

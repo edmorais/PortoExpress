@@ -6,6 +6,7 @@ import type { Surface } from '../car/physics.ts';
 import type { WallMap } from '../city/walls.ts';
 import type { ParkedCar } from '../traffic/parked.ts';
 import type { Body, Vehicle } from '../traffic/traffic.ts';
+import type { Tram } from '../traffic/trams.ts';
 import { onward } from './gait.ts';
 import { dress, LOOKS } from './looks.ts';
 import type { Link, Place, Walks } from './walks.ts';
@@ -24,6 +25,8 @@ const AHEAD = 1.3, WARNED = 2.3, ROOM = 0.55, TICK = 0.1;
 export const FADE = 12;
 /** Nobody starts to cross if a car gets there earlier than this many seconds after them. */
 const SPARE = 0.9;
+/** A tram is slow and rings its bell: people go out of its way this many seconds before it comes. */
+const TRAM = 3.2;
 /** How many more people there are than beside an ordinary street, and at least how many per metre, in
  *  pedestrian streets, on squares and on paths. */
 const LIVELY = [[5, 0.06], [1.8, 0.02], [0.35, 0.004]];
@@ -77,6 +80,8 @@ export class People {
   readonly onRoad: Person[] = [];
   /** Where somebody has just cried out. The sound takes them away. */
   readonly cries: { x: number; z: number; look: number }[] = [];
+  /** Trams nearby. */
+  trams: readonly Tram[] = [];
   /** How many at most, and how far away. */
   most = 80;
   reach = 110;
@@ -113,6 +118,7 @@ export class People {
     this.onRoad.length = 0;
     for (const p of all) {
       this.watch(p, car);
+      for (const t of this.trams) this.rails(p, t);
       this.act(p, dt, car, cars);
       this.move(p, dt, car, cars, parked);
       if (p.onRoad) this.onRoad.push(p);
@@ -326,6 +332,31 @@ export class People {
     }
   }
 
+  /** Looks out for a tram, which cannot go anywhere else. */
+  private rails(p: Person, t: Tram) {
+    if (p.state === 'inside' || t.speed < 0.4) return;
+    const { claim } = t, near = t.half + ROOM, last = Math.min(claim.length, 3 * Math.ceil((t.speed * TRAM + 2) / 2));
+    for (let k = 0; k + 3 < last; k += 3) {
+      const rx = p.x - claim[k], rz = p.z - claim[k + 2];
+      if (Math.abs(rx) > 3 || Math.abs(rz) > 3 || Math.abs(p.y - claim[k + 1]) > 2.5) continue;
+      const ex = claim[k + 3] - claim[k], ez = claim[k + 5] - claim[k + 2], l = Math.hypot(ex, ez) || 1, side = (rx * -ez + rz * ex) / l, along = (rx * ex + rz * ez) / l;
+      if (Math.abs(side) > near || along < -0.5 || along > 2) continue;
+      this.jump(p, -ez / l, ex / l, side, near, Math.max(0.05, (k / 1.5) / t.speed), t.speed);
+      return;
+    }
+  }
+  /** Whether somebody would step in front of a tram, or walk into its side. */
+  private stops(p: Person, wx: number, wz: number): boolean {
+    for (const t of this.trams) {
+      const { claim } = t, keep = t.half + ROOM + 0.1;
+      if (Math.abs(p.x - t.x) > claim.length + t.long || Math.abs(p.z - t.z) > claim.length + t.long) continue;
+      const closer = (x: number, z: number, y: number) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); return d < keep + 0.5 && Math.abs(y - p.y) < 2.5 && dx * wx + dz * wz > 0.2 * d; };
+      for (let k = 0; k < claim.length; k += 3) if (closer(claim[k], claim[k + 2], claim[k + 1])) return true;
+      if (t.speed > 0.2) for (const o of t.parts) for (let s = -o.long; s <= o.long; s += 1.2) if (closer(o.x - Math.sin(o.yaw) * s, o.z - Math.cos(o.yaw) * s, o.y)) return true;
+    }
+    return false;
+  }
+
   /** Jumps aside. (sx, sz): to the right of the car's way. side: how far to the right of it somebody is. */
   private jump(p: Person, sx: number, sz: number, side: number, near: number, soon: number, v: number) {
     const goes = p.state === 'flee' && Math.abs(side) < near * 0.8 ? Math.sign(p.fx * sx + p.fz * sz) || 1 : Math.sign(side) || (this.random() < 0.5 ? -1 : 1);
@@ -412,6 +443,11 @@ export class People {
         break;
       }
     }
+    for (const t of this.trams) {
+      if (Math.abs(t.x - p.x) > 90 || Math.abs(t.z - p.z) > 90 || Math.abs(t.y - p.y) > 4) continue;
+      for (let k = 0; k < t.claim.length; k += 3) if (reach(t.claim[k], t.claim[k + 2]) < t.half + ROOM) return false;
+      if (t.parts.some((o) => reach(o.x, o.z) < o.long)) return false;
+    }
     // the player: never step out in front of them
     const v = Math.hypot(car.vx, car.vz);
     if (v > 1 && Math.abs(car.y - p.y) < 3) for (let t = 0; t < need + 0.5; t += 0.2) if (reach(car.x + car.vx * t, car.z + car.vz * t) < 2.6) return false;
@@ -434,6 +470,7 @@ export class People {
       wx = (dx / d) * v; wz = (dz / d) * v;
     } else if (p.waits && p.state === 'stand') { facing = Math.atan2(p.x - car.x, p.z - car.z); p.chatting = near < 22; }
     else if (p.state === 'wait' && p.link) facing = Math.atan2(p.x - p.link.to.x, p.z - p.link.to.z);
+    if ((wx || wz) && p.state !== 'flee' && this.trams.length && this.stops(p, wx, wz)) { wx = wz = 0; p.held = 0; }
     const straight = wx;
     if (p.state !== 'flee' && near < 60) [wx, wz] = this.around(p, wx, wz, car, cars, parked);
     if (wx !== straight || f) p.aside = 0.6;
@@ -465,6 +502,7 @@ export class People {
     p.x += mx; p.z += mz;
     this.out(p, car, true);
     for (const c of cars) if (Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4) this.out(p, c, false); // some cut the corner
+    for (const t of this.trams) for (const o of t.parts) if (!o.hidden && Math.abs(o.x - p.x) < o.long + 1 && Math.abs(o.z - p.z) < o.long + 1) this.out(p, o, false);
     // the legs go by how far somebody really gets, in the direction they look
     const v = p.speed;
     p.going = dt > 0 ? -(mx * Math.sin(p.yaw) + mz * Math.cos(p.yaw)) / dt : 0;

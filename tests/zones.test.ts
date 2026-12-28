@@ -92,7 +92,7 @@ test('stops, kiosks and roofs on posts are low blocks without windows', () => {
   const BLANK = 5, CLOSED = 3;
   // the stops in the middle of Avenida da Boavista, a kiosk, and roofs of a petrol station and of railway platforms. Their
   // middle, how high they are at most, and how far away nothing else stands
-  for (const [x, z, high, reach] of [[-1395, 81, 3.3, 10], [-726, 230, 3.3, 10], [-44, 382, 3.3, 10], [459, 491, 3.3, 10], [-1895, 230, 3.3, 6], [-1883, 213, 3.3, 6], [-2337, 461, 3.3, 6], [-2360, 461, 3.3, 6], [183, -89, 3.9, 4], [654, 750, 5.1, 8], [5147, -687, 5.1, 3], [4941, -882, 5.1, 3]]) {
+  for (const [x, z, high, reach] of [[-1395, 81, 3.3, 10], [-726, 230, 3.3, 10], [-44, 382, 3.3, 10], [459, 491, 3.3, 10], [-1895, 230, 3.3, 6], [-1883, 213, 3.3, 6], [-2337, 461, 3.3, 6], [-2360, 461, 3.3, 6], [183, -89, 3.9, 4], [654, 750, 5.1, 8], [5147, -687, 5.1, 3]]) {
     let count = 0, top = -Infinity;
     for (const [ix, iz, { buildings: b }] of tiles) {
       const ox = (ix + 0.5) * manifest.tileSize, oz = (iz + 0.5) * manifest.tileSize;

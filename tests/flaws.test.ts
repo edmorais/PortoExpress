@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { edges, ground, kinds, limit, links, manifest, point, terrain, tiles, water } from './city.ts';
+import { edges, ground, kinds, limit, links, manifest, nodes, point, roads, terrain, tiles, tracks, water } from './city.ts';
 import { UNIT, WATER } from '../src/city/tileFormat.ts';
+import { RAILS } from '../tools/tile-parts.ts';
 
 const size = manifest.tileSize, WALL = 204, TUNNEL_WALL = 132, INSIDE = 128;
 
@@ -22,13 +23,13 @@ test('no scraps of pavement lie in the streets, and none of asphalt outside them
 });
 
 test('nothing is painted over the lines of the roads', () => {
-  const LINE = '177,168,147', SEA = '13,54,78', bad: string[] = [];
+  const LINE = '177,168,147', SEA = '13,54,78', bad: string[] = []; // the rails of trams belong on top of the lines
   let lines = 0;
   for (const [ix, iz, { ground: { color, index } }] of tiles) { // the first triangle that is drawn stays on top
     let first = true;
     for (let i = 0; i < index.length; i += 3) {
       const name = color.subarray(index[i] * 4, index[i] * 4 + 3).join();
-      if (name === LINE) { lines++; if (!first) { bad.push(`${ix}_${iz}`); break; } } else if (name !== SEA) first = false;
+      if (name === LINE) { lines++; if (!first) { bad.push(`${ix}_${iz}`); break; } } else if (name !== SEA && !RAILS.includes(name)) first = false;
     }
   }
   console.log(`${lines} triangles of painted lines, in ${bad.length} squares something is over them`);
@@ -196,4 +197,31 @@ test('no trees grow on the tracks between two platforms', () => {
     if (x > box[0] && x < box[1] && z > box[2] && z < box[3] && platforms.filter((o) => beside(o, x, z)).length > 1) bad.push(spot(x, z));
   }
   assert.deepEqual(bad, []);
+});
+
+test('no house stands over a bridge or over the tracks', () => {
+  // a lane beside the ring road that runs through a house, in a passage
+  const known = [[4137, -741]], G = 4, cell = (x: number, z: number) => Math.floor(x / G) * 65536 + Math.floor(z / G), ways = new Map<number, [number, number, number][]>();
+  const put = (x: number, z: number, y: number) => { if (known.some(([a, b]) => Math.hypot(a - x, b - z) < 20)) return; const k = cell(x, z); if (!ways.has(k)) ways.set(k, []); ways.get(k)!.push([x, z, y]); };
+  for (let e = 0; e < roads.kinds.length; e++) {
+    const a = edges[e * 2], b = edges[e * 2 + 1], ax = nodes[a * 3], az = nodes[a * 3 + 1], ex = nodes[b * 3] - ax, ez = nodes[b * 3 + 1] - az, n = Math.ceil(Math.hypot(ex, ez) / 2);
+    if (roads.covered[e] || Math.min(nodes[a * 3 + 2], nodes[b * 3 + 2]) < 0.8) continue;
+    for (let i = 0; i <= n; i++) if (!limit.passed(ax + (ex * i) / n, az + (ez * i) / n)) put(ax + (ex * i) / n, az + (ez * i) / n, roads.y[a] + ((roads.y[b] - roads.y[a]) * i) / n);
+  }
+  for (const r of tracks.runs) for (let s = 1; s < r.length; s += 2) if (!r.isDark(s)) { const p = r.at(s); put(p.x, p.z, p.y); }
+  const over = new Set<string>();
+  for (const [ix, iz, { buildings: b }] of tiles) {
+    const at = (k: number) => [(ix + 0.5) * size + b.position[k * 4] * UNIT, b.position[k * 4 + 1] * UNIT, (iz + 0.5) * size + b.position[k * 4 + 2] * UNIT];
+    for (let i = 0; i < b.index.length; i += 3) {
+      const p = at(b.index[i]), q = at(b.index[i + 1]), r = at(b.index[i + 2]), det = (q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0]);
+      if (Math.abs(det) < 0.05) continue; // a wall
+      const x0 = Math.min(p[0], q[0], r[0]), x1 = Math.max(p[0], q[0], r[0]), z0 = Math.min(p[2], q[2], r[2]), z1 = Math.max(p[2], q[2], r[2]);
+      for (let x = Math.floor(x0 / G) * G; x <= x1; x += G) for (let z = Math.floor(z0 / G) * G; z <= z1; z += G) for (const w of ways.get(cell(x, z)) ?? []) {
+        const s = ((w[0] - p[0]) * (r[2] - p[2]) - (w[1] - p[2]) * (r[0] - p[0])) / det, t = ((q[0] - p[0]) * (w[1] - p[2]) - (q[2] - p[2]) * (w[0] - p[0])) / det;
+        if (s >= 0 && t >= 0 && s + t <= 1 && p[1] + (q[1] - p[1]) * s + (r[1] - p[1]) * t > w[2] + 0.5) over.add(spot(w[0], w[1]));
+      }
+    }
+  }
+  console.log(`${[...ways.values()].flat().length} places on bridges and tracks, ${over.size} below a house`, [...over].slice(0, 5).join(' | '));
+  assert.deepEqual([...over].slice(0, 10), []);
 });

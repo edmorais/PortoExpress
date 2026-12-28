@@ -621,7 +621,7 @@ class RoadSheets:
     def crossed(self, x, z, y):
         """True if the middle of a road passes through a point at about this height."""
         net = self.net
-        return any(d < 1.3 and abs(h - y) < 1.2 for d, h in (net.distance(net.edges[i], x, z) for i in net.near(x, z)))
+        return net.trams.passes(x, z, y) or any(d < 1.3 and abs(h - y) < 1.2 for d, h in (net.distance(net.edges[i], x, z) for i in net.near(x, z)))
 
     def passes(self, x, z, low, high, own):
         """True if the middle of another road passes a point between two heights."""
@@ -637,6 +637,8 @@ class RoadSheets:
         """True if a street on the ground reaches the point at about this height. Along a road that turns off, a
         little more room is left, so that cars can cut the corner."""
         net, l = self.net, math.hypot(*along) or 1
+        if net.trams.passes(x, z, y):
+            return True
         for i in net.near(x, z):
             f = net.edges[i]
             if self.special[i] and f.way in own:
@@ -719,7 +721,7 @@ class RoadSheets:
             d, hf = net.distance(f, x, z)
             if d < f.full + 1.2 and hf < y - 1.5:
                 return True
-        return False
+        return not net.trams.clear_of(x, z, 1.3)
 
 
 def twisted(ring):

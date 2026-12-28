@@ -92,6 +92,11 @@ function hum(seconds: number, seed: number, rms: number, filters: Filter[], swel
 }
 /** Slow changes that repeat with the loop. */
 const waver = (depth: number, ...turns: number[]) => (t: number) => 1 + turns.reduce((s, k, i) => s + (depth / (i + 1)) * Math.sin(TAU * (k * t + i * 0.31)), 0);
+/** Steel wheels on rails, and the hum of the motors. */
+function rails(): Float32Array {
+  const n = RATE * 2, r = noise(n, 14), low = filter('band', 340, 1), high = filter('band', 1150, 3), swell = waver(0.18, 2, 5);
+  return level(round(n, (i) => { const t = i / RATE; return (1.3 * low(r[i]) + 0.7 * high(r[i])) * swell(i / n) + 0.16 * Math.sin(TAU * 118 * t) + 0.1 * Math.sin(TAU * 236.5 * t) + 0.05 * Math.sin(TAU * 591 * t); }), 0.2);
+}
 /** Off the road: grit, and many small bumps. */
 function rough(): Float32Array {
   const n = RATE * 2, random = seeded(8), knocks = new Float32Array(n), r = noise(n, 9);
@@ -285,6 +290,20 @@ function bird(seed: number): Float32Array {
   points.push([t, 3000, 0]);
   return fade(peak(voice(points, (_, k) => 0.14 ** (k - 1), 3), 0.8));
 }
+/** Pigeons fly up: their wings clap, first hard and close together, then further away. */
+function wings(seed: number): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 1.5)), r = seeded(seed);
+  for (let who = 0; who < 4; who++) for (let k = 0, t = 0.12 * r() + 0.02 * who; k < 9 + who; k++, t += 0.075 + 0.022 * r()) {
+    const g = (0.5 + 0.5 * r()) * Math.exp(-k * 0.21);
+    burst(out, t, 0.011, g, seed * 50 + who * 20 + k, filter('band', 1100 + 500 * r(), 0.8)); burst(out, t + 0.012, 0.02, g * 0.55, seed * 70 + who * 20 + k, filter('high', 2300, 0.6), filter('low', 6500));
+  }
+  return fade(peak(out, 0.8), 0.3);
+}
+/** A pigeon coos: a deep rolling tone in three parts. */
+function coo(seed: number): Float32Array {
+  const r = seeded(seed), hz = 300 + 60 * r();
+  return fade(peak(voice([[0, hz, 0], [0.07, hz * 1.05, 0.55], [0.24, hz, 0.5], [0.3, hz * 0.95, 0.08], [0.4, hz * 1.22, 1], [0.78, hz * 1.12, 0.8], [0.88, hz, 0.1], [0.97, hz * 1.02, 0.5], [1.18, hz * 0.92, 0]], (_, k) => 0.16 ** (k - 1), 4, 0.35), 0.7), 0.05);
+}
 /** A bronze bell: its lowest tone lasts longest. */
 function bell(hz: number): Float32Array {
   const out = new Float32Array(Math.round(RATE * 6.5));
@@ -331,7 +350,7 @@ function together(a: Float32Array, b: Float32Array, at: number) { const out = ne
 export const RECIPES = {
   ...Object.fromEntries(BANDS.flatMap((rpm, i) => [[`pull${i}`, () => mono(engine(rpm, 1))], [`roll${i}`, () => mono(engine(rpm, 0))]])) as Record<`${'pull' | 'roll'}${0 | 1 | 2 | 3 | 4}`, () => Sample>,
   petrol: () => mono(engine(1900, 0.45)), diesel: () => mono(engine(1700, 0.45, true)),
-  squeal: () => mono(squeal()), rough: () => mono(rough()), scrape: () => mono(scrape()),
+  squeal: () => mono(squeal()), rough: () => mono(rough()), scrape: () => mono(scrape()), rails: () => mono(rails()),
   tyres: () => mono(hum(2.5, 3, 0.2, [filter('band', 260, 0.5), filter('low', 1500)], waver(0.1, 3, 7))),
   wind: () => mono(hum(3.5, 4, 0.2, [filter('high', 350, 0.6), filter('low', 1500, 0.6)], waver(0.22, 1, 3, 5))),
   thud: () => mono(thud()), bump: () => mono(crunch(0.3, 121)), crash: () => mono(crunch(1, 122)), clang: () => mono(clang()),
@@ -339,6 +358,7 @@ export const RECIPES = {
   sea, river, city, crickets,
   gull0: () => mono(gull(1)), gull1: () => mono(gull(2)), gull2: () => mono(gull(6)),
   bird0: () => mono(bird(2)), bird1: () => mono(bird(3)), bird2: () => mono(bird(4)), bird3: () => mono(bird(7)),
+  wings0: () => mono(wings(1)), wings1: () => mono(wings(2)), coo0: () => mono(coo(1)), coo1: () => mono(coo(4)),
   bell: () => mono(bell(311)),
   crowd, step0: () => mono(step(301)), step1: () => mono(step(302)), step2: () => mono(step(303)),
   // ei! ui! ah! oi! by men, and higher

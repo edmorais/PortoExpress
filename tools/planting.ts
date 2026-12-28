@@ -115,10 +115,12 @@ function road(x: number, z: number, y: number, reach = 14): { gap: number; x: nu
 }
 const raised = (e: number) => nodes[edges[e * 2] * 3 + 2] > 0 || nodes[edges[e * 2 + 1] * 3 + 2] > 0;
 const FAST = new Set(['motorway', 'trunk'].map((c) => classes.indexOf(c))), fast = (e: number) => FAST.has(kinds[e]);
+/** Metres to the middle of a tram track that have to stay free. */
+const RAILS = 2.6;
 /** Where the ground is, if a tree can stand there. */
 function foot(x: number, z: number, near?: number) {
   const y = terrain.at(x, z);
-  if (water.at(x, z) || limit.distance(x, z) > OUTSIDE && !limit.inside(x, z)) return null;
+  if (water.at(x, z) || limit.distance(x, z) > OUTSIDE && !limit.inside(x, z) || roads.tracks!.distance(x, z, y) < RAILS) return null;
   if (near !== undefined && Math.abs(near - y) > 0.6) return null;
   return open(x, z, y) ? y : null;
 }
@@ -194,7 +196,7 @@ for (const [ix, iz, { trees }] of tiles) for (let i = 0; i < trees.length; i += 
   all++;
   if (countedNear(t.x, t.z, 4) || (sortAt(t.x, t.z) !== BARE && countedNear(t.x, t.z) > 1)) continue;
   const y = t.y + 0.1, beside = road(t.x, t.z, y);
-  if (!open(t.x, t.z)) { buried++; continue; } // in the bank of a raised road, or where the ground is open
+  if (!open(t.x, t.z) || roads.tracks!.distance(t.x, t.z, t.y) < RAILS) { buried++; continue; } // in the bank of a raised road, or where the ground is open
   if ((t.code & 3) !== BUSH && beside.gap < STREET + 1) {
     const [low, high] = free(t.x, t.z, y);
     if (low < PASS || high < HOUSE || (!isMapped(t.x, t.z) && walls.firstHit(beside.x, beside.z, t.x, t.z, y + 0.4) === 1)) continue;

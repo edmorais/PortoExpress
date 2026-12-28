@@ -254,7 +254,8 @@ class Greenery:
                 a, b = spots[max(0, i - 1)][0], spots[min(len(spots) - 1, i + 1)][0]
                 l = math.dist(a, b) or 1
                 ways.append(((b[0] - a[0]) / l, (b[1] - a[1]) / l))
-                place.append(q if hidden[i] or not near[i] else self.aside(net, *q, ways[i]))
+                to = q if hidden[i] or not near[i] else self.aside(net, *q, ways[i])
+                place.append(None if to and self.rails.at(*to) else to)
                 house.append(thick < .5 and bool(place[i]) and not wet[i] and bool(fronts.along(*place[i], ways[i], terrain.at(*place[i]))))
                 if place[i] and place[i] != q and buildings.at([place[i][0]], [place[i][1]])[0]:
                     inside[i] = True

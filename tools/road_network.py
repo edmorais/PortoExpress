@@ -42,6 +42,8 @@ EXTRA_WAYS = [
     {'id': 'vimara', 'nodes': [5051610943, 'v1', 'v2', 'l1'], 'tags': {'highway': 'residential', 'name': 'Avenida de Vímara Peres'}},
     {'id': 'luis', 'nodes': ['l1', 'l2', 3398946034], 'tags': {'highway': 'residential', 'name': 'Ponte Luiz I (tabuleiro superior)', 'bridge': 'yes', 'layer': '2'}},
 ]
+# A private road that ends behind its own bridge over the ring road, right where the bridge of the metro has to be
+LEFT_OUT = {430528863, 430528866, 430528904}
 VERGE = .4           # raised roads without pavements have this much room between asphalt and barrier
 VIADUCT = 6.0        # roads higher than this stand on pillars, not on a bank
 APART = .25          # roads side by side that differ more in height than this are kept apart by a wall
@@ -106,8 +108,8 @@ class Edge:
 
 
 class Network:
-    def __init__(self, origin, bounds, terrain=None, houses=None):
-        self.terrain, self.bounds = terrain or Level(), bounds
+    def __init__(self, origin, bounds, terrain=None, houses=None, buses=()):
+        self.terrain, self.bounds, self.buses = terrain or Level(), bounds, buses   # buses: ways that bus lines use
         self.pos, self.h, self.added, self.edges, self.ways, self.names, self.tags = [], [], [], [], [], [], []
         self.load(origin, bounds, houses)
         self.index()
@@ -321,7 +323,8 @@ class Network:
             data = json.load(f)
         project = projector(*origin)
         place = {k: project(*v) for k, v in data['nodes'].items()} | EXTRA_POINTS
-        data['ways'] += EXTRA_WAYS
+        self.drawn, self.place = place.copy(), place   # where the points of the streets are in OpenStreetMap, and where they are moved to
+        data['ways'] = [w for w in data['ways'] if w['id'] not in LEFT_OUT] + EXTRA_WAYS
         indoors = more_buildings.indoors(data['ways'], data['nodes'])
         limits.Limit().add_turns(data['ways'], place)
         self.lines, self.tidied = motorways.tidy(data['ways'], place, DECKS)
@@ -344,6 +347,7 @@ class Network:
                     for i in range(n + 1):
                         cx, cz = (p[0] + (q[0] - p[0]) * i / n) // 200, (p[1] + (q[1] - p[1]) * i / n) // 200
                         bridge_cells |= {(cx + i, cz + j) for i in (-2, -1, 0, 1, 2) for j in (-2, -1, 0, 1, 2)}
+        self.ids = []   # of the ways in OpenStreetMap
         ids, self.turns = {}, []   # where motorways turn back at the edge of the map
         def node(key, p):
             if key not in ids:
@@ -407,6 +411,7 @@ class Network:
             self.ways.append((line, info, first))
             if str(w['id']).startswith('turn') and link:
                 self.turns.append(line)
+            self.ids.append(w['id'])
             self.tags.append(t)
             self.names.append(t.get('name') or t.get('ref') or t['highway'])
 
@@ -445,7 +450,8 @@ class Network:
         """Two bytes for the traffic on an edge. The first: direction (1 only from a to b, 2 only from b to a, 0 both),
         4 x the lanes in each direction, 32 for roundabouts, 64 for slip roads and 128 for a lane in the middle of a
         two-way street that belongs to neither direction. The second: parked cars
-        (1 on the left, 2 on the right, seen from a to b) and 4 x how full those rows are, from 0 to 3."""
+        (1 on the left, 2 on the right, seen from a to b), 4 x how full those rows are, from 0 to 3, and 16 for streets
+        that buses use."""
         t = self.tags[e.way]
         ring, flow, middle = t.get('junction') in ('roundabout', 'circular'), self.flow(e), False
         if e.many > 2:
@@ -465,6 +471,7 @@ class Network:
         if chance % 100 < often and lanes == 1 and e.many < 3 and not (e.link or ring or e.bridge or e.tunnel):
             side = 1 + (chance >> 8) % 2
             rows = (3 if flow and (chance >> 10) % 5 < 2 else side) + 4 * ((chance >> 14) % 4)
+        rows += 16 * (self.ids[e.way] in self.buses)
         return flow + 4 * lanes + 32 * ring + 64 * e.link + 128 * middle, rows
 
     def facing(self, widest=9.0):

@@ -92,8 +92,8 @@ class Limit:
         return nodes, out
 
     # ------------------------------------------------------------- what stands there
-    def build(self, green, net, terrain, built, wet):
-        """Triangles and solid walls, as green.fences makes them."""
+    def build(self, green, net, terrain, built, wet, tracks):
+        """Triangles and solid walls, as green.fences makes them. tracks: where trams run (a Mask)."""
         from greenery import thin   # not above: greenery needs Blender, and the road network does not
         p, d = self.points, self.along
         g = terrain.many(p[:, 0], p[:, 1])
@@ -128,6 +128,10 @@ class Limit:
             for y in sorted(heights):
                 if not decks or decks[-1][0] != i or y - decks[-1][1] > 1.5:
                     decks.append((i, y))
+        rails = tracks.at(p[:, 0], p[:, 1]) & (state == 'fence')
+        state[rails] = 'tram'
+        for i, j in runs(rails):
+            self.bar(p[i:j], g[i:j])
         for i, j in list(runs(state == 'fence')):   # no scraps of fence beside or between roads
             sides = [state[k] == 'road' for k in (i - 1, j % len(state))]
             if (j - i) * STEP < (MEDIAN if all(sides) else SCRAP if any(sides) else 0):
@@ -210,6 +214,22 @@ class Limit:
         ring = [c + u * a * wide + into * b * wide for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         for a, b in zip(ring, ring[1:] + ring[:1]):
             self.quad((a[0], a[1] + low, a[2]), (b[0], b[1] + low, b[2]), (b[0], b[1] + high, b[2]), (a[0], a[1] + high, a[2]), POST)
+
+    def bar(self, p, g):
+        """Where trams go on, cars do not: a low red and white bar between the rails, and nothing gets past it."""
+        self.count['tracks'] = self.count.get('tracks', 0) + 1
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        ends = np.linspace(0, s[-1], max(2, round(s[-1] / .8)) + 1)
+        at = lambda t, h: np.array([np.interp(t, s, p[:, 0]), np.interp(t, s, g) + h, np.interp(t, s, p[:, 1])])
+        for k, (a, b) in enumerate(zip(ends, ends[1:])):
+            u = at(b, 0) - at(a, 0)
+            into = np.array([-u[2], 0, u[0]]) / math.hypot(u[0], u[2]) * .12
+            ring = [at(a, .13) - into, at(b, .13) - into, at(b, .13) + into, at(a, .13) + into]
+            self.quad(*(tuple(v) for v in ring), (RED, WHITE)[k % 2])
+            for f in (-into, into):
+                self.quad(*(tuple(v) for v in (at(a, -.1) + f, at(b, -.1) + f, at(b, .13) + f, at(a, .13) + f)), (RED, WHITE)[k % 2])
+        for q, r, a, b in zip(p, p[1:], g, g[1:]):
+            self.solid.append((*q, *r, min(a, b) - .5, max(a, b) + 3))
 
     def sign(self, c, u, into):
         """No entry for any vehicle: a white disc with a red rim."""

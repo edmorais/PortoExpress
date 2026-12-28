@@ -6,14 +6,20 @@ export interface Corner { x: number; z: number; y: number; at: number; run: numb
 export interface Spot { x: number; z: number; y: number }
 
 const SIDEWAYS = 2.6; // comfortable, in m/s²
+/** A bus needs lanes this wide. */
+const BUS_LANE = 2.6;
 
 export class Path {
   readonly corners: Corner[] = [];
+  /** Only for buses: they keep to streets with bus lines, and stop at some of the stops there. Metres along the path. */
+  readonly bus: boolean;
+  readonly stops: number[] = [];
   private lanes: Lanes;
   private random: () => number;
 
   /** Starts at a point along a run, in one of its lanes. */
-  constructor(lanes: Lanes, random: () => number, run: number, lane: number) {
+  constructor(lanes: Lanes, random: () => number, run: number, lane: number, bus = false) {
+    this.bus = bus;
     this.lanes = lanes;
     this.random = random;
     const n = lanes.roads.nodes, a = lanes.from(run), [dx, dz] = this.direction(run), off = lanes.offset(run, lane);
@@ -33,12 +39,15 @@ export class Path {
     const l = this.lanes, [dx, dz] = this.direction(run), options = l.next(run);
     const weights = options.map((d) => {
       const [ex, ez] = this.direction(d), dot = dx * ex + dz * ez;
-      return l.busy(d) * (dot > 0.8 ? 4 : dot > -0.3 ? 1 : dot > -0.8 ? 0.15 : 0.002);
+      return l.busy(d) * (dot > 0.8 ? 4 : dot > -0.3 ? 1 : dot > -0.8 ? 0.15 : 0.002) * (this.bus ? Path.busStreet(l, d) * (dot > 0.3 ? 1 : 0.3) : 1);
     });
     let at = this.random() * weights.reduce((a, b) => a + b, 0);
     for (let i = 0; i < options.length; i++) { at -= weights[i]; if (at <= 0) return options[i]; }
     return options[options.length - 1];
   }
+
+  /** How well a street suits a bus. */
+  static busStreet(l: Lanes, run: number) { return l.roads.buses(run >> 1) && l.wide(run) > BUS_LANE ? 1 : 0.001; }
 
   /** Adds one more corner. */
   private grow() {
@@ -46,8 +55,8 @@ export class Path {
     const next = this.choose(run), [ax, az] = this.direction(run), [bx, bz] = this.direction(next), turn = ax * bz - az * bx, straight = ax * bx + az * bz;
     const o1 = l.offset(run, last.lane), many = l.lanes(next);
     // turn right from the right and left into the left. Otherwise stay in the lane that is straight ahead
-    let lane = turn > 0.5 ? many - 1 : 0;
-    if (Math.abs(turn) <= 0.5) {
+    let lane = turn > 0.5 || this.bus ? many - 1 : 0;
+    if (Math.abs(turn) <= 0.5 && !this.bus) {
       let least = Infinity;
       for (let k = 0; k < many; k++) {
         const o = l.offset(next, k), d = Math.hypot(-az * o1 + bz * o, ax * o1 - bx * o);
@@ -56,7 +65,7 @@ export class Path {
       // now and then somebody changes lanes
       if (many > 1 && l.length(next) > 30 && this.random() < 0.12) lane = Math.max(0, Math.min(many - 1, lane + (this.random() < 0.5 ? 1 : -1)));
     }
-    const o2 = l.offset(next, lane);
+    const o2 = l.offset(next, lane), first = this.corners.length;
     let px = (-az * o1 - bz * o2) / 2, pz = (ax * o1 + bx * o2) / 2;
     if (Math.abs(turn) > 0.25) { // where the two lanes cross
       const t = (o1 * straight - o2) / turn, qx = -az * o1 + ax * t, qz = ax * o1 + az * t, far = Math.hypot(qx, qz), most = 1.6 * Math.max(Math.abs(o1), Math.abs(o2)) + 1;
@@ -71,9 +80,18 @@ export class Path {
       if (early) this.put({ x: x - ax * d - az * o1, z: z - az * d + ax * o1, y: y + ((last.y - y) * d) / Math.max(room, d), run, lane: last.lane, junction: -1 });
       this.put({ x: x - (early ? bz : az) * o, z: z + (early ? bx : ax) * o, y, run: next, lane, junction: l.junction[node] });
       if (!early) this.put({ x: x + bx * d - bz * o2, z: z + bz * d + bx * o2, y: y2, run: next, lane, junction: -1 });
+      this.halts(first, next);
       return;
     }
     this.put({ x: x + px, z: z + pz, y, run: next, lane, junction: l.junction[node] });
+    this.halts(first, next);
+  }
+
+  /** Now and then nobody wants to get on or off. */
+  private halts(first: number, run: number) {
+    if (!this.bus) return;
+    const from = this.corners.find((c, i) => i >= first && c.run === run)!.at;
+    for (const s of this.lanes.stops.get(run) ?? []) if (this.random() < 0.85) this.stops.push(from + s);
   }
 
   private put(c: Omit<Corner, 'at' | 'round' | 'top'>) {
@@ -87,8 +105,8 @@ export class Path {
     const a = this.corners[i - 1], c = this.corners[i], b = this.corners[i + 1], l1 = c.at - a.at, l2 = b.at - c.at;
     const ux = (c.x - a.x) / l1, uz = (c.z - a.z) / l1, vx = (b.x - c.x) / l2, vz = (b.z - c.z) / l2;
     const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz), sharp = Math.abs(turn);
-    c.round = Math.min(sharp < 0.6 ? 9 : turn > 0 ? 3.2 : 5.5, 0.48 * l1, 0.48 * l2);
-    c.top = sharp < 0.02 ? 99 : Math.max(2.4, Math.sqrt((SIDEWAYS * c.round) / Math.tan(Math.min(1.5, sharp / 2))));
+    c.round = Math.min(this.bus ? (sharp < 0.6 ? 14 : turn > 0 ? 7 : 9) : sharp < 0.6 ? 9 : turn > 0 ? 3.2 : 5.5, 0.48 * l1, 0.48 * l2);
+    c.top = sharp < 0.02 ? 99 : Math.max(2.4, Math.sqrt(((this.bus ? 0.5 : 1) * SIDEWAYS * c.round) / Math.tan(Math.min(1.5, sharp / 2))));
   }
 
   /** Makes sure that the path is known up to here. */

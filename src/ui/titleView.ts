@@ -8,6 +8,8 @@ const spot = (ahead: number, aside: number) => ({ x: STAND[0] + Math.sin(LOOKS) 
 
 /** Where the car stands: on the wide pavement, half turned towards the camera. high: just above the ground there. */
 export const PARKED = { ...spot(15.4, 5.6), yaw: (98 * Math.PI) / 180, high: 3 };
+/** Gulls that circle in the picture: where, how high above the pavement and how wide. */
+export const GULLS = [{ ...spot(23, 5.5), high: 9.4, round: 4 }, { ...spot(32, 12), high: 11.5, round: 5 }, { ...spot(44, 7), high: 10.5, round: 8 }, { ...spot(70, 2), high: 14, round: 12 }];
 /** The evening light suits the city best. */
 export const EVENING = 18.6;
 

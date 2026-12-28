@@ -128,7 +128,7 @@ test('landmark: Dom Luís I has its arch between its two decks', () => {
   const ends = [0, 0]; // in the towers above the gates of the lower deck, on the Porto side and in Gaia
   for (const [ix, iz, tile] of close(x, z, 100)) {
     triangles(tile.structures, ix, iz, (tx, y, tz, _, code) => {
-      if (!isLandmark(code) || Math.hypot(tx - x, tz - z) > 100) return;
+      if (!isLandmark(code) || Math.hypot(tx - x, tz - z) > 100 || y > 40) return; // the wires of the metro are higher up
       count++; low = Math.min(low, y); high = Math.max(high, y);
       if (Math.abs(tz - z) > 74 && y > 24 && y < 32) ends[tz < z ? 0 : 1]++;
     });

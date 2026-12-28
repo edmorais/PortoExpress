@@ -4,13 +4,13 @@
  * look out behind the pavement along a house. This draws the ground from above, looks for
  *  - strips and small pieces of anything else between asphalt, which become asphalt, except even strips that divide a road;
  *  - thin strips and small loose pieces of asphalt, which get the colour of what is around them;
- * and paints patches over them, on top of everything except the lines of roads. On raised roads it lays lines on the asphalt
+ * and paints patches over them, on top of everything except the lines of roads and the rails of trams. On raised roads it lays lines on the asphalt
  * where that covers them. npm run map runs it once, before finish-map.ts. With --check it changes nothing, and says how much
  * there would still be to mend.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
-import { extend, linear, repaint, type Patch, type Point, type Triangle } from './tile-parts.ts';
+import { RAILS, extend, linear, repaint, type Patch, type Point, type Triangle } from './tile-parts.ts';
 import { UNIT, isMarking, parseTile, type Manifest, type TileData } from '../src/city/tileFormat.ts';
 import { Roads, Water } from '../src/city/roads.ts';
 import { Terrain } from '../src/city/terrain.ts';
@@ -100,6 +100,7 @@ if (isMainThread) {
         const at = corners(p, q, i, ox, oz);
         if (!at) continue;
         const a = q[i] * 4, name = `${c[a]},${c[a + 1]},${c[a + 2]}`, kind = ROADS.has(name) ? ASPHALT : name === DASH ? LINE : name === SEA ? WET : PAINTED;
+        if (RAILS.includes(name)) continue; // too thin to matter: what lies below them counts
         let id = ids.get(name);
         if (id === undefined) { ids.set(name, (id = colours.length)); colours.push(name); }
         fill(at, (o) => { if (what[o] === NOTHING) { what[o] = kind; paint[o] = id; } });

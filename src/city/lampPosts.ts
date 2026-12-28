@@ -10,6 +10,8 @@ export const SIZE = 500;
 /** Height of a post in metres. */
 export const POST = 4.4;
 const APART = 26, KERB = 0.45, CLEAR = 1.6;
+/** Metres from the middle of a track, so that trams get past. */
+const RAILS = 1.9;
 /** Lamps belong to the square of their road, and can stand this far outside it: more than half the widest road. */
 const OUTSIDE = 10;
 /** Between two roads that run side by side, such as the two directions of an avenue, there are no lamps unless there is more room than this. */
@@ -74,6 +76,7 @@ export class LampPosts {
   /** Whether a point beside edge e, which runs along dx, dz, keeps clear of all other roads. Those of the next squares count too. */
   private free(x: number, z: number, e: number, dx: number, dz: number): boolean {
     const r = this.roads, n = r.nodes, a = r.edges[e * 2] * 3;
+    if (r.tracks && r.tracks.distance(x, z) < RAILS) return false;
     return r.within(x - 12, z - 12, x + 12, z + 12).every((o) => {
       if (o === e || r.covered[o]) return true;
       const p = r.edges[o * 2] * 3, q = r.edges[o * 2 + 1] * 3, ux = n[q] - n[p], uz = n[q + 1] - n[p + 1], l = Math.hypot(ux, uz) || 1;

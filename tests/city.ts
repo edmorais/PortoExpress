@@ -7,6 +7,7 @@ import { LampPosts } from '../src/city/lampPosts.ts';
 import { Limit } from '../src/city/limit.ts';
 import { Roads, Water } from '../src/city/roads.ts';
 import { Terrain } from '../src/city/terrain.ts';
+import { Tracks } from '../src/city/tracks.ts';
 import { Zones } from '../src/people/zones.ts';
 
 const read = (name: string) => {
@@ -16,7 +17,11 @@ const read = (name: string) => {
 export const manifest: Manifest = JSON.parse(Buffer.from(read('manifest.json')).toString());
 export const water = new Water(read('water.bin'), manifest);
 export const terrain = new Terrain(read('terrain.bin'), read('distant.bin'), manifest, water);
-export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water);
+/** Where trams run. */
+export const tracks = new Tracks(JSON.parse(Buffer.from(read('tracks.json')).toString()));
+/** Where buses stop: see Lanes.addStops. */
+export const busStops: number[] = JSON.parse(Buffer.from(read('buses.json')).toString()).stops;
+export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water, tracks);
 /** Pedestrian streets, squares and paths. */
 export const zones = new Zones(read('walks.bin'), terrain);
 /** The player stops at this line: roads outside are only scenery. */

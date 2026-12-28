@@ -4,7 +4,7 @@ import type { Streets } from '../game/streets.ts';
 
 const LETTERS = "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif";
 
-const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', PICKUP = '#b36b00', ROUTE = '#2467c9';
+const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', TRAM = '#7a4a63', PICKUP = '#b36b00', ROUTE = '#2467c9';
 /** Colour and least width in pixels, per class of road, from the bottom up. */
 const LOOK: [name: string, colour: string, least: number][] = [
   ['service', '#e0d0b4', 0.7], ['residential', '#fffaf0', 1.2], ['unclassified', '#fffaf0', 1.2], ['tertiary', '#fffaf0', 2],
@@ -66,7 +66,31 @@ export class CityMap {
       c.strokeStyle = l.colour; c.lineWidth = l.width; c.stroke(l.path);
     }
     c.globalAlpha = 1;
+    this.trams(c, x0, z0, width, height, scale, pixel);
     this.shade(c, x0, z0, width, height, scale, pixel);
+  }
+
+  /** The lines of the metro and the old trams, faint where they are in a tunnel, with their stops. */
+  private trams(c: CanvasRenderingContext2D, x0: number, z0: number, width: number, height: number, scale: number, pixel: number) {
+    const open = new Path2D(), below = new Path2D(), stops = new Path2D(), r = 1.9 * pixel, seen = (x: number, y: number) => x > -200 && y > -200 && x < width + 200 && y < height + 200;
+    for (const run of this.roads.tracks?.runs ?? []) {
+      const p = run.points;
+      for (let i = 0; i + 1 < run.s.length; i++) {
+        const x = (p[i * 4] - x0) * scale, y = (p[i * 4 + 2] - z0) * scale;
+        if (run.jumps.has(i + 1) || !seen(x, y)) continue;
+        const path = run.isDark((run.s[i] + run.s[i + 1]) / 2) ? below : open;
+        path.moveTo(x, y); path.lineTo((p[i * 4 + 4] - x0) * scale, (p[i * 4 + 6] - z0) * scale);
+      }
+      for (const [at] of run.stops) {
+        const q = run.at(at, { x: 0, y: 0, z: 0, wire: 0, dx: 0, dz: 0 }), x = (q.x - x0) * scale, y = (q.z - z0) * scale;
+        if (seen(x, y) && scale > 0.12 * pixel) { stops.moveTo(x + r, y); stops.arc(x, y, r, 0, 2 * Math.PI); }
+      }
+    }
+    c.strokeStyle = c.fillStyle = TRAM; c.lineWidth = 1.3 * pixel;
+    c.stroke(open); c.fill(stops);
+    c.globalAlpha = 0.35;
+    c.stroke(below);
+    c.globalAlpha = 1;
   }
 
   /** Darkens what is closed to the player. */

@@ -70,8 +70,8 @@ function beside({ a, b }: Drop, x: number, z: number) {
   return Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) < 0.12;
 }
 
-/** Whether a place is clear of every road but one. */
-export const offRoads = (x: number, z: number, own = -1, room = 0.35) => roads.within(x - 12, z - 12, x + 12, z + 12).every((e) => {
+/** Whether a place is clear of every road but one, and of the tram tracks. */
+export const offRoads = (x: number, z: number, own = -1, room = 0.35) => (roads.tracks?.distance(x, z) ?? 99) > 1.4 + room && roads.within(x - 12, z - 12, x + 12, z + 12).every((e) => {
   if (e === own || roads.covered[e]) return true;
   const n = roads.nodes, a = roads.edges[e * 2] * 3, b = roads.edges[e * 2 + 1] * 3, ux = n[b] - n[a], uz = n[b + 1] - n[a + 1], t = Math.max(0, Math.min(1, ((x - n[a]) * ux + (z - n[a + 1]) * uz) / (ux * ux + uz * uz || 1)));
   return Math.hypot(x - n[a] - ux * t, z - n[a + 1] - uz * t) > Math.max(roads.full[e] / 10 + room, roads.half[e] / 10 + 0.9);
@@ -146,7 +146,7 @@ export function drops(part: number, parts: number): Drop[] {
         if (walls.firstHit(x - nx * 0.6, z - nz * 0.6, x + nx, z + nz, y + 0.5) < 1) continue; // there is a barrier
         if (s[8] < 0 && mine.some((d) => beside(d, x, z) && d.out[0] * nx + d.out[1] * nz > 0.9)) continue; // the edge of the quay itself is already there
         const road = from(x - nx * 0.5, z - nz * 0.5, y);
-        if (road) mine.push({ a: at(k / n), b: at((k + 1) / n), out: [nx, nz], low: Math.max(...low), wet, onGround: s[8] < 0, road: road.place[3], away: road.d, crack, colour: s[8] < 0 ? '' : hex(color, s[8]) });
+        if (road && (roads.tracks?.distance(x, z, y) ?? 99) > 1.65) mine.push({ a: at(k / n), b: at((k + 1) / n), out: [nx, nz], low: Math.max(...low), wet, onGround: s[8] < 0, road: road.place[3], away: road.d, crack, colour: s[8] < 0 ? '' : hex(color, s[8]) });
       }
     }
     found.push(...mine);

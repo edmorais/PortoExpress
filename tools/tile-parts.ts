@@ -81,9 +81,11 @@ export function replant(file: ArrayBuffer, tileSize: number, trees: number[]): U
 /** Something painted on the ground: a convex outline. */
 export interface Patch { colour: [r: number, g: number, b: number]; ring: [x: number, z: number][] }
 
-/** What is painted last on the ground, so patches stay below it: the sea, and the lines of roads. From tools/export_map.py. */
-const TOP = new Set(['#3f7f96', '#d9d4c8'].map((c) => linear(c).join()));
-/** The same tile with more paint on the ground, over what is there except lines. */
+/** The rails of trams, from tools/tram_tracks.py. They are painted last of all. */
+export const RAILS = ['#55534f', '#8d9094'].map((c) => linear(c).join());
+/** What is painted last on the ground, so patches stay below it: the sea, the lines of roads, and rails. From tools/export_map.py. */
+const TOP = new Set([...['#3f7f96', '#d9d4c8'].map((c) => linear(c).join()), ...RAILS]);
+/** The same tile with more paint on the ground, over what is there except lines and rails. */
 export function repaint(file: ArrayBuffer, tileSize: number, ix: number, iz: number, patches: Patch[], terrain: { grid: number; at(x: number, z: number): number }): Uint8Array {
   const old = parseTile(file, tileSize), { position, color, index } = old.ground, ox = (ix + 0.5) * tileSize, oz = (iz + 0.5) * tileSize, { grid } = terrain;
   const points: number[] = [], shades: number[] = [], top: number[] = [], known = new Map<string, number>(), first = position.length / 4;

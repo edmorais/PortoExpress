@@ -24,6 +24,8 @@ const STEP = 3, BODY = 0.28;
 const KERB = 0.22, WALL = 0.36, EDGE = 0.2;
 /** Parked cars and the middle of a lane with traffic are at least this far away. */
 const PARKED = 0.36, LANE = 1.3;
+/** Nobody walks closer to the middle of a tram track than this. */
+const RAILS = 1.8;
 /** How far away the next place can be around a corner, and how wide a street people cross. */
 const CORNER = 17, WIDEST = 15;
 const FAST = 6, MOST = 9000;
@@ -104,6 +106,11 @@ export class Walks {
     }
     const y = this.stands(mx + nx * near, my, mz + nz * near);
     if (y === null || !(zone < 0 ? this.clear(mx + nx * near, y, mz + nz * near, others, nx, nz) : this.clear(mx + nx * near, y, mz + nz * near, others))) return null;
+    if (r.tracks) { // beside the tracks, not on them
+      const rails = (o: number) => r.tracks!.distance(mx + nx * o, mz + nz * o, y) < RAILS;
+      while (rails(near)) if ((near += 0.25) > far) return null;
+      for (let o = near; o <= far; o += 0.25) if (rails(o)) far = Math.max(near, o - 0.25);
+    }
     while (far > near + 0.05 && (this.stands(mx + nx * far, my, mz + nz * far) === null || !this.clear(mx + nx * far, y, mz + nz * far, others))) far = Math.max(near, far - 0.4);
     return { edge: e, side, at, x: mx + nx * near, y, z: mz + nz * near, nx, nz, room: Math.max(0, far - near) };
   }

@@ -2,7 +2,7 @@
 pillars are those of OpenStreetMap. The road itself comes from road_sheets.py."""
 import math
 import numpy as np
-from bridge_kit import CONCRETE, DECK, DIM, IRON, LIGHT, MARKING, OUTSIDE, PALE, RAIL, SHADE, STONE, Bridge
+from bridge_kit import CONCRETE, DECK, DIM, IRON, LIGHT, OUTSIDE, PALE, SHADE, STONE, Bridge
 from model_kit import FINE, FLOODLIT, GILDED
 from rail_bridges import maria_pia, sao_joao
 
@@ -269,12 +269,7 @@ def luis(b):
             b.beam(s, t, side, y + 1.15, y + 1.35, z + 1.15, z + 1.35, .16, colour=IRON)
             b.roads.light = GILDED + FINE
             b.lattice(side, s, t, y - .95, y + 1.15, z - .95, z + 1.15, .16)
-    b.roads.light = MARKING
-    for s in range(-190, 200, 15):   # metro rails, drawn like the lines on a road
-        for o in (-2.45, -1.0, 1.0, 2.45):
-            y0, y1 = b.deck(s) + .03, b.deck(s + 15) + .03
-            b.quad((s, o - .04, y0), (s + 15, o - .04, y1), (s + 15, o + .04, y1), (s, o + .04, y0), RAIL)
-    b.roads.light = OUTSIDE
+    b.roads.light = OUTSIDE   # the rails of the metro: see tram_tracks.py
 
 
 def build_bridges(roads):

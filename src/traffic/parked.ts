@@ -10,6 +10,8 @@ import { KINDS, PAINTS, type Body } from './traffic.ts';
 
 export interface ParkedCar extends Body { slope: number; kind: number; paint: number }
 
+/** Trams need this much room beside the middle of a track. */
+const RAILS = 1.6;
 const PLACE = 5.7, FULL = [0.35, 0.5, 0.65, 0.8];
 
 /** A number from 0 to 1 that is always the same for the same place. */
@@ -96,7 +98,7 @@ export class Parked {
         const ex = x1 - x0, ez = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * ex + (z - z0) * ez) / (ex * ex + ez * ez || 1)));
         if (Math.hypot(x - x0 - ex * t, z - z0 - ez * t) < c.wide + 0.05) free = false;
       });
-      if (!free) return false;
+      if (!free || (r.tracks && r.tracks.distance(x, z, c.y) < c.wide + RAILS)) return false;
       // not on another street
       for (const o of r.within(x - 9, z - 9, x + 9, z + 9)) {
         if (o === e) continue;
