@@ -21,7 +21,7 @@ export const en = {
   controls: 'Controls',
   // settings
   settings: 'Settings',
-  soundTitle: 'Sound', volume: 'Volume', volumes: ['Off', 'Low', 'Medium', 'Loud'], engine: 'Your engine', engines: ['Off', 'Quiet', 'Normal'],
+  soundTitle: 'Sound', volume: 'Volume', volumes: ['Off', 'Low', 'Medium', 'Loud'], music: 'Music', musics: ['Off', 'Quiet', 'Normal'], engine: 'Your engine', engines: ['Off', 'Quiet', 'Normal'],
   graphics: 'Graphics', quality: 'Quality', automatic: 'Automatic', qualities: ['Best', 'High', 'Medium', 'Low'],
   qualityNow: (name: string) => `The game picks what runs smoothly on this computer. Now: ${name}.`,
   qualityWhat: ['Ink lines, soft shadows and the longest view.', 'Sharp, but without ink lines, and the haze is closer.', 'A slightly softer picture, and fewer people in the streets.', 'The fastest: a coarse picture, a short view, and the fewest people in the streets.'],
@@ -49,7 +49,7 @@ export const en = {
   creditMap: 'Map data ©', creditPeople: 'OpenStreetMap contributors', creditHeights: 'Heights:', creditChanged: 'adapted',
   // the credits page. Names and links are in index.html
   credits: 'Credits',
-  creditBy: 'A game by', creditMade: 'Code, models, sounds and words made with Claude, by Anthropic.',
+  creditBy: 'A game by', creditMade: 'Code, models, sounds and words made with Claude, by Anthropic.', creditMusic: 'Claude AI after ‘Life is Change’ theme by Eduardo Morais',
   creditMapTitle: 'Streets and buildings', creditMapUse: 'Streets, buildings, trees, parks and walls, adapted for the game. House numbers are invented.',
   creditHillsTitle: 'Hills', creditHills: '2 m ground model', creditHillsUse: 'Made smoother and lower for the game.', creditTreesTitle: 'Trees', creditTrees: 'inventory of the trees on public land', creditTreesUse: 'Some moved a few metres to fit the streets of the game.',
   creditCodeTitle: 'Code', creditCode: 'The code is on', creditCodeLicence: 'under the MIT licence. 3D graphics:', creditThree: 'MIT licence.',

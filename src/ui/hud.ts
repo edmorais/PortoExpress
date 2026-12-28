@@ -36,10 +36,10 @@ export function fillWords(language: Language, device: Device) {
   $('switch').textContent = t.another[device];
 }
 
-export type Setting = 'traffic' | 'volume' | 'engine' | 'quality';
+export type Setting = 'traffic' | 'volume' | 'music' | 'engine' | 'quality';
 
 /** The settings. quality: the level now, and whether the player fixed it. The first choice, -1, leaves it to the game. */
-export function showSettings(traffic: number, volume: number, engine: number, quality: { level: number; fixed: boolean }) {
+export function showSettings(traffic: number, volume: number, music: number, engine: number, quality: { level: number; fixed: boolean }) {
   const t = text(), row = (id: Setting, names: string[], chosen: number, first = 0) => {
     const focus = $(id).contains(document.activeElement);
     $(id).replaceChildren(...names.map((name, i) => {
@@ -52,6 +52,7 @@ export function showSettings(traffic: number, volume: number, engine: number, qu
   row('traffic', t.traffics, traffic);
   $('traffic-what').textContent = t.trafficWhat[traffic];
   row('volume', t.volumes, volume);
+  row('music', t.musics, music);
   row('engine', t.engines, engine);
   row('quality', [t.automatic, ...t.qualities], quality.fixed ? quality.level : -1, -1);
   $('quality-what').textContent = quality.fixed ? t.qualityWhat[quality.level] : t.qualityNow(t.qualities[quality.level].toLocaleLowerCase(t.locale));

@@ -44,7 +44,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 - `?time=morning`, `noon`, `dusk`, `night` or an hour such as `18:30` stops the clock at that time. Without it, a shift goes from 8:00 to 21:00. While you just drive around, T hurries to the next time of day.
 - `?traffic=0` drives without other cars, and `?traffic=100`, the most there can be, puts more of them around the player. `?auto` and `?drive` have none unless you ask.
 - `?people=0` empties the pavements, and `?people=130` is the most there can be. `?auto` and `?drive` have none unless you ask.
-- `?quiet` starts without sound.
+- `?quiet` starts without sound and music.
 - `?quality=0` (best) to `?quality=3` (lightest) sets the graphics level.
 - `?drive=foz,campanha&bench` prepares the benchmark in `tools/bench.js`.
 
@@ -74,7 +74,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `data/map-limit.json` is the line where the player has to stop, and the places where motorways turn back. `tools/limits.py` builds the barriers, fences and walls along it, so you can move the line and run `npm run map` again.
 `src/traffic/` holds the other cars: `lanes.ts` works out where they may drive, `traffic.ts` how they drive, and `parked.ts` where they park. `TRAFFIC` in `traffic.ts` sets how many there are in light, normal and heavy traffic, which is the difficulty of the game.
 `src/people/` holds the people on the pavements: `walks.ts` works out where they can walk along the streets, `zones.ts` holds the pedestrian streets, squares and park paths that `tools/walks.py` takes from the map, `gait.ts` how they move their legs, `looks.ts` what they wear, `people.ts` what they do and how they dodge, and `figures.ts` draws them.
-`src/sound/` makes all the sounds: `recipes.ts` says how each is made, `gearbox.ts` what the engine does, `surroundings.ts` what there is to hear at a place, and `sound.ts` mixes them. `LOUD` in `sound.ts` sets how loud each one is.
+`src/sound/` makes all the sounds: `recipes.ts` says how each is made, `music.ts` holds the music of the title screen and the garage, `gearbox.ts` what the engine does, `surroundings.ts` what there is to hear at a place, and `sound.ts` mixes them. `LOUD` in `sound.ts` sets how loud each one is.
 `tools/motorways.py` straightens the motorways and shapes their slip roads, and `tools/lane_lines.py` makes their lines, the barrier in the middle and the grass beside them.
 `tools/street_lines.py` straightens the lines of all other streets and rounds their bends. `MOST` says how far a point may move.
 `tools/street_room.py` then makes room for streets between the houses. It moves a street that runs too close to one side, moves buildings back that stick out into it, and gives it a width: wider for three or more lanes, narrower where the houses stand close together. `tools/street_marks.py` paints the lines between the lanes. Which streets have more lanes comes from the `lanes` tags in `data/porto-roads.json`.

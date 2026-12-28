@@ -89,7 +89,7 @@ if (TRAFFIC[jam] === undefined) jam = NORMAL_TRAFFIC;
 const saved = Number(params.get('quality') ?? recall('quality') ?? 0);
 const quality = new QualityPicker(LEVELS[saved] ? saved : 0, !params.has('quality') && recall('graphics') === 'fixed');
 /** The volume is remembered. ?quiet starts without sound, and does not remember that. */
-const speaker = new Speaker(params.has('quiet') ? 0 : Number(recall('volume') ?? NORMAL), Number(recall('engine') ?? FULL));
+const speaker = new Speaker(params.has('quiet') ? 0 : Number(recall('volume') ?? NORMAL), Number(recall('engine') ?? FULL), Number(recall('music') ?? FULL));
 setLanguage(firstLanguage(params.get('lang') ?? recall('language'), navigator.languages));
 fillWords(language(), 'keyboard');
 $('loading-text').textContent = text().loading;
@@ -461,6 +461,7 @@ async function start() {
     const before = behind;
     if (what === before) return;
     behind = what;
+    speaker.play(what === 'road' ? null : what);
     log.skip();
     if (what === 'garage') { garage.show(look, colourOf(progress, look), progress.upgrades); garage.enter(); }
     else if (before === 'garage') { setHour(hour, true); if (what === 'road' && playing) draw(0, 1); }
@@ -550,10 +551,11 @@ async function start() {
       if (!sure) $('play').focus();
     },
   };
-  const showOptions = () => showSettings(jam, speaker.level, speaker.engine, quality);
+  const showOptions = () => showSettings(jam, speaker.level, speaker.music, speaker.engine, quality);
   function set(what: Setting, value: number) {
     if (what === 'traffic') { jam = value; remember('traffic', String(value)); qualityChanged = true; }
     else if (what === 'volume') { speaker.setVolume(value); remember('volume', String(value)); }
+    else if (what === 'music') { speaker.setMusic(value); remember('music', String(value)); }
     else if (what === 'engine') { speaker.setEngine(value); remember('engine', String(value)); }
     else {
       quality.choose(value < 0 ? null : value);

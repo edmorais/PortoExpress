@@ -5,12 +5,13 @@
 import { seeded } from '../game/shift.ts';
 
 export interface Sample { rate: number; channels: Float32Array[] }
-const RATE = 32000, SLOW = 16000, TAU = Math.PI * 2;
+export const RATE = 32000, TAU = Math.PI * 2;
+const SLOW = 16000;
 
 // ---------------------------------------------------------------- tools
 type Filter = (x: number) => number;
 /** The usual second-order filters. band has a gain of 1 in the middle. */
-function filter(kind: 'low' | 'high' | 'band', hz: number, q = 0.7, rate = RATE): Filter {
+export function filter(kind: 'low' | 'high' | 'band', hz: number, q = 0.7, rate = RATE): Filter {
   const w = (TAU * Math.min(hz, rate * 0.47)) / rate, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al;
   const mid = kind === 'low' ? (1 - c) / 2 : (1 + c) / 2;
   const b0 = (kind === 'band' ? al : mid) / a0, b1 = (kind === 'band' ? 0 : kind === 'low' ? 1 - c : -(1 + c)) / a0, b2 = (kind === 'band' ? -al : mid) / a0, a1 = (-2 * c) / a0, a2 = (1 - al) / a0;

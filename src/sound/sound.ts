@@ -1,5 +1,6 @@
 /** Plays the game: the car, the other cars, crashes and the city around them. Works out loudness, pitch and direction 60 times a second. */
 import { easyRpm, Gearbox } from './gearbox.ts';
+import type { TuneName } from './music.ts';
 import { BANDS, type Sample, type SoundName } from './recipes.ts';
 import type { Time } from '../city/day.ts';
 import type { Bell, Surroundings } from './surroundings.ts';
@@ -27,7 +28,9 @@ export interface Moment {
 }
 
 /** How loud everything is. Loops are equally loud before this, see recipes.ts. */
-const LOUD = { engine: 0.3, squeal: 0.17, tyres: 0.12, wind: 0.13, rough: 0.3, scrape: 0.26, others: 0.42, roar: 0.3, horn: 0.2, sea: 0.34, river: 0.15, city: 0.13, crickets: 0.055, gull: 0.1, bird: 0.06, bell: 0.22, hit: 0.75, jingle: 0.42, crowd: 0.2, step: 0.075, cry: 0.34 };
+const LOUD = { engine: 0.3, squeal: 0.17, tyres: 0.12, wind: 0.13, rough: 0.3, scrape: 0.26, others: 0.42, roar: 0.3, horn: 0.2, sea: 0.34, river: 0.15, city: 0.13, crickets: 0.055, gull: 0.1, bird: 0.06, bell: 0.22, hit: 0.75, jingle: 0.42, crowd: 0.2, step: 0.075, cry: 0.34, music: 0.85 };
+/** The jingles are in D and the music is in C, so together with it they play a whole tone lower. */
+const IN_C = 2 ** (-2 / 12);
 const VOICES = 6, HEARD = 75;
 
 /** A setting that glides to its new value instead of jumping, which would click. */
@@ -57,6 +60,10 @@ export class Sound {
   private worldKnob: Knob;
   private world: GainNode;
   private menu: GainNode;
+  private musicOut: GainNode;
+  private musicKnob: Knob;
+  private wanted: TuneName | null = null;
+  private playingNow: { name: TuneName; source: AudioBufferSourceNode; out: GainNode } | null = null;
   /** The car and everything on the road, which echo in a tunnel. */
   private road: GainNode;
   private echo: ConvolverNode;
@@ -81,13 +88,9 @@ export class Sound {
   private toll: { bell: Bell; left: number; at: number } | null = null;
   private quietBells = 25;
 
-  constructor(ctx: BaseAudioContext, samples: Map<SoundName, Sample>, bells: Bell[], random: () => number = Math.random) {
+  constructor(ctx: BaseAudioContext, samples: Map<SoundName | TuneName, Sample>, bells: Bell[], random: () => number = Math.random) {
     this.ctx = ctx; this.bells = bells; this.random = random;
-    for (const [name, { rate, channels }] of samples) {
-      const b = ctx.createBuffer(channels.length, channels[0].length, rate);
-      channels.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
-      this.buffers.set(name, b);
-    }
+    for (const [name, sample] of samples) this.keep(name, sample);
     // everything → volume → a limiter, so that a crash on top of a loud engine does not distort
     const limit = ctx.createDynamicsCompressor(), volume = ctx.createGain();
     limit.threshold.value = -12; limit.knee.value = 10; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.16;
@@ -96,6 +99,8 @@ export class Sound {
     this.world = ctx.createGain(); this.world.connect(limit);
     this.worldKnob = new Knob(this.world.gain, 0);
     this.menu = ctx.createGain(); this.menu.connect(limit);
+    this.musicOut = ctx.createGain(); this.musicOut.connect(volume); // it is even already, and a limiter would make it pump
+    this.musicKnob = new Knob(this.musicOut.gain, 0);
     this.road = ctx.createGain(); this.road.connect(this.world);
     this.echo = ctx.createConvolver(); this.echo.buffer = this.tunnel(); this.echo.connect(this.world);
     this.echoIn = ctx.createGain();
@@ -112,6 +117,29 @@ export class Sound {
     this.crowd = { loop: this.loop('crowd', side, start, random()), pan: new Knob(side.pan, 0) };
   }
 
+  private keep(name: string, { rate, channels }: Sample) {
+    const b = this.ctx.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    this.buffers.set(name, b);
+  }
+  /** Something that was not ready at the start: the music. */
+  add(name: SoundName | TuneName, sample: Sample) { this.keep(name, sample); this.tune = this.wanted; }
+
+  /** How loud the music is, 0 to 1. */
+  set music(v: number) { this.musicKnob.turn(v * LOUD.music, this.ctx.currentTime, 0.05); }
+  /** The piece to play, from its beginning. What played before fades away first. */
+  set tune(name: TuneName | null) {
+    this.wanted = name;
+    const before = this.playingNow, { ctx } = this;
+    if (before?.name === name) return;
+    if (before) { before.out.gain.setTargetAtTime(0, ctx.currentTime, 0.14); before.source.stop(ctx.currentTime + 1); this.playingNow = null; }
+    if (!name || !this.buffers.has(name)) return;
+    const source = this.source(name, true), out = ctx.createGain();
+    source.connect(out).connect(this.musicOut);
+    source.start(ctx.currentTime + (before ? 0.4 : 0.05));
+    this.playingNow = { name, source, out };
+  }
+
   /** 0 to 1. */
   set volume(v: number) { this.volumeKnob.turn(v, this.ctx.currentTime, 0.03); }
   /** How loud the player's own engine is, 0 to 1. */
@@ -120,7 +148,7 @@ export class Sound {
   set playing(on: boolean) { this.worldKnob.turn(on ? 1 : 0, this.ctx.currentTime, on ? 0.15 : 0.06); if (!on) for (const [who, h] of this.horns) this.hush(who, h); }
 
   /** A short piece of music or a signal. */
-  jingle(name: SoundName) { this.once(name, this.menu, LOUD.jingle); }
+  jingle(name: SoundName) { this.once(name, this.menu, LOUD.jingle, 0, this.playingNow ? IN_C : 1); }
 
   update(dt: number, m: Moment) {
     const now = this.ctx.currentTime, { around, ear } = m, v = Math.abs(m.car.speed), day = 1 - m.mix.night, by = (t: Record<Time, number>) => t.morning * m.mix.morning + t.noon * m.mix.noon + t.dusk * m.mix.dusk + t.night * m.mix.night;
@@ -258,7 +286,7 @@ export class Sound {
     if (--t.left <= 0) this.toll = null;
   }
 
-  private source(name: SoundName, loop = false) { const s = this.ctx.createBufferSource(); s.buffer = this.buffers.get(name)!; s.loop = loop; return s; }
+  private source(name: SoundName | TuneName, loop = false) { const s = this.ctx.createBufferSource(); s.buffer = this.buffers.get(name)!; s.loop = loop; return s; }
 
   /** Plays something once. */
   private once(name: SoundName, to: AudioNode, loud: number, side = 0, rate = 1) {
