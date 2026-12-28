@@ -1,8 +1,9 @@
 /**
  * Cars parked along the kerb, half on the pavement as in most of the city. The same places are taken every time, because
- * they follow from the numbers of the streets. Junctions, driveways, lamps and doors at the depot stay free.
+ * they follow from the numbers of the streets. Junctions, driveways, lamps, pedestrian crossings and doors at the depot stay free.
  */
 import type { Surface } from '../car/physics.ts';
+import type { Crossings } from '../city/crossings.ts';
 import type { Limit } from '../city/limit.ts';
 import type { WallMap } from '../city/walls.ts';
 import type { Lanes } from './lanes.ts';
@@ -12,6 +13,8 @@ export interface ParkedCar extends Body { slope: number; kind: number; paint: nu
 
 /** Trams need this much room beside the middle of a track. */
 const RAILS = 1.6;
+/** Metres between a car and the stripes of a crossing. */
+const STRIPES = 2;
 const PLACE = 5.7, FULL = [0.35, 0.5, 0.65, 0.8];
 
 /** A number from 0 to 1 that is always the same for the same place. */
@@ -32,12 +35,13 @@ export class Parked {
   private walls: WallMap;
   private limit: Limit;
   private keep: { x: number; z: number }[];
+  private crossings?: Crossings;
   private streets = new Map<number, ParkedCar[]>();
   private at = { x: Infinity, z: 0, again: 0 };
 
   /** keep: places where nobody may park. */
-  constructor(lanes: Lanes, surface: Surface, walls: WallMap, limit: Limit, keep: { x: number; z: number }[]) {
-    this.lanes = lanes; this.surface = surface; this.walls = walls; this.limit = limit; this.keep = keep;
+  constructor(lanes: Lanes, surface: Surface, walls: WallMap, limit: Limit, keep: { x: number; z: number }[], crossings?: Crossings) {
+    this.lanes = lanes; this.surface = surface; this.walls = walls; this.limit = limit; this.keep = keep; this.crossings = crossings;
   }
 
   /** The cars along one piece of road. */
@@ -87,6 +91,7 @@ export class Parked {
     const r = this.lanes.roads, n = r.nodes;
     if (this.limit.distance(c.x, c.z) < 10 || !this.limit.inside(c.x, c.z)) return false;
     if (this.keep.some((k) => Math.hypot(k.x - c.x, k.z - c.z) < 25)) return false;
+    if (this.crossings?.at(c.x, c.z, c.long + STRIPES, 2)) return false;
     let post = false;
     this.walls.poles?.(c.x, c.z, 4, (x, z) => { if (Math.abs((x - c.x) * fx + (z - c.z) * fz) < c.long + 0.25 && Math.abs((x - c.x) * fz - (z - c.z) * fx) < c.wide + 0.25) post = true; });
     if (post) return false;

@@ -1,4 +1,4 @@
-import { UNIT } from '../src/city/tileFormat.ts';
+import { UNIT, type TileData } from '../src/city/tileFormat.ts';
 
 const CELL = 5;
 /** Asphalt is the only dark grey on the ground. */
@@ -35,4 +35,17 @@ export class Flat {
     }
     return -1;
   }
+}
+
+/** Tells what is painted on the ground at a point: its colour, or null on bare land. */
+export function painted(tiles: readonly (readonly [number, number, TileData])[], tileSize: number): (x: number, z: number) => [r: number, g: number, b: number] | null {
+  const files = new Map(tiles.map(([ix, iz, t]) => [`${ix}_${iz}`, t.ground])), flats = new Map<string, Flat>();
+  return (x, z) => {
+    const ix = Math.floor(x / tileSize), iz = Math.floor(z / tileSize), key = `${ix}_${iz}`, g = files.get(key);
+    if (!g) return null;
+    let flat = flats.get(key);
+    if (!flat) flats.set(key, (flat = new Flat(g.position, g.index, Array.from({ length: g.index.length / 3 }, (_, i) => i * 3))));
+    const i = flat.first(x - (ix + 0.5) * tileSize, z - (iz + 0.5) * tileSize), c = i < 0 ? 0 : g.index[i] * 4;
+    return i < 0 ? null : [g.color[c], g.color[c + 1], g.color[c + 2]];
+  };
 }

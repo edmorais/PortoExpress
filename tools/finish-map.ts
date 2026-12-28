@@ -1,5 +1,5 @@
 /**
- * The last step of `npm run map`: looks at the finished map the way the game does, and closes what is still open.
+ * Runs in `npm run map` after the ground is mended: looks at the finished map the way the game does, and closes what is still open.
  *  - A barrier or a railing wherever a car could drop off a road, a quay or the edge of a cutting (drops.ts).
  *  - A wall or a fence around open lots in streets of houses, with a few bushes and trees behind it (lots.ts).
  *  - At the very end, the trees (planting.ts).

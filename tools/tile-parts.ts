@@ -81,21 +81,44 @@ export function replant(file: ArrayBuffer, tileSize: number, trees: number[]): U
 /** Something painted on the ground: a convex outline. */
 export interface Patch { colour: [r: number, g: number, b: number]; ring: [x: number, z: number][] }
 
+/** The part of a convex outline where side is not negative. */
+export function half(ring: [number, number][], side: (p: [number, number]) => number): [number, number][] {
+  const out: [number, number][] = [];
+  ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], a = side(p), b = side(q); if (a >= 0) out.push(p); if (a * b < 0) out.push([p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)]); });
+  return out;
+}
+
 /** The rails of trams, from tools/tram_tracks.py. They are painted last of all. */
 export const RAILS = ['#55534f', '#8d9094'].map((c) => linear(c).join());
 /** What is painted last on the ground, so patches stay below it: the sea, the lines of roads, and rails. From tools/export_map.py. */
-const TOP = new Set([...['#3f7f96', '#d9d4c8'].map((c) => linear(c).join()), ...RAILS]);
-/** The same tile with more paint on the ground, over what is there except lines and rails. */
-export function repaint(file: ArrayBuffer, tileSize: number, ix: number, iz: number, patches: Patch[], terrain: { grid: number; at(x: number, z: number): number }): Uint8Array {
+export const LINE = linear('#d9d4c8') as Patch['colour'];
+const TOP = new Set([linear('#3f7f96').join(), LINE.join(), ...RAILS]);
+/** The same tile with more paint on the ground, over what is there except lines and rails. without: convex outlines in which the lines of roads disappear, and larger ones around them in which no scraps of these lines stay. */
+export function repaint(file: ArrayBuffer, tileSize: number, ix: number, iz: number, patches: Patch[], terrain: { grid: number; at(x: number, z: number): number }, without: { ring: [number, number][]; around: [number, number][] }[] = []): Uint8Array {
   const old = parseTile(file, tileSize), { position, color, index } = old.ground, ox = (ix + 0.5) * tileSize, oz = (iz + 0.5) * tileSize, { grid } = terrain;
   const points: number[] = [], shades: number[] = [], top: number[] = [], known = new Map<string, number>(), first = position.length / 4;
   const slope = (x: number, z: number, dx: number, dz: number) => Math.max(-127, Math.min(127, Math.round(((terrain.at(x + dx, z + dz) - terrain.at(x - dx, z - dz)) / (2 * grid)) * 200)));
-  const half = (ring: [number, number][], side: (p: [number, number]) => number) => {
-    const out: [number, number][] = [];
-    ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], a = side(p), b = side(q); if (a >= 0) out.push(p); if (a * b < 0) out.push([p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)]); });
-    return out;
-  };
-  for (const { colour, ring } of patches) {
+  let lead = 0;
+  while (lead < index.length && TOP.has(color.subarray(index[lead] * 4, index[lead] * 4 + 3).join())) lead += 3;
+  const stay: number[] = [], pieces: Patch[] = [], name = LINE.join();
+  // each edge of an outline, as a line with the inside on its positive side
+  const sidesOf = (ring: [number, number][]) => ring.map((p, i) => { const q = ring[(i + 1) % ring.length], o = ring[(i + 2) % ring.length], s = Math.sign((q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0])); return (v: [number, number]) => s * ((q[0] - p[0]) * (v[1] - p[1]) - (q[1] - p[1]) * (v[0] - p[0])); });
+  const holes = without.map(({ ring, around }) => { const [xs, zs] = [0, 1].map((k) => around.map((p) => p[k])); return { box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], sides: sidesOf(ring), wide: sidesOf(around) }; });
+  for (let i = 0; i < lead; i += 3) {
+    const t = [0, 1, 2].map((k) => [position[index[i + k] * 4] * UNIT + ox, position[index[i + k] * 4 + 2] * UNIT + oz] as [number, number]);
+    let left = [t];
+    if (holes.length && color.subarray(index[i] * 4, index[i] * 4 + 3).join() === name) for (const { box, sides, wide } of holes) {
+      if (t.every((p) => p[0] < box[0]) || t.every((p) => p[0] > box[2]) || t.every((p) => p[1] < box[1]) || t.every((p) => p[1] > box[3])) continue;
+      left = left.flatMap((piece) => {
+        const out: [number, number][][] = [];
+        let inside = piece;
+        for (const side of sides) { const off = half(inside, (p) => -side(p)); if (off.length > 2) out.push(off); inside = half(inside, side); }
+        return (inside.length > 2 ? out : [piece]).filter((o) => !o.every((p) => wide.every((side) => side(p) >= 0)));
+      });
+    }
+    if (left.length === 1 && left[0] === t) stay.push(index[i], index[i + 1], index[i + 2]); else pieces.push(...left.map((ring) => ({ colour: LINE, ring })));
+  }
+  for (const { colour, ring } of [...pieces, ...patches]) {
     const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
     // cut along the triangles of the ground, so that it lies on them
     for (let i = Math.floor(Math.min(...xs) / grid); i * grid < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...zs) / grid); j * grid < Math.max(...zs); j++) {
@@ -114,9 +137,7 @@ export function repaint(file: ArrayBuffer, tileSize: number, ix: number, iz: num
       }
     }
   }
-  let lead = 0;
-  while (lead < index.length && TOP.has(color.subarray(index[lead] * 4, index[lead] * 4 + 3).join())) lead += 3;
-  const all = [...index.subarray(0, lead), ...top, ...index.subarray(lead)], wide = first + known.size > 65535, bytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  const all = [...stay, ...top, ...index.subarray(lead)], wide = first + known.size > 65535, bytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
   const after = position.byteOffset + position.byteLength + color.byteLength, rest = index.byteOffset, next = old.structures.index.byteOffset;
   const parts = [new Uint8Array(file, 0, position.byteOffset), bytes(position), bytes(Int16Array.from(points)), bytes(color), bytes(Uint8Array.from(shades)), new Uint8Array(file, after, rest - after),
     bytes(wide ? Uint32Array.from(all) : Uint16Array.from({ length: Math.ceil(all.length / 2) * 2 }, (_, i) => all[i] ?? 0)), new Uint8Array(file, next)];

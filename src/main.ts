@@ -35,6 +35,7 @@ import type { Moment } from './sound/sound.ts';
 import { FULL, NORMAL, Speaker } from './sound/speaker.ts';
 import { Ambience } from './sound/surroundings.ts';
 import { SignPosts, type SignData } from './city/signPosts.ts';
+import { Crossings } from './city/crossings.ts';
 import { Signs } from './city/signs.ts';
 import { Birds } from './birds/flocks.ts';
 import { Plumage } from './birds/plumage.ts';
@@ -134,7 +135,7 @@ const file = async (name: string) => {
 };
 
 async function start() {
-  const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData, trackData, busData, signData] = await Promise.all([
+  const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData, trackData, busData, signData, crossingData] = await Promise.all([
     file('manifest.json').then((r) => r.json() as Promise<Manifest>),
     file('roads.bin').then((r) => r.arrayBuffer()),
     file('water.bin').then((r) => r.arrayBuffer()),
@@ -145,6 +146,7 @@ async function start() {
     file('tracks.json').then((r) => r.json() as Promise<TrackData>),
     file('buses.json').then((r) => r.json() as Promise<{ stops: number[] }>),
     file('signs.json').then((r) => r.json() as Promise<SignData>),
+    file('crossings.json').then((r) => r.json() as Promise<{ crossings: number[] }>),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), tracks = new Tracks(trackData), roads = new Roads(roadData, manifest.classes, terrain, water, tracks);
   const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit), markers = Array.from({ length: Math.max(...RULES.rounds.flat()) + MOST_ROOM }, () => new Marker());
@@ -174,7 +176,7 @@ async function start() {
   const people = new People(new Walks(lanes, surfaces, city.walls, water, limit, zones), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random), figures = new Figures(scene);
   traffic.people = people.onRoad;
   people.trams = trams.near;
-  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)));
+  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)), new Crossings(crossingData));
   // the churches that ring, each with a bell of its own
   speaker.place(([['se', 0.84], ['clerigos', 1.12], ['marques', 1], ['camara', 1.26]] as const).map(([id, pitch]) => ({ ...position(LANDMARKS.find((l) => l.id === id)!, manifest.origin), pitch })));
   const ambience = new Ambience(roads, water, (x, z, reach) => city.trees(x, z, reach));

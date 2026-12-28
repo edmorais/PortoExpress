@@ -1,24 +1,15 @@
 /**
- * Puts up the traffic signs, after the last step of the map: public/city/signs.json.
- *  - Stop and give-way signs, crossings and speed limits stand where OpenStreetMap has them (data/porto-signs.json, see fetch-signs.mjs).
+ * Puts up the traffic signs, the last step of the map: public/city/signs.json.
+ *  - Stop and give-way signs and speed limits stand where OpenStreetMap has them (data/porto-signs.json, see fetch-signs.mjs),
+ *    those of pedestrian crossings beside the stripes (crossings.ts), except at traffic lights.
  *  - No-entry and one-way signs and those before roundabouts follow from the streets.
  * There are fewer than in reality: only the first of several signs that would stand close together is put up.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { ground, lamps, limit, manifest, roads, terrain, tracks, walls, water } from '../tests/city.ts';
+import { Crossings } from '../src/city/crossings.ts';
 import { pack, type Sign, type SignKind } from '../src/city/signPosts.ts';
-
-interface Way { id: number; nodes: number[]; tags: Record<string, string> }
-const read = (name: string) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), 'utf8'));
-const real: { signs: { id: number; at: [number, number]; kind: string; tags: Record<string, string> }[]; speeds: Record<string, string> } = read('porto-signs');
-const osm: { nodes: Record<string, [number, number]>; ways: Way[] } = read('porto-roads');
-
-const [lat0, lon0] = (manifest as unknown as { origin: [number, number] }).origin;
-/** A place on the map: the same projection as in road_network.py. */
-function project([lat, lon]: [number, number]): [x: number, z: number] {
-  const rad = Math.PI / 180, radius = 6378137, l = (lon - lon0) * rad, b = Math.sin(l) * Math.cos(lat * rad);
-  return [0.5 * radius * Math.log((1 + b) / (1 - b)), -radius * (Math.atan(Math.tan(lat * rad) / Math.cos(l)) - lat0 * rad)];
-}
+import { kindOf, on, osm, real, street, toJunction, type Way } from './osm-streets.ts';
 
 /** Metres from the asphalt to the pole. */
 const KERB = 0.5;
@@ -26,7 +17,7 @@ const KERB = 0.5;
 const APART = 9, CROWD = 4;
 /** Metres between two signs that show the same to drivers in about the same direction. */
 const SAME: Record<SignKind, number> = { stop: 9, giveWay: 9, roundabout: 24, noEntry: 300, crossing: 420, speed: 320, oneWay: 600 };
-const { nodes: n, edges, kinds } = roads, kindOf = (e: number) => manifest.classes[kinds[e]];
+const { nodes: n, edges, kinds } = roads;
 
 const placed: Sign[] = [], refused: Record<string, number> = {};
 const no = (why: string) => { refused[why] = (refused[why] ?? 0) + 1; return false; };
@@ -73,36 +64,6 @@ function put(kind: SignKind, e: number, at: number, along: 1 | -1, value = 0, sh
 }
 
 // ---------------------------------------------------------------- signs that are on the map
-const on = new Map<number, [Way, number][]>(), arms = new Map<number, number>();
-for (const w of osm.ways) w.nodes.forEach((id, k) => {
-  const l = on.get(id);
-  if (l) l.push([w, k]); else on.set(id, [[w, k]]);
-  arms.set(id, (arms.get(id) ?? 0) + (k > 0 ? 1 : 0) + (k < w.nodes.length - 1 ? 1 : 0));
-});
-const places = new Map<number, [number, number]>(), place = (id: number) => { let p = places.get(id); if (!p) places.set(id, (p = project(osm.nodes[id]))); return p; };
-/** Metres from a point of a way to the next junction. */
-function toJunction(w: Way, k: number, step: 1 | -1): number {
-  let s = 0;
-  while (w.nodes[k + step] !== undefined) {
-    const [p, q] = [place(w.nodes[k]), place(w.nodes[k + step])];
-    s += Math.hypot(p[0] - q[0], p[1] - q[1]); k += step;
-    if (arms.get(w.nodes[k]) !== 2) return s;
-  }
-  return Infinity;
-}
-/** The street of the game at a point of a way: the piece, metres along it, and whether it goes the same way. */
-function street(w: Way, k: number, reach = 9): { e: number; at: number; same: 1 | -1 } | null {
-  const [x, z] = place(w.nodes[k]), p = place(w.nodes[Math.max(0, k - 1)]), q = place(w.nodes[Math.min(w.nodes.length - 1, k + 1)]), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, wx = (q[0] - p[0]) / l, wz = (q[1] - p[1]) / l;
-  let best: { e: number; at: number; same: 1 | -1 } | null = null, least = reach;
-  for (const e of roads.within(x - reach, z - reach, x + reach, z + reach)) {
-    if (roads.covered[e]) continue;
-    const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3, ex = n[b] - n[a], ez = n[b + 1] - n[a + 1], long = Math.hypot(ex, ez), same = (ex * wx + ez * wz) / (long || 1);
-    if (Math.abs(same) < 0.8) continue;
-    const t = Math.max(0, Math.min(1, ((x - n[a]) * ex + (z - n[a + 1]) * ez) / (long * long))), d = Math.hypot(x - n[a] - ex * t, z - n[a + 1] - ez * t) + (kindOf(e) === w.tags.highway.replace('_link', '') ? 0 : 2);
-    if (d < least) { least = d; best = { e, at: t * long, same: same > 0 ? 1 : -1 }; }
-  }
-  return best;
-}
 const flows = (e: number, along: 1 | -1) => roads.allows(e, edges[e * 2 + (along > 0 ? 0 : 1)]);
 
 for (const kind of ['stop', 'giveWay'] as const) for (const s of real.signs) {
@@ -147,11 +108,19 @@ for (const kind of ['noEntry', 'oneWay'] as const) for (const e of order) {
   before(kind, e, node, 3, false);
 }
 
-const quiet = (t: Record<string, string>) => t.crossing === 'traffic_signals' || t['crossing:signals'] === 'yes' || t['crossing:markings'] === 'no' || t.crossing === 'unmarked';
-for (const highway of ['primary', 'secondary', 'tertiary']) for (const s of real.signs) {
-  if (s.kind !== 'crossing' || quiet(s.tags)) continue;
-  const [w, k] = on.get(s.id)?.find(([o]) => o.tags.highway === highway) ?? [], at = w && street(w, k!);
-  if (at) for (const along of [1, -1] as const) if (flows(at.e, along)) put('crossing', at.e, at.at, along, 0, [2, 0, 4, 6, 8]);
+/** The piece of street that goes through a crossing, and metres along it. */
+function below({ x, z, dx, dz }: { x: number; z: number; dx: number; dz: number }): { e: number; at: number } | null {
+  let best: { e: number; at: number } | null = null, least = 1;
+  for (const e of roads.within(x - 2, z - 2, x + 2, z + 2)) {
+    const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3, ex = n[b] - n[a], ez = n[b + 1] - n[a + 1], long = Math.hypot(ex, ez) || 1, t = Math.max(0, Math.min(1, ((x - n[a]) * ex + (z - n[a + 1]) * ez) / (long * long))), d = Math.hypot(x - n[a] - ex * t, z - n[a + 1] - ez * t);
+    if (!roads.covered[e] && Math.abs(ex * dx + ez * dz) > 0.95 * long && d < least) { least = d; best = { e, at: t * long }; }
+  }
+  return best;
+}
+const { all: crossings } = new Crossings(JSON.parse(readFileSync(new URL('../public/city/crossings.json', import.meta.url), 'utf8')));
+for (const highway of ['primary', 'secondary', 'tertiary']) for (const c of crossings) {
+  const at = c.lights ? null : below(c);
+  if (at && kindOf(at.e) === highway) for (const along of [1, -1] as const) if (flows(at.e, along)) put('crossing', at.e, at.at, along, 0, [0.7, 1.7, 3, 4.5, 6].map((s) => s + c.long / 2));
 }
 
 const SPEEDS = new Set([20, 30, 40, 50, 60, 70, 80, 90, 100, 120]);

@@ -416,11 +416,19 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 **Traffic signs**
 
-- **Which ones (`tools/signs.ts`):** stop, give way, no entry, one-way street, pedestrian crossing, roundabout and speed limit, drawn like the Portuguese ones. Stop and give-way signs and crossings come from OpenStreetMap (`data/porto-signs.json`). The others follow from the one-way streets, roundabouts and speed limits.
-- **Not too many:** about 2,400 in the whole city. Signs of the same kind keep far apart, and never more than a few stand in one place.
+- **Which ones (`tools/signs.ts`):** stop, give way, no entry, one-way street, pedestrian crossing, roundabout and speed limit, drawn like the Portuguese ones. Stop and give-way signs come from OpenStreetMap (`data/porto-signs.json`), and those of crossings stand beside the stripes. The others follow from the one-way streets, roundabouts and speed limits.
+- **Not too many:** about 2,300 in the whole city. Signs of the same kind keep far apart, and never more than a few stand in one place.
 - **Where they stand:** on the pavement at the right-hand side, facing the drivers, away from doors, lamp posts, bus stops and tracks. They are solid, like the lamp posts.
 - **Checked by a test:** `tests/signs.test.ts` looks at every sign: on the ground, beside its street, turned the right way, and saying what is true for that street.
-- **Left out:** the painted stripes of the crossings, and signs with words or numbers of roads.
+- **Left out:** signs with words or numbers of roads.
+
+**Pedestrian crossings**
+
+- **Where they are:** about 4,200 crossings with white stripes, at the places OpenStreetMap has them. Where it does not say whether a crossing has stripes, only the larger streets get them, which is a guess.
+- **How they fit (`tools/crossings.ts`):** the streets of the game were straightened, so each crossing moves along its street, 60 cm on average, until there is pavement at both ends. The stripes reach from kerb to kerb, and the other lines of the road stop before them.
+- **Nobody parks there:** almost 600 parked cars would have stood on the stripes or right beside them.
+- **Left out:** crossings on bridges, in sharp bends and in the middle of junctions. People still cross at the corners as before, not only on the stripes, and cars do not stop for somebody who waits there.
+- **Checked by a test:** `tests/crossings.test.ts` looks at every crossing.
 
 **Birds**
 
