@@ -120,8 +120,10 @@ function foot(x: number, z: number, near?: number) {
   const y = terrain.at(x, z);
   if (water.at(x, z) || limit.distance(x, z) > OUTSIDE && !limit.inside(x, z)) return null;
   if (near !== undefined && Math.abs(near - y) > 0.6) return null;
-  return Math.abs(ground.surface(x, z, y + 2.5) - y) < 0.35 ? y : null;
+  return open(x, z, y) ? y : null;
 }
+/** Whether the ground is what one sees here, and not a bank or a raised road on it, or a hole. */
+function open(x: number, z: number, y = terrain.at(x, z)) { return Math.abs(ground.surface(x, z, y + 2.5) - y) < 0.35; }
 
 /** The size a form gets in a place: as wished, or as large as fits. If even the smallest is too wide, another form. */
 function sized(kind: number, form: number, size: number, room: number): [form: number, size: number] {
@@ -186,12 +188,13 @@ const isMapped = (x: number, z: number, d = 4) => [-1, 0, 1].some((i) => [-1, 0,
 
 // the trees of OpenStreetMap stay where they are, but not where the city has counted, and beside streets only those that are really there
 const before: Tree[] = [];
-let all = 0;
+let all = 0, buried = 0;
 for (const [ix, iz, { trees }] of tiles) for (let i = 0; i < trees.length; i += 4) {
   const t = { x: (ix + 0.5) * tileSize + trees[i] * UNIT, y: trees[i + 1] * UNIT, z: (iz + 0.5) * tileSize + trees[i + 2] * UNIT, code: trees[i + 3] };
   all++;
   if (countedNear(t.x, t.z, 4) || (sortAt(t.x, t.z) !== BARE && countedNear(t.x, t.z) > 1)) continue;
   const y = t.y + 0.1, beside = road(t.x, t.z, y);
+  if (!open(t.x, t.z)) { buried++; continue; } // in the bank of a raised road, or where the ground is open
   if ((t.code & 3) !== BUSH && beside.gap < STREET + 1) {
     const [low, high] = free(t.x, t.z, y);
     if (low < PASS || high < HOUSE || (!isMapped(t.x, t.z) && walls.firstHit(beside.x, beside.z, t.x, t.z, y + 0.4) === 1)) continue;
@@ -257,6 +260,13 @@ function formAt(x: number, z: number, kind: number) {
 /** Old and young trees stand together, but some groups are older than others. */
 const ageAt = (x: number, z: number) => Math.max(0, Math.min(1, 0.72 * chance(x, z, 31) + 0.55 * drift(x, z, 70, 32) - 0.12));
 
+/** Nothing grows between the platforms of a station, where the trains are. */
+const platforms = manifest.landmarks.filter((l) => l.name.endsWith('platforms')).map((l) => l.outline), TRACKS = 9;
+const byTracks = (x: number, z: number) => platforms.some((o) => o.some((ax, i) => {
+  if (i % 2) return false;
+  const az = o[i + 1], j = (i + 2) % o.length, ex = o[j] - ax, ez = o[j + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(ax + ex * t - x, az + ez * t - z) < TRACKS;
+}));
 for (const [ix, iz] of tiles) for (let i = 0; i < tileSize / GRID; i++) for (let j = 0; j < tileSize / GRID; j++) {
   const cx = ix * tileSize + (i + 0.5) * GRID, cz = iz * tileSize + (j + 0.5) * GRID, x = cx + (chance(cx, cz, 41) - 0.5) * GRID, z = cz + (chance(cx, cz, 42) - 0.5) * GRID, sort = sortAt(x, z);
   if (sort >= TAKEN || (sort !== BARE && countedNear(x, z) > 1)) continue;
@@ -267,7 +277,7 @@ for (const [ix, iz] of tiles) for (let i = 0; i < tileSize / GRID; i++) for (let
   const bush = sort !== WOOD && chance(cx, cz, 45) < (sort === BARE ? 0.4 : 0.22);
   if (near(x, z, bush ? apart * 1.15 : apart, bush)) continue;
   const y = foot(x, z), beside = y === null ? null : road(x, z, y);
-  if (y === null || !beside || beside.gap < LAWN_ROAD || (beside.gap < AWAY && walls.firstHit(beside.x, beside.z, x, z, y + 0.4) === 1) || (sort === BARE && inLandmark(x, z))) continue;
+  if (y === null || !beside || beside.gap < LAWN_ROAD || (beside.gap < AWAY && walls.firstHit(beside.x, beside.z, x, z, y + 0.4) === 1) || (sort === BARE && (inLandmark(x, z) || byTracks(x, z)))) continue;
   const [low, high] = free(x, z, y);
   if (low < (bush ? 1.1 : 1.4) || high < (bush ? 1.3 : 2)) continue;
   const kind = bush ? BUSH : chance(cx, cz, 46) < (sort === WOOD ? 0.32 : x < COAST ? 0.35 : 0.08) ? PINE : ROUND;
@@ -299,5 +309,5 @@ for (const tile of manifest.tiles) {
   tile[2] = out.length;
 }
 writeFileSync(new URL('manifest.json', folder), JSON.stringify({ ...manifest, planted: true }));
-console.log(`trees: ${planted.length}: ${before.length} of ${all} from OpenStreetMap (${smaller} made smaller to fit),`, Object.entries(report).map(([k, v]) => `${v} ${k}`).join(', '), `| of the counted ones ${moved} moved a little, ${left} found no place`);
+console.log(`trees: ${planted.length}: ${before.length} of ${all} from OpenStreetMap (${smaller} made smaller to fit, ${buried} left out in banks),`, Object.entries(report).map(([k, v]) => `${v} ${k}`).join(', '), `| of the counted ones ${moved} moved a little, ${left} found no place`);
 process.exit();

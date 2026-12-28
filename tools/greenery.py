@@ -3,7 +3,7 @@
 Parks become painted ground, trees a list of points for the game to draw, and walls and fences solid shapes.
 """
 import json, math, os
-from collections import defaultdict
+from collections import Counter, defaultdict
 import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
@@ -33,6 +33,7 @@ CAP = '#e3dccd'
 SPACE = .3            # between a pavement and a wall
 PUSH = 2.6            # walls that stand on a road are moved aside by this much at most
 GAP = 1.1             # half the opening where a path crosses
+LEAST, ALONE = 1.5, 4.0   # shorter ones are left out, and what a road leaves of a longer one if it stands by itself
 
 
 class Mask:
@@ -67,6 +68,31 @@ class Mask:
 
     def at(self, x, z):
         return self.v[self.index(np.asarray(x, float), np.asarray(z, float))]
+
+
+class Fronts:
+    """The walls of houses near the ground, from upright() in export_map.py. A garden wall needs no piece where one stands."""
+
+    def __init__(self, walls, reach=.6, cell=4):
+        self.reach, self.cell, self.cells = reach, cell, defaultdict(list)
+        for w in walls.tolist():
+            if math.dist(w[:2], w[2:4]) > .3:
+                (x0, x1), (z0, z1) = (sorted((w[i], w[i + 2])) for i in (0, 1))
+                for i in range(int((x0 - reach) // cell), int((x1 + reach) // cell) + 1):
+                    for j in range(int((z0 - reach) // cell), int((z1 + reach) // cell) + 1):
+                        self.cells[i, j].append(w)
+
+    def along(self, x, z, way, y):
+        """The nearest point of one that runs right beside a point in this direction, or None. y: the height of the ground."""
+        best, to = self.reach, None
+        for x0, z0, x1, z1, bottom, top in self.cells.get((int(x // self.cell), int(z // self.cell)), ()):
+            l = math.hypot(x1 - x0, z1 - z0)
+            dx, dz = (x1 - x0) / l, (z1 - z0) / l
+            s = (x - x0) * dx + (z - z0) * dz
+            off = abs((x - x0) * dz - (z - z0) * dx)
+            if -.05 < s < l + .05 and off < best and abs(dx * way[0] + dz * way[1]) > .985 and bottom < y + .8 and top > y + 1:
+                best, to = off, (x0 + dx * s, z0 + dz * s)
+        return to
 
 
 def rings(lines):
@@ -200,7 +226,7 @@ class Greenery:
         code = sort + 4 * (size * 15.99).astype(int).clip(0, 15) + 64 * rng.integers(0, 16, len(x))
         return np.stack([x, terrain.many(x, z) - .1, z, code], 1)
 
-    def fences(self, net, terrain, roads, buildings, paths, water):
+    def fences(self, net, terrain, roads, buildings, fronts, paths, water):
         """Triangles (as in RoadSheets, with a light code) and solid walls of everything that encloses land."""
         out, solid, self.length = [], [], defaultdict(float)
         cross = defaultdict(list)
@@ -208,6 +234,7 @@ class Greenery:
             for a, b in zip(line, line[1:]):
                 for k in {(int(min(a[0], b[0]) // 20) + i, int(min(a[1], b[1]) // 20) + j) for i in range(int(abs(a[0] - b[0]) // 20) + 2) for j in range(int(abs(a[1] - b[1]) // 20) + 2)}:
                     cross[k].append((a, b))
+        meet = Counter((round(x, 1), round(z, 1)) for _, _, line in self.barriers for x, z in (line[0], line[-1]))
         for kind, tags, line in self.barriers:
             high, thick, colour = BARRIERS[kind]
             try:
@@ -221,18 +248,50 @@ class Greenery:
             spots.append((line[-1], True))
             p = np.array([s[0] for s in spots])
             near, hidden = roads.at(p[:, 0], p[:, 1]), buildings.at(p[:, 0], p[:, 1]) | water.at(p[:, 0], p[:, 1])
-            run = []
-            for i, (q, corner) in enumerate(spots):
+            wet, inside = water.at(p[:, 0], p[:, 1]), buildings.at(p[:, 0], p[:, 1])
+            ways, place, house = [], [], []
+            for i, (q, _) in enumerate(spots):   # where each spot ends up, and whether that is along the front of a house
                 a, b = spots[max(0, i - 1)][0], spots[min(len(spots) - 1, i + 1)][0]
                 l = math.dist(a, b) or 1
-                along = (b[0] - a[0]) / l, (b[1] - a[1]) / l
-                spot = None if hidden[i] else self.aside(net, *q, along) if near[i] else q
-                if spot and self.gate(cross, *spot, along):
+                ways.append(((b[0] - a[0]) / l, (b[1] - a[1]) / l))
+                place.append(q if hidden[i] or not near[i] else self.aside(net, *q, ways[i]))
+                house.append(thick < .5 and bool(place[i]) and not wet[i] and bool(fronts.along(*place[i], ways[i], terrain.at(*place[i]))))
+                if place[i] and place[i] != q and buildings.at([place[i][0]], [place[i][1]])[0]:
+                    inside[i] = True
+            hidden = hidden | inside | np.array(house)
+            def to_house(q, j):
+                """The end of a piece that stops at a house: q is its last point, and spot j is behind the house wall or beside it."""
+                if not 0 <= j < len(spots) or not hidden[j] or wet[j] or not place[j] or near[j] and not house[j]:
+                    return []
+                r = place[j]
+                if not house[j]:
+                    return [(r, True)] if math.dist(q, r) > .1 else []
+                l = math.dist(q, r) or 1
+                way, y, lo, hi, front = ((r[0] - q[0]) / l, (r[1] - q[1]) / l), terrain.at(*r), 0, 1, None
+                if abs(way[0] * ways[j][0] + way[1] * ways[j][1]) < .985:
+                    way = ways[j]
+                for _ in range(6):
+                    m = (lo + hi) / 2
+                    f = fronts.along(q[0] + (r[0] - q[0]) * m, q[1] + (r[1] - q[1]) * m, way, y)
+                    lo, hi, front = (lo, m, f) if f else (m, hi, front)
+                front, r = front or fronts.along(*r, way, y), (q[0] + (r[0] - q[0]) * hi, q[1] + (r[1] - q[1]) * hi)
+                end = [(r, True)] if math.dist(q, r) > .1 else []
+                return end + [(front, True)] if front and math.dist(end[0][0] if end else q, front) > .1 else end   # round the corner, up to the house
+            corners = [meet[round(x, 1), round(z, 1)] > 1 for x, z in (line[0], line[-1])]   # another one begins there
+            run, since = [], 0
+            for i, (q, corner) in enumerate(spots):
+                spot = None if hidden[i] else place[i]
+                if spot and self.gate(cross, *spot, ways[i]):
                     spot = None
                 if spot:
+                    since = since if run else i
                     run.append((spot, corner))
                 if run and (not spot or i == len(spots) - 1):
-                    self.build(out, solid, terrain, thin(run), kind, high, thick, colour)
+                    until = since + len(run)
+                    ends = [corners[0] if since == 0 else hidden[since - 1], corners[1] if until == len(spots) else hidden[until]]
+                    whole = since == 0 and until == len(spots)
+                    run = to_house(run[0][0], since - 1)[::-1] + run + to_house(run[-1][0], until)
+                    self.build(out, solid, terrain, thin(run), kind, high, thick, colour, LEAST if whole or any(ends) else ALONE, joined=ends)
                     run = []
         return out, solid
 
@@ -271,15 +330,29 @@ class Greenery:
                 return True
         return False
 
-    def build(self, out, solid, terrain, line, kind, high, thick, colour, least=1.5, guard=0):
-        """guard: it is also at least a metre higher than the ground this far away, so that no car can jump over from a bank."""
+    def build(self, out, solid, terrain, line, kind, high, thick, colour, least=LEAST, guard=0, joined=(False, False)):
+        """guard: it is also at least a metre higher than the ground this far away, so that no car can jump over from a bank.
+        joined: whether something else is at its ends. Then it goes on for half its thickness, which closes the corner."""
         if len(line) < 2 or sum(math.dist(a, b) for a, b in zip(line, line[1:])) < least:
             return
+        r = thick / 2
+        line = [tuple(p) for p in line]
+        for (i, j), more in zip(((0, 1), (-1, -2)), joined):
+            if more and kind != 'fence':
+                l = math.dist(line[i], line[j]) or 1
+                line[i] = tuple(p + (p - q) / l * r for p, q in zip(line[i], line[j]))
         points = [line[0]]
         for a, b in zip(line, line[1:]):   # short enough to follow the ground
             n = max(1, math.ceil(math.dist(a, b) / 7))
             points += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
+        points = [p for p, q in zip(points, [None] + points) if q is None or math.dist(p, q) > .05]
+        if len(points) < 2:
+            return
         p = np.array(points)
+        d = np.diff(p, axis=0)
+        n = np.stack([-d[:, 1], d[:, 0]], 1) / np.hypot(*d.T)[:, None]
+        n0, n1 = np.vstack([n[:1], n]), np.vstack([n, n[-1:]])
+        side = ((n0 + n1) / np.maximum(.3, 1 + (n0 * n1).sum(1))[:, None] * r).tolist()   # pieces that meet share their corners
         g = terrain.many(p[:, 0], p[:, 1])
         more = np.zeros(len(p))
         for v in np.arange(8) * math.pi / 4 if guard else ():
@@ -287,14 +360,9 @@ class Greenery:
         g, more = g.tolist(), more.round(2).tolist()
         def quad(a, b, c, d, colour, light=255):
             out.extend([((a, b, c), colour, light), ((a, c, d), colour, light)])
-        r = thick / 2
-        for i, ((x0, z0), (x1, z1)) in enumerate(zip(points, points[1:])):
-            l = math.dist((x0, z0), (x1, z1))
-            if l < .05:
-                continue
-            self.length[kind] += l
-            nx, nz = -(z1 - z0) / l * r, (x1 - x0) / l * r
-            at = lambda k, s, h: ((x0, x1)[k] + nx * s, g[i + k] + h + (more[i + k] if h > 1 else 0), (z0, z1)[k] + nz * s)
+        for i in range(len(points) - 1):
+            self.length[kind] += math.dist(points[i], points[i + 1])
+            at = lambda k, s, h: (points[i + k][0] + side[i + k][0] * s, g[i + k] + h + (more[i + k] if h > 1 else 0), points[i + k][1] + side[i + k][1] * s)
             if kind == 'fence':
                 quad(at(0, 0, -.2), at(1, 0, -.2), at(1, 0, high - .09), at(0, 0, high - .09), colour, FENCE)
                 quad(at(0, 0, high - .09), at(1, 0, high - .09), at(1, 0, high), at(0, 0, high), colour)   # top rail

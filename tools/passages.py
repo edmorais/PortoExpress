@@ -5,6 +5,7 @@ from collections import defaultdict
 import numpy as np
 
 HEAD, HIGH_HEAD = 4.0, 4.6    # height of a passage, and on main streets
+LAP = .06                     # its walls reach this far above the ceiling: the game draws level pieces 2.5 cm higher (src/city/materials.ts)
 OVER = .6                     # a building keeps its roof if this much is left above the passage
 SIDE = .45                    # room beside the asphalt. Less than ROOM in export_map.py, or buildings that were moved aside would be cut
 CAR = 1.0                     # walls closer than this to the middle of a road are in the way
@@ -439,7 +440,7 @@ class Passages:
                 for k in range(steps):
                     f, g = (u + (v - u) * i / steps for i in (k, k + 1))
                     p, q = at(f), at(g)
-                    low, high = [box.level(*r) - .6 for r in (p, q)], [box.level(*r) + box.head for r in (p, q)]
+                    low, high = [box.level(*r) - .6 for r in (p, q)], [box.level(*r) + box.head + LAP for r in (p, q)]
                     if not closed:   # up to the roof, measured just inside
                         near = lambda r, w: (r[0] + (w[0] - r[0]) * .02, r[1] + (w[1] - r[1]) * .02)
                         roofs = [building.roof(*near(p, q)), building.roof(*near(q, p))]

@@ -120,8 +120,9 @@ farLandMaterial.customProgramCacheKey = () => 'far';
 /**
  * Concrete and asphalt of raised roads and tunnels. The fourth colour value says how a surface is lit:
  * 1 by the sun and sky, 0.5 by the lamps of a tunnel, 0 for a lamp itself. See tools/road_sheets.py.
+ * Roads lie a touch behind walls, or their edges would show through these as broken lines, but before terrainShape.
  */
-const structure = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), /* glsl */ `
+const structure = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 }), /* glsl */ `
   diffuseColor.rgb *= worn(spots(vLocal.xz + vLocal.y * 0.75, 32.0));
 `);
 const grain = structure.onBeforeCompile;
@@ -134,10 +135,11 @@ structure.onBeforeCompile = (shader, renderer) => {
   }`);
 };
 const structured = structure.onBeforeCompile;
-/** The same for walls, posts and frames. The offset that puts ramps above the ground would pull these through corners. */
+/** The same for walls, posts and frames. */
 const upright = structure.clone();
 upright.onBeforeCompile = structured;
 upright.polygonOffsetFactor = 0;
+upright.polygonOffsetUnits = -4;
 /** Fences: upright bars with gaps between them, which blur into a thin veil further away. */
 const bars = upright.clone();
 bars.onBeforeCompile = (shader, renderer) => {
@@ -180,7 +182,7 @@ railings.onBeforeCompile = (shader) => {
 };
 /** Lines painted on the roads, always just in front of the asphalt. */
 const lines = structure.clone();
-lines.polygonOffsetFactor = -2;
+lines.polygonOffsetFactor = -0.5;
 lines.polygonOffsetUnits = -16;
 // Level pieces lie 2.5 cm higher than they should: some have the height of the painted ground, and every point is rounded.
 structure.onBeforeCompile = lines.onBeforeCompile = (shader, renderer) => {
@@ -221,7 +223,8 @@ export const structureMaterials = [structure, upright, bars, lines, inside, land
 export function smoothFences(antialias: boolean) { for (const m of [bars, railings]) if (m.alphaToCoverage !== antialias) { m.alphaToCoverage = antialias; m.needsUpdate = true; } }
 
 // everything in the city has the light of light.ts. Fences and railings have no shadows on them: they would stand in their own
-for (const m of [groundMaterial, landMaterial, structure, upright, lines, inside]) cartoon(m, 'vec2(1.0)', true, true);
+for (const m of [groundMaterial, landMaterial]) cartoon(m, 'vec2(1.0)', true, true, 0.2);
+for (const m of [structure, upright, lines, inside]) cartoon(m, 'vec2(1.0)', true, true);
 cartoon(landmark);
 cartoon(bars, 'vec2(1.0)', false);
 cartoon(railings, 'vec2(1.0)', false);

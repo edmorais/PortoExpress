@@ -399,6 +399,27 @@ def leave(line, base, s_join, closed, tunnels=()):
     return g, s0 - LEAD, at, p, half
 
 
+def bring(l, at_end, p):
+    """Moves the beginning or the end of a line to a point. The rest of it follows less and less, and its other end stays."""
+    shift = p - l.x[-1 if at_end else 0]
+    left = np.maximum(0, 1 - (l.long - l.u if at_end else l.u) / min(l.long, max(40.0, 6 * math.hypot(*shift))))[:, None]
+    l.x = l.x + shift * left * left * (3 - 2 * left)
+
+
+def meet(all_lines):
+    """Makes lines begin and end exactly on the roads they belong to. These may have moved after a line was joined to them,
+    and if both put the same node into different places, the road folds back on itself there."""
+    on = defaultdict(list)
+    for l in all_lines:
+        for s, k in [*zip(l.s[1:-1], l.keys[1:-1]), *l.extra]:
+            on[k].append((l, float(s)))
+    for l in sorted(all_lines, key=lambda l: (not l.main, -l.long)):
+        for at_end in (False, True):
+            there = [(o.main, o.long, o.at(s)) for o, s in on[l.keys[-1 if at_end else 0]] if o is not l]
+            if there:
+                bring(l, at_end, max(there, key=lambda t: t[:2])[2])
+
+
 def rebuild(l, base, at_end, g, s_node, at, p, half, node):
     """Replaces the beginning of a line, or its end, by points beside another one."""
     o, b = (turned(l), turned(base)) if at_end else (l, base)
@@ -497,9 +518,7 @@ def tidy(ways, place, river_bridges=()):
             got = leave(l, base, s_join, shut, under)
         if not got:   # it still ends in the middle of the road, which may have moved
             report['as they were'].append(tuple(round(v) for v in place[str(key)]))
-            shift = base.at(s_join) - l.x[-1 if at_end else 0]
-            fade = np.maximum(0, 1 - (l.long - l.u if at_end else l.u) / max(40.0, 6 * math.hypot(*shift)))[:, None]
-            l.x = l.x + shift * fade
+            bring(l, at_end, base.at(s_join))
             return
         report['joined'] += 1
         s_real = base.long - got[1] if at_end else got[1]
@@ -525,6 +544,7 @@ def tidy(ways, place, river_bridges=()):
                 attach(l, at_end)
             l.done = True
             todo.remove(l)
+    meet(all_lines)
     write(all_lines, ways, place, needed)
     for w in ways:   # the turns between the two directions at the edge of the map come along
         if str(w['id']).startswith('turn'):

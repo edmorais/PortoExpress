@@ -541,6 +541,8 @@ def platforms():
                 m.box(u + 2.2, u + 2.4, .9, 1.3, mid - .4, mid + .4, IRON); m.box(u + 4, u + 4.2, .9, 1.3, mid - .4, mid + .4, IRON)
             elif j % 3 == 2:
                 m.box(u + 2, u + 4, 3.5, 4.2, mid - .1, mid + .1, '#27456b')
+                for s in (u + 2.3, u + 3.7):   # it hangs from the roof
+                    m.box(s - .03, s + .03, 4.2, 4.72, mid - .03, mid + .03, IRON)
 
     def way(p, q, wide, step):
         """A straight way above the ground: its left and right side, and the places of its posts, which stop cars."""

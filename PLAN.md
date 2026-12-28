@@ -366,7 +366,7 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 - **Empty lots:** where a street front was open, there is now a garden wall or a low wall with railings, from house to house (`tools/lots.ts`). Long ones have gates, and bushes and trees grow behind the walls of deep lots. Within 2.7 km of Aliados every open lot is closed, and further out those in rows of houses.
 - **Nowhere to fall:** the build looks along every edge that a car can reach, on quays, raised roads, cuttings and steep banks (`tools/drops.ts`). Where the ground drops by more than half a metre there is a concrete barrier, or an iron railing at the water, and narrow cracks are covered.
-- **How it is built:** `tools/finish-map.ts` adds all this to the finished tiles after Blender, as the last step of `npm run map`. It looks again until nothing is left to close. Everything it adds takes about 13 MB.
+- **How it is built:** `tools/finish-map.ts` adds all this to the finished tiles after Blender, near the end of `npm run map`. It looks again until nothing is left to close. Everything it adds takes about 13 MB.
 - **Straighter streets:** the lines of OpenStreetMap were drawn by hand, so many streets had small zigzags. Their points now move sideways by up to 80 cm until a street only bends where it really does, and bends are round (`tools/street_lines.py`). Real corners stay, and near bridges, tunnels and motorways points hardly move, because roads and walls share the room there.
 - **Even sides:** the ground is now level with the road up to about 3 m outside the asphalt, not only between the kerbs, except where a cliff or a road at another height begins. Pavements reach the houses where the gap is less than about 2 m, or 5 m in the inner city, so no ragged strip of bare ground is left.
 - **Room between the houses:** in OpenStreetMap a street is only a line, and all streets of a class used to have the same width, so houses stood in the asphalt along 65 km of streets. Now each street gets its place and its width from the houses beside it (`tools/street_room.py`). A street that runs too close to one side moves over by up to 3.6 m, slowly along its length. About 8,000 buildings that stuck out moved back to the line of their neighbours, by up to 4 m. Where houses really stand close together the asphalt gets narrower, down to 3.2 m, so there is always some pavement. Now about 1.3 km are left, nearly all in back lanes.
@@ -384,6 +384,21 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **Solid:** trunks stop the car like lamp posts do. People walk around them.
 - **Speed:** trees are drawn in quarters of a tile, so that most of those behind the camera cost nothing. On the RTX 3060 laptop card all trees together take at most 0.4 ms per frame. On built-in Intel graphics they take 1 to 2 ms, about 1 ms more than before.
 - **Checked by tests:** `tests/greenery.test.ts` compares every tree beside a street with the two lists, measures its room, counts the shapes, and drives into 400 of them.
+
+**Small flaws, everywhere**
+
+- **How they were found:** several hundred pictures from all over the city, at street level and from above, and measurements of every square: the ground seen from above in pixels of 10 cm, everything built that touches nothing else, pictures of what lies behind holes, and pixels that change when nothing moves.
+- **Scraps in the asphalt:** streets are painted one over the other, so thin strips and specks of pavement, cycle path or bare land were left between them, about 21 km in all. `tools/ground-patches.ts` paints over them after Blender. It also removes thin strips of asphalt in pavements. Even strips of 30 cm or more that divide a road stay, and so do small islands with a tree.
+- **Lines on raised roads:** here and there the asphalt covered its own painted lines, which then had notches. The same tool lays those lines on the asphalt.
+- **Bridges and overpasses:** their roads were drawn a touch nearer than they are, so the edge showed through the wall beside it as a broken black line. They now lie a touch behind it (`structure` in `src/city/materials.ts`).
+- **Tunnels:** the walls now reach a little above the ceiling. There was a line of daylight between them. Ceilings no longer get specks of ink where their pieces meet.
+- **Motorways:** where lines met at a junction, some were moved to different places. On the VCI a line folded back over itself, with a stub of barrier in the lane. Now every line ends exactly on the road it belongs to (`meet` in `tools/motorways.py`).
+- **Garden walls:** the pieces of a wall share their corners, so no daylight shows between them. What a road leaves of a wall is only kept if it is at least 4 m long or joined to something.
+- **Walls beside houses:** a garden wall that runs along the front of a house stops there, instead of sticking out of it by a hand's breadth, and one that ends at a house now touches it. This also holds for walls that make way for a road (`Fronts` in `tools/greenery.py`).
+- **Shadows:** in shaded streets a thin line of sunlight ran along the foot of every house. The ground now has a margin of its own (`margin` in `src/city/light.ts`), and the line is gone, except for a few dots on the lowest graphics level.
+- **Trees and boards:** trees that stood deep in the bank of a raised road are gone, and the notice boards at Campanhã station hang from the roof instead of floating. No trees grow on the tracks between the platforms any more.
+- **Left as it is:** a few walls of houses in the asphalt of back lanes, and small steps between two carriageways of different heights.
+- **Checked by a test:** `tests/flaws.test.ts` looks for all of these over the whole city.
 
 **Four cameras**
 

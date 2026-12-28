@@ -99,14 +99,14 @@ float sunlit() {
   #ifdef SHADOWMAP_TYPE_PCF
     vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
     if (min(c.x, c.y) < 0.0 || max(max(c.x, c.y), c.z) > 1.0) return 1.0;
-    c.z += s.shadowBias;
+    c.z += s.shadowBias * MARGIN;
     vec2 t = 1.0 / s.shadowMapSize;
     float sum = 0.0;
     #define TAP(x, y) sum += texture(directionalShadowMap[0], c + vec3(vec2(x, y) * t, 0.0));
     TAP(-2.1, -0.9) TAP(-0.7, -2.1) TAP(0.9, -1.7) TAP(2.1, -0.4) TAP(1.9, 1.2) TAP(0.4, 2.2) TAP(-1.2, 1.7) TAP(0.0, 0.0)
     return sum * 0.125;
   #else
-    return getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[0]);
+    return getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity, s.shadowBias * MARGIN, s.shadowRadius, vDirectionalShadowCoord[0]);
   #endif
 }
 #endif
@@ -130,17 +130,27 @@ export function vivid(c: Color) {
   return c.setRGB(more(c.r), more(c.g), more(c.b));
 }
 
+/** Roads, and the ceilings above them, but not the lamps there (fourth colour value 0). */
+const LEVEL = /* glsl */ `
+  float level = dot(normal, hemisphereLights[0].direction);
+  gl_FragColor.a = 1.0 - inked * step(0.8, level);
+  #ifdef USE_COLOR_ALPHA
+  if (level < -0.8 && vColor.a > 0.25) gl_FragColor.a = 1.0 - inked * 0.6; // lines where they meet the walls, but not at their seams
+  #endif`;
+
 /**
  * Gives a Lambert material this light. reach: how much light of street lamps and of headlights gets to a point (GLSL).
- * ground: whether it tells the ink lines, with alpha 0, which of its surfaces one can drive on.
+ * ground: whether it tells the ink lines, with alpha 0, which of its surfaces are roads or ceilings.
+ * margin: a shadow begins this much of the usual distance behind what throws it. Something that throws none itself can have
+ * little, and then no light shows at the foot of walls. Anything else would get stripes where the sun only grazes it.
  */
-export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true, ground = false) {
+export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true, ground = false, margin = 1) {
   const before = material.onBeforeCompile, own = Object.hasOwn(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null, name = own ? '' : before.toString();
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, light);
     const lit = night && reach !== '';
-    const top = `${lit ? '#define NIGHT\n' : ''}${shadows ? '' : '#define NO_SHADOW\n'}`;
+    const top = `${lit ? '#define NIGHT\n' : ''}${shadows ? '' : '#define NO_SHADOW\n'}#define MARGIN ${margin.toFixed(2)}\n`;
     shader.vertexShader = top + shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\n  #ifdef USE_COLOR_ALPHA\n  vColor.rgb = ${VIVID('vColor.rgb')};\n  #endif`);
     if (lit) shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec3 poolsAt;\nvarying vec2 vPool;')
@@ -157,9 +167,9 @@ export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true,
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = sqrt(gl_FragColor.rgb);')
       .replace('#include <fog_fragment>', /* glsl */ `
   float away = clamp((vFogDepth - hazeReach.x) * hazeReach.y, 0.0, 1.0);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, away * (2.0 - away) * hazeReach.z);${ground ? '\n  gl_FragColor.a = 1.0 - inked * step(0.8, dot(normal, hemisphereLights[0].direction));' : ''}`);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, away * (2.0 - away) * hazeReach.z);${ground ? LEVEL : ''}`);
   };
-  material.customProgramCacheKey = () => `cartoon ${night} ${ground} ${reach} ${own?.call(material) ?? name}`;
+  material.customProgramCacheKey = () => `cartoon ${night} ${ground} ${margin} ${reach} ${own?.call(material) ?? name}`;
   dressed.push(material);
   material.needsUpdate = true;
   return material;

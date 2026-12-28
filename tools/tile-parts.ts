@@ -3,7 +3,7 @@ import { CELL, UNIT, parseTile } from '../src/city/tileFormat.ts';
 
 export type Point = [x: number, y: number, z: number];
 /** light: the fourth colour value, such as FENCE. */
-export interface Triangle { corners: [Point, Point, Point]; colour: string; light: number }
+export interface Triangle { corners: [Point, Point, Point]; colour: string | number[]; light: number }
 /** What stops the car: from x0, z0 to x1, z1, and from bottom to top. */
 export type Wall = [x0: number, z0: number, x1: number, z1: number, bottom: number, top: number];
 export interface Extra { triangles: Triangle[]; walls: Wall[]; trees: [x: number, y: number, z: number, code: number][] }
@@ -21,7 +21,8 @@ export function cellsOf([x0, z0, x1, z1]: Wall): Set<number> {
   return out;
 }
 
-export function extend(file: ArrayBuffer, tileSize: number, ix: number, iz: number, { triangles, walls, trees }: Extra): Uint8Array {
+/** without: where shapes begin in the index of the structures that are left out. */
+export function extend(file: ArrayBuffer, tileSize: number, ix: number, iz: number, { triangles, walls, trees }: Extra, without = new Set<number>()): Uint8Array {
   const old = parseTile(file, tileSize), head = new Uint8Array(file.slice(0, 112)), u = new Uint32Array(head.buffer), f = new Float32Array(head.buffer);
   const ox = (ix + 0.5) * tileSize, oz = (iz + 0.5) * tileSize, cells = tileSize / CELL;
   const bytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -30,11 +31,11 @@ export function extend(file: ArrayBuffer, tileSize: number, ix: number, iz: numb
   // shapes: corners that are the same are stored once
   const position: number[] = [], color: number[] = [], index: number[] = [], known = new Map<string, number>(), first = u[7];
   for (const { corners, colour, light } of triangles) for (const [x, y, z] of corners) {
-    const p = [near(x - ox), near(y), near(z - oz), 0], c = [...linear(colour), light], id = `${p} ${c}`;
+    const p = [near(x - ox), near(y), near(z - oz), 0], c = [...(typeof colour === 'string' ? linear(colour) : colour), light], id = `${p} ${c}`;
     if (!known.has(id)) { known.set(id, first + known.size); position.push(...p); color.push(...c); }
     index.push(known.get(id)!);
   }
-  const points = joined(old.structures.position, position), all = [...old.structures.index, ...index], wide = first + known.size > 65535;
+  const points = joined(old.structures.position, position), all = [...old.structures.index.filter((_, i) => !without.has(i - (i % 3))), ...index], wide = first + known.size > 65535;
   const lo = [Infinity, Infinity, Infinity], hi = lo.map((v) => -v);
   for (let i = 0; i < points.length; i += 4) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], points[i + k] * UNIT); hi[k] = Math.max(hi[k], points[i + k] * UNIT); }
   if (points.length) { for (let k = 0; k < 3; k++) f[16 + k] = (lo[k] + hi[k]) / 2; f[19] = Math.hypot(...hi.map((v, k) => v - lo[k])) / 2; }
@@ -74,5 +75,52 @@ export function replant(file: ArrayBuffer, tileSize: number, trees: number[]): U
   const out = new Uint8Array(file.byteLength - old.trees.byteLength + plants.length);
   out.set(new Uint8Array(file, 0, first)); out.set(plants, first); out.set(new Uint8Array(file, last), first + plants.length);
   new Uint32Array(out.buffer, 0, 28)[25] = trees.length / 4;
+  return out;
+}
+
+/** Something painted on the ground: a convex outline. */
+export interface Patch { colour: [r: number, g: number, b: number]; ring: [x: number, z: number][] }
+
+/** What is painted last on the ground, so patches stay below it: the sea, and the lines of roads. From tools/export_map.py. */
+const TOP = new Set(['#3f7f96', '#d9d4c8'].map((c) => linear(c).join()));
+/** The same tile with more paint on the ground, over what is there except lines. */
+export function repaint(file: ArrayBuffer, tileSize: number, ix: number, iz: number, patches: Patch[], terrain: { grid: number; at(x: number, z: number): number }): Uint8Array {
+  const old = parseTile(file, tileSize), { position, color, index } = old.ground, ox = (ix + 0.5) * tileSize, oz = (iz + 0.5) * tileSize, { grid } = terrain;
+  const points: number[] = [], shades: number[] = [], top: number[] = [], known = new Map<string, number>(), first = position.length / 4;
+  const slope = (x: number, z: number, dx: number, dz: number) => Math.max(-127, Math.min(127, Math.round(((terrain.at(x + dx, z + dz) - terrain.at(x - dx, z - dz)) / (2 * grid)) * 200)));
+  const half = (ring: [number, number][], side: (p: [number, number]) => number) => {
+    const out: [number, number][] = [];
+    ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], a = side(p), b = side(q); if (a >= 0) out.push(p); if (a * b < 0) out.push([p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)]); });
+    return out;
+  };
+  for (const { colour, ring } of patches) {
+    const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+    // cut along the triangles of the ground, so that it lies on them
+    for (let i = Math.floor(Math.min(...xs) / grid); i * grid < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...zs) / grid); j * grid < Math.max(...zs); j++) {
+      const square = [(p: number[]) => p[0] - i * grid, (p: number[]) => (i + 1) * grid - p[0], (p: number[]) => p[1] - j * grid, (p: number[]) => (j + 1) * grid - p[1]].reduce(half, ring);
+      for (const s of [1, -1]) {
+        const part = half(square, (p) => s * (p[0] - i * grid - (p[1] - j * grid))), ids = part.map(([x, z]) => {
+          const p = [near(x - ox), near(terrain.at(x, z)), near(z - oz), slope(x, z, grid, 0) * 256 + slope(x, z, 0, grid)], id = `${p} ${colour}`;
+          if (!known.has(id)) { known.set(id, first + known.size); points.push(...p); shades.push(...colour, 255); }
+          return known.get(id)!;
+        });
+        const at = (id: number) => [points[(id - first) * 4], points[(id - first) * 4 + 2]];
+        for (let k = 1; k + 1 < ids.length; k++) {
+          const [a, b, c] = [ids[0], ids[k], ids[k + 1]].map(at), turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+          if (turn) top.push(...(turn < 0 ? [ids[0], ids[k], ids[k + 1]] : [ids[0], ids[k + 1], ids[k]])); // facing up
+        }
+      }
+    }
+  }
+  let lead = 0;
+  while (lead < index.length && TOP.has(color.subarray(index[lead] * 4, index[lead] * 4 + 3).join())) lead += 3;
+  const all = [...index.subarray(0, lead), ...top, ...index.subarray(lead)], wide = first + known.size > 65535, bytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  const after = position.byteOffset + position.byteLength + color.byteLength, rest = index.byteOffset, next = old.structures.index.byteOffset;
+  const parts = [new Uint8Array(file, 0, position.byteOffset), bytes(position), bytes(Int16Array.from(points)), bytes(color), bytes(Uint8Array.from(shades)), new Uint8Array(file, after, rest - after),
+    bytes(wide ? Uint32Array.from(all) : Uint16Array.from({ length: Math.ceil(all.length / 2) * 2 }, (_, i) => all[i] ?? 0)), new Uint8Array(file, next)];
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  new Uint32Array(out.buffer, 0, 28).set([first + known.size, all.length, Number(wide)], 4);
   return out;
 }

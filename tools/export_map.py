@@ -23,7 +23,7 @@ import street_marks
 import streets
 import walks
 from facades import Facades
-from greenery import Greenery, Mask
+from greenery import Fronts, Greenery, Mask
 from lane_lines import BANK, VERGE, Motorways
 from lane_lines import GRASS as VERGE_GREEN
 from limits import Limit
@@ -1309,7 +1309,8 @@ def main():
     trees = np.concatenate([green.trees(terrain, blocked, wet), limit.trees(terrain, blocked, wet, ROAD_AREA)])
     free = lambda x, z: all(e.covered or net.distance(e, x, z)[0] > e.full + .3 for e in (net.edges[i] for i in net.near(x, z)))
     trees = trees[[free(x, z) for x, z in trees[:, [0, 2]].tolist()]]   # the strips leave gaps on the outside of bends
-    fences, fence_walls = green.fences(net, terrain, near_roads, built, [l for n, _, _ in PATHS for l in lines(n)], wet)
+    house_walls = upright(faces)
+    fences, fence_walls = green.fences(net, terrain, near_roads, built, Fronts(house_walls), [l for n, _, _ in PATHS for l in lines(n)], wet)
     wet.v = terrain.water   # a car can drive through a stream
     limit_shapes, limit_walls = limit.build(green, net, terrain, built, wet)
     log('limit of the map', limit.count, 'triangles', len(limit_shapes))
@@ -1322,7 +1323,7 @@ def main():
     details = [c + FINE for c in (GILDED, UNLIT, FLOODLIT)]   # thin iron and the like
     built_walls = upright(np.array([t for t, _, *light in sheets.triangles + passages.triangles if not light or light[0] not in details], np.float64)).tolist()
     # walls of buildings, but not those high above everything that a car can drive on
-    house_walls, high_roads = upright(faces), Mask(BOUNDS, 8.0)
+    high_roads = Mask(BOUNDS, 8.0)
     raised = np.array([t for t, *_ in sheets.triangles], np.float64)
     ground_at = terrain.many(*raised.mean(1)[:, [0, 2]].T)
     high_roads.fill(raised[raised[:, :, 1].max(1) > ground_at + 1][:, :, [0, 2]])

@@ -25,6 +25,7 @@ SLIT = .5             # a hole in a road that is narrower than this on average i
 CLEAR = 1.9           # no barrier stands closer than this to the middle of another road
 CORNER = 1.0          # extra room between a barrier and a road that turns off
 CEILING = 4.5         # clear height of a tunnel
+LAP = .06             # walls reach this far above the ceiling: the game draws level pieces 2.5 cm higher (src/city/materials.ts)
 LAMP_EVERY = 14.0
 PILLAR_EVERY = 26.0
 LEVEL = .5            # the foot of a ramp is this low. Its pavement ends where the asphalt of a street beside it begins
@@ -505,7 +506,7 @@ class RoadSheets:
                     if c.covered and d_.covered and p < q:
                         tp, tq, sp, sq = c.top[k], c.top[m], d_.top[(n + 1) % 3], d_.top[n]
                         if max(abs(tp - sp), abs(tq - sq)) > .005:
-                            wall(tp, tq, sq, sp, SOOT)
+                            wall(tp + LAP * (tp > sp), tq + LAP * (tq > sq), sq + LAP * (sq > tq), sp + LAP * (sp > tp), SOOT)
                     elif c.covered and not d_.covered:   # the mouth of a tunnel
                         self.portals += 1
                         self.mouth(c, k, m, p, q)
@@ -541,7 +542,7 @@ class RoadSheets:
             self.light = TUNNEL_WALL
             for low, high, colour in ((0, .9, SOOT), (.9, 2.6, TILES)):
                 wall(hp + low, hq + low, hq + high, hp + high, colour)
-            wall(hp + 2.6, hq + 2.6, c.top[m], c.top[k], SOOT)
+            wall(hp + 2.6, hq + 2.6, c.top[m] + LAP, c.top[k] + LAP, SOOT)
             self.light = INSIDE
             return
         left, right = self.sides[min(p, q), max(p, q)]
