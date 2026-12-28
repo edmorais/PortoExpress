@@ -13,7 +13,7 @@ import { address } from '../src/text/index.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Parked } from '../src/traffic/parked.ts';
 import { knock, NORMAL_TRAFFIC, TRAFFIC, Traffic } from '../src/traffic/traffic.ts';
-import { ground, limit, manifest, roads, walls } from './city.ts';
+import { crossings, ground, limit, manifest, roads, walls } from './city.ts';
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
 const world = (seed: number): World => ({ stops: streets.stops, landmarks: streets.landmarks, plan: (a, b) => roads.plan(a, b), random: seeded(seed) });
@@ -87,8 +87,8 @@ test('packages arrive in time through traffic, even without overtaking', () => {
     const car = take(id), depot = depots[seed % depots.length], p = roads.nearest(depot.x, depot.z, 60, true)!, random = seeded(seed);
     car.place(p.x, p.z, Math.atan2(-p.dx, -p.dz), p.y);
     const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: car.vehicle.body[1], wide: car.vehicle.body[0] }, look = () => Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz });
-    const shift = new Shift(world(seed), car, day, fit({}, id)), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, depots);
-    traffic.most = TRAFFIC[NORMAL_TRAFFIC]; traffic.fill(look()); traffic.clear(car.x, car.z, 9);
+    const shift = new Shift(world(seed), car, day, fit({}, id)), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, depots, crossings);
+    traffic.most = TRAFFIC[NORMAL_TRAFFIC]; traffic.crossings = crossings; traffic.fill(look()); traffic.clear(car.x, car.z, 9);
     let pilot: Autopilot | null = null, target = null, hits = 0, was = 0, waited = 0, standing = 0, wedged = 0, rescued = 0, from = [car.x, car.z];
     for (let i = 0; shift.phase !== 'over' && i < 120 * 1000; i++) {
       if (shift.target !== target) { target = shift.target; car.load = shift.load; pilot = new Autopilot(keepRight(roads.route(car, target)!), cruise); }

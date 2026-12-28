@@ -1,9 +1,11 @@
 /**
  * Other drivers. Only the streets around the player have any: cars appear out of sight and disappear when they are far
- * away. They follow a path of lanes, keep their distance, slow down for bends, and take turns where streets meet.
+ * away. They follow a path of lanes, keep their distance, slow down for bends, take turns where streets meet, and stop for
+ * people at crossings.
  */
 import type { Car, Surface } from '../car/physics.ts';
 import { TUNING } from '../car/physics.ts';
+import { across, type Crossing, type Crossings } from '../city/crossings.ts';
 import type { Lanes } from './lanes.ts';
 import { Path, type Spot } from './path.ts';
 import type { Part, Tram } from './trams.ts';
@@ -26,8 +28,16 @@ export const PAINTS = 10;
 /** Anything a car can run into. */
 export interface Body { x: number; y: number; z: number; yaw: number; vx: number; vz: number; long: number; wide: number }
 
+/** Somebody on foot at a crossing. stripes: the crossings they want to use. goal: where they are going. steps: they are on their way over. */
+export interface Walker extends Body { readonly stripes: readonly Crossing[] | undefined; readonly goal: { x: number; z: number }; readonly steps: boolean }
+/** A crossing on the path of a car: where it begins and ends, and how far to the right of the middle of the street the car drives over it. */
+export interface Zebra { c: Crossing; from: number; to: number; side: number }
+
 /** What a driver waits for who is not behind somebody, instead of the number of a junction. */
-const STOP = -2, TRAM = -3;
+const STOP = -2, TRAM = -3, STRIPES = -4;
+/** Cars stop this far before the stripes. After so many seconds it is their turn. */
+const BEFORE = 0.6;
+export const TURN = 8;
 const PULL = 2.2, BRAKE = 2.6, HARDEST = 9, GAP = 1.8, REACT = 1.1;
 /** Metres around a player who stands still. */
 const NEAR = 190;
@@ -57,6 +67,10 @@ export class Vehicle implements Body {
   stuck = 0;
   /** Who or what it waits for: another car, or a junction. */
   behind: Body | number | null = null;
+  /** The crossings on the path ahead, how far it has been searched for them, and for how many seconds the car has let people cross. */
+  readonly zebras: Zebra[] = [];
+  searched: number;
+  gave = 0;
   /** Seconds that a bus still stands at its stop. */
   halt = 0;
   /** After a long wait for each other, one of two cars squeezes past these. */
@@ -81,7 +95,7 @@ export class Vehicle implements Body {
   private rx = 0; private rz = 0;
 
   constructor(kind: number, paint: number, path: Path, at: number, eager: number) {
-    this.kind = kind; this.paint = paint; this.path = path; this.at = at; this.eager = eager;
+    this.kind = kind; this.paint = paint; this.path = path; this.at = this.searched = at; this.eager = eager;
     ({ long: this.long, wide: this.wide, axles: this.axles } = KINDS[kind]);
     const front = path.spot(at), back = path.spot(Math.max(0, at - this.axles));
     this.rx = back.x; this.rz = back.z; this.y = (front.y + back.y) / 2;
@@ -133,6 +147,11 @@ export class Traffic {
   readonly cars: Vehicle[] = [];
   /** People on the road, for whom the drivers brake. */
   people: readonly Body[] = [];
+  /** People at crossings with stripes, for whom the drivers stop. */
+  walkers: readonly Walker[] = [];
+  crossings: Crossings | null = null;
+  /** How high the crossings are: a motorway can lead over one. */
+  private heights = new Map<Crossing, number>();
   /** Trams nearby. Everybody lets them go first. */
   trams: readonly Tram[] = [];
   /** How many cars there are at most. */
@@ -226,6 +245,7 @@ export class Traffic {
     const far = Math.min((SAMPLES - 1) * SPACING, 14 + c.speed * 2 + (c.speed * c.speed) / (2 * BRAKE));
     c.path.reach(c.at + far + 60);
     c.path.forget(c.at - c.axles - 12);
+    this.search(c, c.at + far + 50);
     let need = far;
     for (const [j, { leave }] of c.holds) if (c.at > leave) c.holds.delete(j); else need = Math.max(need, leave - c.at + SPACING);
     c.look(need);
@@ -255,19 +275,23 @@ export class Traffic {
     for (const p of this.people) this.meet(c, p, true, keep);
     const rails = this.trams.length ? this.rails(c, keep) : Infinity;
     if (bus) this.serve(c, nose, dt, keep);
+    const stripes = this.yields(c, nose, dt, keep);
     // junctions
     let waiting = false;
     for (let i = here + 1; i < corners.length; i++) {
       const j = corners[i].junction;
       if (j < 0 || c.holds.has(j)) continue;
-      const stop = corners[i].at - lanes.mouth(corners[i - 1].run) - 0.4, gap = stop - nose;
+      let stop = corners[i].at - lanes.mouth(corners[i - 1].run) - 0.4;
+      // nobody waits on the stripes
+      for (const z of c.zebras) if (z.from > nose - 0.5 && z.from < stop + 0.3 && z.to > stop - 2 * c.long) stop = Math.min(stop, z.from - BEFORE);
+      const gap = stop - nose;
       if (gap > 6 + v * 0.6 + (v * v) / (2 * BRAKE)) break;
       let last = i;
       for (let k = i + 1; k < corners.length && corners[k].at - corners[last].at < 30; k++) if (corners[k].junction === j) last = k;
       const leave = corners[last].at + c.long + c.axles + 1.5;
       c.coming = j; c.soon = Math.max(0, gap) / Math.max(v, 3); c.rank = lanes.rank(corners[i - 1].run); c.leaves = leave; c.enters = corners[i - 1].run;
       if (leave - c.at > (c.known - 1) * SPACING) { c.path.reach(leave + 10); c.look(leave - c.at + SPACING); }
-      if (gap < -1.5 || (c.at + rails > leave && this.free(c, j))) { c.holds.set(j, { leave, run: c.enters }); c.coming = -1; continue; }
+      if (gap < -1.5 || (c.at + Math.min(rails, stripes) > leave && this.free(c, j) && !this.closed(c, corners[i].at, corners[last].at))) { c.holds.set(j, { leave, run: c.enters }); c.coming = -1; continue; }
       keep(Math.max(0, gap) + GAP - 0.3, 0, j);
       waiting = v < 1;
       break;
@@ -275,6 +299,71 @@ export class Traffic {
     c.waited = waiting ? c.waited + dt : v > 2 ? 0 : c.waited;
     c.stuck = v < 0.3 && !c.halt ? c.stuck + dt : 0;
     return c.halt ? -HARDEST : Math.max(-HARDEST, Math.min(start, pull));
+  }
+
+  // ---------------------------------------------------------------- crossings with stripes
+  /** Finds the crossings on the path. */
+  private search(c: Vehicle, to: number) {
+    const { crossings } = this, p: Spot = { x: 0, z: 0, y: 0 };
+    while (c.zebras.length && c.zebras[0].to < c.at - c.long - c.axles) c.zebras.shift();
+    if (!crossings) return;
+    for (; c.searched < to; c.searched += 0.5) {
+      c.path.spot(c.searched, p);
+      const on = crossings.find(p.x, p.z), last = c.zebras[c.zebras.length - 1];
+      if (!on || Math.abs(this.height(on) - p.y) > 2.5) continue;
+      if (last?.c === on && last.to > c.searched - 3) last.to = c.searched; else c.zebras.push({ c: on, from: c.searched, to: c.searched, side: across(on, p.x, p.z) });
+    }
+  }
+  private height(c: Crossing): number {
+    let y = this.heights.get(c);
+    if (y === undefined) {
+      const { roads } = this.lanes, n = roads.nodes;
+      y = Infinity;
+      for (const e of roads.within(c.x - 3, c.z - 3, c.x + 3, c.z + 3)) {
+        const a = roads.edges[e * 2], b = roads.edges[e * 2 + 1], ex = n[b * 3] - n[a * 3], ez = n[b * 3 + 1] - n[a * 3 + 1], l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((c.x - n[a * 3]) * ex + (c.z - n[a * 3 + 1]) * ez) / l2));
+        if (!roads.covered[e] && Math.hypot(n[a * 3] + ex * t - c.x, n[a * 3 + 1] + ez * t - c.z) < 3) y = Math.min(y, roads.y[a] + (roads.y[b] - roads.y[a]) * t);
+      }
+      this.heights.set(c, y);
+    }
+    return y;
+  }
+  /** Whether somebody on foot goes first. gap: metres to the stripes. */
+  private awaited(c: Vehicle, z: Zebra, gap: number): boolean {
+    const hard = (c.speed * c.speed) / (2 * Math.max(0.3, gap));
+    return this.walkers.some((w) => {
+      if (!w.stripes?.includes(z.c)) return false;
+      // metres they still have to walk to the lane of this car
+      const o = across(z.c, w.x, w.z), left = (z.side - o) * (Math.sign(across(z.c, w.goal.x, w.goal.z) - o) || 1);
+      return w.steps ? left > -c.wide - 0.6 && left < 9 && hard < 7 : c.gave < TURN && left < 14 && hard < 3.2;
+    });
+  }
+  /** Stops for people at crossings, and does not drive onto one without room behind it. Returns how far away that place is, like rails(). */
+  private yields(c: Vehicle, nose: number, dt: number, keep: (gap: number, speed: number, what: number) => void): number {
+    let stands = false, away = Infinity;
+    for (const z of c.zebras) {
+      const gap = z.from - BEFORE - nose;
+      if (gap < -1) continue; // on it already
+      if (gap > 4 + c.speed * 0.6 + (c.speed * c.speed) / (2 * BRAKE)) break;
+      const people = this.awaited(c, z, gap);
+      let full: Vehicle | undefined;
+      if (!people && c.bold <= 0 && c.stuck < 20 && c.speed < 6) {
+        const first = Math.max(0, Math.floor((z.from - c.at) / SPACING)), until = Math.ceil((z.to + 2 * c.long + 0.8 - c.at) / SPACING);
+        if (until >= c.known) c.look(until * SPACING + SPACING);
+        full = this.cars.find((o) => { if (o === c || o.speed > 1.5 || o.behind === c || Math.abs(o.y - c.y) > 3 || Math.cos(o.yaw - c.yaw) < -0.3) return false; for (let i = first; i <= until && i < c.known; i++) if (beside(o, c.ahead[i * 2], c.ahead[i * 2 + 1]) < 2) return true; return false; });
+        if (full) c.blocker = full;
+      }
+      if (!people && !full) continue;
+      keep(Math.max(0, gap) + GAP - 0.3, 0, STRIPES);
+      stands = people && c.speed < 0.5;
+      away = z.from - c.at;
+      break;
+    }
+    c.gave = stands ? c.gave + dt : c.speed > 2 ? 0 : c.gave;
+    return away;
+  }
+  /** Whether a car would have to stop on a junction, because people cross the street behind it. */
+  private closed(c: Vehicle, from: number, to: number): boolean {
+    return c.waited < ENOUGH && c.zebras.some((z) => z.from > from && z.from - BEFORE - 2 * c.long < to + 3 && this.awaited(c, z, 20));
   }
 
   /** A bus stops for those who want to get on. */

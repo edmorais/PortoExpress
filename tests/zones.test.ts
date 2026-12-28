@@ -8,9 +8,9 @@ import { Walks } from '../src/people/walks.ts';
 import { LANDMARKS, PLACES, position } from '../src/places.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import type { Body } from '../src/traffic/traffic.ts';
-import { ground, limit, manifest, roads, terrain, tiles, walls, water, zones } from './city.ts';
+import { crossings, ground, limit, manifest, roads, terrain, tiles, walls, water, zones } from './city.ts';
 
-const DT = 1 / 30, walks = new Walks(new Lanes(roads, limit, walls), ground, walls, water, limit, zones), first = roads.kinds.length;
+const DT = 1 / 30, walks = new Walks(new Lanes(roads, limit, walls), ground, walls, water, limit, zones, crossings), first = roads.kinds.length;
 const driver = (x: number, z: number, y: number): Driver => ({ x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false });
 const inside = (p: Person, c: Body) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = p.x - c.x, dz = p.z - c.z; return Math.abs(dx * k - dz * s) < c.wide && Math.abs(dx * s + dz * k) < c.long && Math.abs(p.y - c.y) < 2; };
 const length = (e: number) => { const [x0, , z0, x1, , z1] = walks.ends(e); return Math.hypot(x1 - x0, z1 - z0); };

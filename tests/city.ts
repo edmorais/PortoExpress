@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { parseTile, type Manifest } from '../src/city/tileFormat.ts';
 import { WallMap } from '../src/city/walls.ts';
+import { Crossings } from '../src/city/crossings.ts';
 import { Ground } from '../src/city/ground.ts';
 import { LampPosts } from '../src/city/lampPosts.ts';
 import { Limit } from '../src/city/limit.ts';
@@ -21,6 +22,8 @@ export const terrain = new Terrain(read('terrain.bin'), read('distant.bin'), man
 export const tracks = new Tracks(JSON.parse(Buffer.from(read('tracks.json')).toString()));
 /** Where buses stop: see Lanes.addStops. */
 export const busStops: number[] = JSON.parse(Buffer.from(read('buses.json')).toString()).stops;
+/** Pedestrian crossings with stripes. */
+export const crossings = new Crossings(JSON.parse(Buffer.from(read('crossings.json')).toString()));
 export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water, tracks);
 /** Pedestrian streets, squares and paths. */
 export const zones = new Zones(read('walks.bin'), terrain);

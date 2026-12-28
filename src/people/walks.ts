@@ -2,11 +2,13 @@
  * Where people walk: along both sides of the streets, between the kerb and the houses. Every few metres there is a place
  * to walk to. Places know the next ones around the corner and on the other side of the street. They are worked out when
  * somebody first comes by, because they depend on the houses, which load around the player.
+ * Crossings with stripes have a place at both ends. Where there is one, nobody crosses the street anywhere else.
  *
  * Pedestrian streets, squares and paths (zones.ts) work the same way, with both sides beginning in the middle. Their numbers
  * follow on those of the roads.
  */
 import type { Surface } from '../car/physics.ts';
+import { across, kerb, type Crossing, type Crossings } from '../city/crossings.ts';
 import type { Limit } from '../city/limit.ts';
 import type { Roads, Water } from '../city/roads.ts';
 import type { WallMap } from '../city/walls.ts';
@@ -14,10 +16,10 @@ import type { Lanes } from '../traffic/lanes.ts';
 import { WIDE, type Zones } from './zones.ts';
 
 /** A place on the pavement. x, z: at the kerb. nx, nz: from the street to the houses. room: how many metres one can walk
- *  further that way. */
-export interface Place { edge: number; side: number; at: number; x: number; y: number; z: number; nx: number; nz: number; room: number; links?: Link[] }
-/** Another place to go to. cross: metres of asphalt on the way. */
-export interface Link { to: Place; long: number; cross: number }
+ *  further that way. gate: the end of a crossing with stripes that is closest to this place. over: only at such an end, the way to the other one. */
+export interface Place { edge: number; side: number; at: number; x: number; y: number; z: number; nx: number; nz: number; room: number; links?: Link[]; gate?: Place | null; over?: Link }
+/** Another place to go to. cross: metres of asphalt on the way. stripes: the crossings it leads over. */
+export interface Link { to: Place; long: number; cross: number; stripes?: Crossing[] }
 
 const STEP = 3, BODY = 0.28;
 /** Free room between people and the asphalt, walls and the outer edge of the pavement. */
@@ -29,6 +31,12 @@ const RAILS = 1.8;
 /** How far away the next place can be around a corner, and how wide a street people cross. */
 const CORNER = 17, WIDEST = 15;
 const FAST = 6, MOST = 9000;
+/** Whoever waits at a crossing stands at most this far from the kerb. The next place of the pavement is at most so far away. */
+const FRONT = 0.8, BESIDE = 2.8;
+/** The halves of a street with an island between them are at most this far apart. */
+const ISLAND = 6;
+/** Nobody crosses a street elsewhere if there are stripes this close. */
+const DETOUR = 40;
 
 export class Walks {
   readonly roads: Roads;
@@ -41,8 +49,12 @@ export class Walks {
   private limit: Limit;
   private surface: Surface;
   private sides = new Map<number, (Place | null)[]>();
+  private crossings?: Crossings;
+  /** Crossings that have been looked at, and whether people can use them. */
+  private striped = new Map<Crossing, boolean>();
 
-  constructor(lanes: Lanes, surface: Surface, walls: WallMap, water: Water, limit: Limit, zones?: Zones) {
+  constructor(lanes: Lanes, surface: Surface, walls: WallMap, water: Water, limit: Limit, zones?: Zones, crossings?: Crossings) {
+    this.crossings = crossings;
     this.zones = zones; this.first = lanes.roads.kinds.length;
     this.roads = lanes.roads; this.lanes = lanes; this.surface = surface; this.walls = walls; this.water = water; this.limit = limit;
   }
@@ -84,7 +96,7 @@ export class Walks {
       const s = ((i + 0.5) * long) / count;
       out.push(island ? null : this.place(e, side, i, x0 + dx * s, y0 + ((y1 - y0) * s) / long, z0 + dz * s, nx, nz, others));
     }
-    if (this.sides.size > MOST) this.sides.clear();
+    if (this.sides.size > MOST) this.forget();
     this.sides.set(e * 2 + (side > 0 ? 1 : 0), out);
     return out;
   }
@@ -174,11 +186,76 @@ export class Walks {
       if (taken.some((k) => Math.hypot(k.x - p.x, k.z - p.z) + Math.hypot(k.x - l.to.x, k.z - l.to.z) < l.long * 1.12 + 0.3)) continue;
       if (!this.walkable(p, l.to)) continue;
       l.cross = this.asphalt(p, l.to, streets);
-      if (l.cross > WIDEST) continue;
+      if (l.cross > WIDEST || (l.cross >= 0.8 && this.elsewhere(p, l.to))) continue;
       taken.push(l.to);
       out.push(l);
     }
     return (p.links = out);
+  }
+
+  // ---------------------------------------------------------------- crossings with stripes
+  /** The end of a crossing right beside a place, if there is one. */
+  gate(p: Place): Place | null {
+    if (p.gate === undefined && this.crossings) {
+      let known = true;
+      for (const c of this.crossings.near(p.x, p.z, 24)) if (this.usable(c) === null) known = false;
+      if (known) p.gate ??= null;
+    }
+    return p.gate ?? null;
+  }
+
+  /** Whether people can use a crossing: only if there is pavement at both ends. null: the houses are not there yet. */
+  private usable(c: Crossing): boolean | null {
+    const known = this.striped.get(c);
+    if (known !== undefined) return known;
+    // over an island there can be several in a row
+    const row = [c], ends = [-1, 1].map((side) => {
+      let last = c, s = side;
+      for (let n = 0; n < 3; n++) {
+        const [x, z] = kerb(last, s, KERB);
+        if (!this.walls.has(x, z)) return null;
+        const place = this.beside(x, z);
+        if (place) return this.end(last, s, place);
+        const next = this.crossings!.near(x, z, 30).flatMap((o) => (row.includes(o) || Math.abs(o.dx * last.dx + o.dz * last.dz) < 0.95 ? [] : [-1, 1].map((k) => ({ o, k, d: Math.hypot(kerb(o, k, KERB)[0] - x, kerb(o, k, KERB)[1] - z) })))).sort((a, b) => a.d - b.d)[0];
+        if (!next || next.d > ISLAND) return undefined;
+        row.push(next.o); last = next.o; s = -next.k;
+      }
+      return undefined;
+    });
+    if (ends.includes(null)) return null;
+    const [a, b] = ends, long = a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0;
+    // the straight way has to stay on the stripes
+    const good = !!a && !!b && long > 1 && this.walkable(a, b) && row.every((o) => [-1, 1].every((s) => { const [x, z] = kerb(o, s, 0); return Math.abs((x - a.x) * (b.z - a.z) - (z - a.z) * (b.x - a.x)) / long < o.long / 2 - 0.3; }));
+    if (good) {
+      const cross = row.reduce((sum, o) => sum + o.left + o.right, 0);
+      a.over = { to: b, long, cross, stripes: row }; b.over = { to: a, long, cross, stripes: row };
+      for (const e of [a, b]) this.side(e.edge, e.side)[e.at]!.gate ??= e;
+    }
+    for (const o of row) this.striped.set(o, good);
+    return good;
+  }
+  /** The next place on the pavement. */
+  private beside(x: number, z: number): Place | null {
+    let best: Place | null = null, least = BESIDE;
+    for (const e of this.within(x - 6, z - 6, x + 6, z + 6)) if (this.zone(e) < 0) for (const s of [-1, 1]) for (const q of this.side(e, s)) {
+      const d = q ? Math.hypot(q.x - x, q.z - z) : Infinity;
+      if (d < least) { least = d; best = q; }
+    }
+    return best;
+  }
+  /** The place at the end of a crossing. Beside tracks, it is a bit further from the kerb. */
+  private end(c: Crossing, side: number, near: Place): Place | undefined {
+    for (let behind = KERB; behind < 2.6; behind += 0.25) {
+      const [x, z] = kerb(c, side, behind);
+      if (this.roads.tracks && this.roads.tracks.distance(x, z, near.y) < RAILS) continue;
+      const y = this.stands(x, near.y, z), end = { ...near, x, z, y: y ?? 0, room: Math.min(near.room, FRONT), links: undefined, gate: undefined };
+      return y !== null && this.walkable(near, end) ? end : undefined;
+    }
+    return undefined;
+  }
+  /** Whether somebody would cross a street beside its stripes. */
+  private elsewhere(a: Place, b: Place): boolean {
+    return !!this.crossings?.near((a.x + b.x) / 2, (a.z + b.z) / 2, DETOUR).some((c) => across(c, a.x, a.z) * across(c, b.x, b.z) < 0 && this.usable(c));
   }
 
   /** Whether a piece of road comes near a place. */
@@ -205,6 +282,6 @@ export class Walks {
   }
 
   /** Forgets everything, for example when houses have been unloaded. */
-  forget() { this.sides.clear(); }
+  forget() { this.sides.clear(); this.striped.clear(); }
 }
 export { BODY };

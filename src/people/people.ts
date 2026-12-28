@@ -1,11 +1,12 @@
 /**
- * People on the pavements around the player. They walk along the streets, turn corners, wait at the kerb and cross, stop
- * for a chat, and always get out of the way of the player's car: they see where it is going, and jump aside in time.
+ * People on the pavements around the player. They walk along the streets, turn corners, wait at the kerb and cross, on the
+ * stripes where there are some, stop for a chat, and always get out of the way of the player's car: they see where it is going, and jump aside in time.
  */
 import type { Surface } from '../car/physics.ts';
+import type { Crossing } from '../city/crossings.ts';
 import type { WallMap } from '../city/walls.ts';
 import type { ParkedCar } from '../traffic/parked.ts';
-import type { Body, Vehicle } from '../traffic/traffic.ts';
+import { TURN, type Body, type Vehicle, type Walker } from '../traffic/traffic.ts';
 import type { Tram } from '../traffic/trams.ts';
 import { onward } from './gait.ts';
 import { dress, LOOKS } from './looks.ts';
@@ -25,6 +26,8 @@ const AHEAD = 1.3, WARNED = 2.3, ROOM = 0.55, TICK = 0.1;
 export const FADE = 12;
 /** Nobody starts to cross if a car gets there earlier than this many seconds after them. */
 const SPARE = 0.9;
+/** How many of those who come past a crossing with stripes use it. */
+const OVER = 0.55;
 /** A tram is slow and rings its bell: people go out of its way this many seconds before it comes. */
 const TRAM = 3.2;
 /** How many more people there are than beside an ordinary street, and at least how many per metre, in
@@ -33,7 +36,7 @@ const LIVELY = [[5, 0.06], [1.8, 0.02], [0.35, 0.004]];
 /** How many of them come to the streets with cars at least, so that squares do not empty the pavements. */
 const PAVEMENTS = 0.4;
 
-export class Person implements Body {
+export class Person implements Body, Walker {
   x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0;
   readonly long = SIZE; readonly wide = SIZE;
   state: State = 'walk';
@@ -70,6 +73,10 @@ export class Person implements Body {
 
   constructor(from: Place, to: Place, way: number, share: number, pace: number, look: number) { this.from = from; this.to = to; this.way = way; this.share = share; this.pace = pace; this.look = look; this.size = dress(look).wide; }
   get speed() { return Math.hypot(this.vx, this.vz); }
+  /** The crossings with stripes that somebody wants to use or is on, where they lead to, and whether somebody is on them. */
+  get stripes(): readonly Crossing[] | undefined { return this.state === 'wait' || this.state === 'cross' ? (this.link ?? this.friend?.link)?.stripes : undefined; }
+  get goal(): { x: number; z: number } { return (this.link ?? this.friend?.link)?.to ?? this.to; }
+  get steps() { return this.state === 'cross'; }
   /** Whether cars have to watch out for them. */
   get onRoad() { return this.state === 'cross' || this.state === 'flee' || this.state === 'home' || this.state === 'shock'; }
 }
@@ -78,6 +85,8 @@ export class People {
   readonly all: Person[] = [];
   /** The ones other drivers brake for. */
   readonly onRoad: Person[] = [];
+  /** The ones they stop for: at crossings with stripes, and on them. */
+  readonly atStripes: Person[] = [];
   /** Where somebody has just cried out. The sound takes them away. */
   readonly cries: { x: number; z: number; look: number }[] = [];
   /** Trams nearby. */
@@ -115,18 +124,19 @@ export class People {
     }
     for (let i = 0; i < 4 && all.length < this.wanted; i++) this.add(car, seen);
     this.foresee(car);
-    this.onRoad.length = 0;
+    this.onRoad.length = this.atStripes.length = 0;
     for (const p of all) {
       this.watch(p, car);
       for (const t of this.trams) this.rails(p, t);
       this.act(p, dt, car, cars);
       this.move(p, dt, car, cars, parked);
       if (p.onRoad) this.onRoad.push(p);
+      if (p.stripes) this.atStripes.push(p);
     }
   }
 
   fill(car: Driver) {
-    this.all.length = this.onRoad.length = 0;
+    this.all.length = this.onRoad.length = this.atStripes.length = 0;
     this.poolAt.x = Infinity;
     this.gather(car);
     for (let i = 0; i < this.wanted * 6 && this.all.length < this.wanted; i++) this.add(car, (x, _, z) => Math.hypot(x - car.x, z - car.z) < 5);
@@ -202,6 +212,7 @@ export class People {
     const way = random() < 0.5 ? -1 : 1, p = new Person(from, from, way, 0.1 + 0.85 * random(), 1.05 + 0.5 * random(), Math.floor(random() * LOOKS)), at = walks.spot(from, p.share, { x: 0, z: 0 });
     p.x = at.x; p.z = at.z; p.y = from.y; p.stride = random();
     this.onwards(p);
+    if (p.link) p.state = 'wait';
     p.yaw = Math.atan2(-(p.to.x - p.x), -(p.to.z - p.z));
     this.all.push(p);
     const kind = random();
@@ -253,8 +264,17 @@ export class People {
   /** Whether a wall is in the way to the next place. */
   private blocked(p: Person) { const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 }); return this.free(p.x, p.z, (t.x - p.x) * 1.05, (t.z - p.z) * 1.05, p.y).far < 1; }
   private choose(p: Person) {
-    const { walks, random } = this, on = walks.next(p.from, p.way);
+    const { walks, random } = this, { over } = p.from;
     p.link = null;
+    if (over) {
+      if (p.to !== over.to) { p.link = over; p.to = over.to; return; }
+      p.way = random() < 0.5 ? 1 : -1; // on the other side
+      if (!walks.next(p.from, p.way)) p.way = -p.way;
+    } else {
+      const gate = walks.gate(p.from);
+      if (gate && gate !== p.to && random() < OVER) { p.to = gate; return; }
+    }
+    const on = walks.next(p.from, p.way);
     if (on) { p.way = walks.way(p.from, on, p.way); p.to = on; return; }
     // a corner: around it, or over the street
     let sum = 0;
@@ -428,18 +448,20 @@ export class People {
     p.fear += ((p.state === 'flee' ? 1 : p.state === 'shock' ? 0.45 : 0) - p.fear) * (1 - Math.exp(-dt / (p.state === 'flee' ? 0.06 : 0.35)));
   }
 
-  /** Whether there is time to cross. After a long wait, it is enough that the cars can stop. */
+  /** Whether there is time to cross. After a long wait, and where there are stripes, it is enough that the cars can stop. */
   private mayCross(p: Person, car: Driver, cars: readonly Vehicle[]): boolean {
-    const { to, long } = p.link!, dx = (to.x - p.x) / long, dz = (to.z - p.z) / long, need = long / (p.pace * 1.15) + SPARE, bold = p.time > 6;
+    const { to, long, stripes } = p.link!, dx = (to.x - p.x) / long, dz = (to.z - p.z) / long, need = long / (p.pace * 1.15) + SPARE, bold = p.time > 6;
     const reach = (x: number, z: number) => { const s = Math.max(0, Math.min(long, (x - p.x) * dx + (z - p.z) * dz)); return Math.hypot(p.x + dx * s - x, p.z + dz * s - z); };
     for (const c of cars) {
       const d = Math.hypot(c.x - p.x, c.z - p.z);
       if (d > 60 || Math.abs(c.y - p.y) > 3) continue;
+      if (stripes && c.gave > TURN && !c.blocker && c.zebras.some((z) => stripes.includes(z.c))) return false; // its turn
       if (c.speed < 0.4 && reach(c.x, c.z) > c.long + 0.5) continue; // it waits
+      if (c.speed >= 0.4 && reach(c.x, c.z) < c.long + 0.6) return false; // it is passing
       for (let i = 0; i < c.known; i++) {
         if (reach(c.ahead[i * 2], c.ahead[i * 2 + 1]) > 1.7) continue;
         const gap = i * 2 - c.long, soon = gap / Math.max(1.5, c.speed);
-        if (bold ? gap > 0 && gap < 2.5 + (c.speed * c.speed) / 7 : soon < need) return false;
+        if (bold || stripes ? gap > (bold ? 0 : -2 * c.long) && gap < 2.5 + (c.speed * c.speed) / (stripes ? 5 : 7) : soon < need) return false;
         break;
       }
     }
@@ -501,7 +523,7 @@ export class People {
     }
     p.x += mx; p.z += mz;
     this.out(p, car, true);
-    for (const c of cars) if (Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4) this.out(p, c, false); // some cut the corner
+    for (const c of cars) if (Math.abs(c.x - p.x) < c.long + 2 && Math.abs(c.z - p.z) < c.long + 2) this.out(p, c, false); // some cut the corner
     for (const t of this.trams) for (const o of t.parts) if (!o.hidden && Math.abs(o.x - p.x) < o.long + 1 && Math.abs(o.z - p.z) < o.long + 1) this.out(p, o, false);
     // the legs go by how far somebody really gets, in the direction they look
     const v = p.speed;
@@ -527,7 +549,7 @@ export class People {
     for (const o of this.all) if (o !== p && o.friend !== p && p.friend !== o && (!o.friend || o.friend !== p.friend) && Math.abs(o.x - p.x) < 1.3 && Math.abs(o.z - p.z) < 1.3 && o.state !== 'inside') avoid(p.x - o.x, p.z - o.z, 0.5);
     this.walls.poles?.(p.x, p.z, 1.3, (x, z) => avoid(p.x - x, p.z - z, 0.4));
     const round = (c: Body) => {
-      if (Math.abs(c.x - p.x) > 4.5 || Math.abs(c.z - p.z) > 4.5 || Math.abs(c.y - p.y) > 2) return;
+      if (Math.abs(c.x - p.x) > c.long + 2.5 || Math.abs(c.z - p.z) > c.long + 2.5 || Math.abs(c.y - p.y) > 2) return;
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), rx = p.x - c.x, rz = p.z - c.z, back = Math.max(-c.long + c.wide, Math.min(c.long - c.wide, rx * s + rz * k));
       avoid(rx - s * back, rz - k * back, c.wide + 0.4);
     };

@@ -11,9 +11,9 @@ import { LANDMARKS, PLACES, position } from '../src/places.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Parked } from '../src/traffic/parked.ts';
 import { Traffic, type Body } from '../src/traffic/traffic.ts';
-import { ground, limit, manifest, roads, walls, water, zones } from './city.ts';
+import { crossings, ground, limit, manifest, roads, walls, water, zones } from './city.ts';
 
-const DT = 1 / 30, lanes = new Lanes(roads, limit, walls), walks = new Walks(lanes, ground, walls, water, limit, zones);
+const DT = 1 / 30, lanes = new Lanes(roads, limit, walls), walks = new Walks(lanes, ground, walls, water, limit, zones, crossings);
 const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 })), spots = PLACES.map((p) => ({ id: p.id, ...position(p, manifest.origin) }));
 const driver = (x: number, z: number, y: number): Driver => ({ x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false });
 const height = (x: number, z: number) => roads.nearest(x, z, 300, true)!.y;
@@ -46,10 +46,10 @@ test('most streets have a pavement to walk on, clear of the asphalt and of house
 });
 
 for (const [name, some] of [['west', spots.slice(0, 4)], ['east', spots.slice(4)]] as const) test(`people live their lives among the traffic, in the ${name}`, () => {
-  const crossings: number[] = [];
+  const shares: number[] = [];
   for (const { id, x, z } of some) {
-    const random = seeded(5), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, []), people = new People(walks, ground, walls, crowds, random), away = driver(x, z, height(x, z) - 50);
-    traffic.most = 45; traffic.people = people.onRoad;
+    const random = seeded(5), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [], crossings), people = new People(walks, ground, walls, crowds, random), away = driver(x, z, height(x, z) - 50);
+    traffic.most = 45; traffic.people = people.onRoad; traffic.walkers = people.atStripes; traffic.crossings = crossings;
     parked.update(x, z, 1); traffic.fill(away); people.fill(away);
     assert.ok(people.all.length > 25, `${id}: only ${people.all.length} people`);
     const before = new Map<Person, { x: number; z: number }>();
@@ -71,11 +71,11 @@ for (const [name, some] of [['west', spots.slice(0, 4)], ['east', spots.slice(4)
     assert.ok(walls0 <= 8, `${id}: ${walls0} times through a wall`);
     assert.ok(far / (seconds / DT / 5) < 0.02, `${id}: ${far} times above or below the ground`);
     assert.ok(walking / seconds > 0.4 && crossed > 0, `${id}: walking ${(100 * walking / seconds).toFixed(0)}%, crossing for ${crossed.toFixed(0)} s`);
-    crossings.push(crossed / seconds);
+    shares.push(crossed / seconds);
   }
   // how many cross in 40 seconds is a matter of luck in one place, but not in all of them together. The liveliest one does not count
-  crossings.sort((a, b) => a - b).pop();
-  const mean = crossings.reduce((s, c) => s + c, 0) / crossings.length;
+  shares.sort((a, b) => a - b).pop();
+  const mean = shares.reduce((s, c) => s + c, 0) / shares.length;
   assert.ok(mean > 0.005, `crossing only ${(100 * mean).toFixed(1)}% of the time`);
 });
 

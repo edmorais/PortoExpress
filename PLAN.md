@@ -172,7 +172,7 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 **People (made, `src/people/`; Eduardo likes how they look)**
 
 - **Where they walk:** along both sides of the streets, between the kerb and the houses, around corners and across streets. The game works out these places from the roads and the walls when somebody first comes by. Inside the edge of the map, 98% of the streets have room. In old streets without a pavement, people keep close to the wall. Pedestrian streets, squares and park paths come from the map itself (`tools/walks.py`, `src/people/zones.ts`). There people use the whole width, and there are more of them, for example in Rua de Cedofeita, Rua de Santa Catarina and Rua das Flores. When there are not enough people for everything, at least about 40% of them come to the streets with cars, so that squares do not empty the pavements.
-- **What they do:** walk alone or in pairs, stop, chat in small groups, wait at the kerb, and cross when no car is near. After six seconds of waiting they step out if the cars have room to stop, and the cars brake. There are more people around the sights and the centre, and fewer in the morning and at night.
+- **What they do:** walk alone or in pairs, stop, chat in small groups, wait at the kerb, and cross on the stripes where there are some (see Pedestrian crossings). Elsewhere they cross when no car is near, and after six seconds of waiting they step out if the cars have room to stop, and the cars brake. There are more people around the sights and the centre, and fewer in the morning and at night.
 - **They always dodge:** they see where the player's car will be in the next 1.3 seconds, or 2.3 if it blows its horn, and jump aside. If a house is in the way, they jump through its door and come out later. As a last resort they leap over the car, so nobody is ever hit. There is no penalty.
 - **Look:** one low-poly body in the comic look. Height, clothes, hair, skirts, bags, hats and backpacks come from one number, for about 4,000 different people. The graphics card moves the arms and legs.
 - **How they walk (`src/people/gait.ts`):** a foot on the ground stays where it is while the body passes over it. Then the knee bends, and the foot swings forward and lands on its heel. The steps follow the distance that somebody really covers, and small people take shorter ones. In four crowds of 80 people, the foot on the ground slid about 160 cm for every metre walked before this work, because it was lifted on its way back, and slides about 5 cm now. Under everybody there is a soft dark patch, because real shadows begin a little away from the feet.
@@ -427,8 +427,12 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **Where they are:** about 4,200 crossings with white stripes, at the places OpenStreetMap has them. Where it does not say whether a crossing has stripes, only the larger streets get them, which is a guess.
 - **How they fit (`tools/crossings.ts`):** the streets of the game were straightened, so each crossing moves along its street, 60 cm on average, until there is pavement at both ends. The stripes reach from kerb to kerb, and the other lines of the road stop before them.
 - **Nobody parks there:** almost 600 parked cars would have stood on the stripes or right beside them.
-- **Left out:** crossings on bridges, in sharp bends and in the middle of junctions. People still cross at the corners as before, not only on the stripes, and cars do not stop for somebody who waits there.
-- **Checked by a test:** `tests/crossings.test.ts` looks at every crossing.
+- **People use them (`src/people/walks.ts`):** about 88% of the crossings can be used, because there is room to stand at both ends. About half of the people who come past one go over. Where there are stripes within 40 m, nobody crosses the same street anywhere else. In streets without stripes, people cross at the corners as before.
+- **Cars let them (`src/traffic/traffic.ts`):** drivers and buses stop just before the stripes for somebody who waits or is on the way over, and brake gently for it. After 8 seconds it is the turn of the car, so streets with many people do not jam. Trams do not stop.
+- **The stripes stay free:** cars almost always stay in front of them if there is no room behind, or if they have to wait at the junction after them.
+- **The player:** nobody steps out in front of the player's car. Whoever stops before a crossing lets people go over, but does not have to.
+- **Left out:** crossings on bridges, in sharp bends and in the middle of junctions.
+- **Checked by a test:** `tests/crossings.test.ts` looks at every crossing, and watches people and cars at six busy places.
 
 **Birds**
 

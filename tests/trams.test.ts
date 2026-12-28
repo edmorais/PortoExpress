@@ -10,11 +10,11 @@ import { Lanes } from '../src/traffic/lanes.ts';
 import { Path } from '../src/traffic/path.ts';
 import { TRAFFIC, Traffic, knock, type Body, type Vehicle } from '../src/traffic/traffic.ts';
 import { Trams, type Tram } from '../src/traffic/trams.ts';
-import { busStops, ground, limit, roads, tracks, walls, water, zones } from './city.ts';
+import { busStops, crossings, ground, limit, roads, tracks, walls, water, zones } from './city.ts';
 
 const lanes = new Lanes(roads, limit, walls), BUS = 4, far: Body = { x: 1e5, y: 0, z: 1e5, yaw: 0, vx: 0, vz: 0, long: 2, wide: 0.8 };
 lanes.addStops(busStops);
-const walks = new Walks(lanes, ground, walls, water, limit, zones);
+const walks = new Walks(lanes, ground, walls, water, limit, zones, crossings);
 const rail = (): Rail => ({ x: 0, y: 0, z: 0, wire: 0, dx: 0, dz: 0 }), name = (t: Tram) => tracks.runs[t.run].name;
 
 /** How deep two bodies are inside each other, in metres. */
@@ -74,7 +74,7 @@ test('trams and cars get along', () => {
   places.forEach((p, i) => { const run = tracks.runs[on[i][0]]; let s = on[i][1] * run.length; while (run.isDark(s)) s += 5; const at = run.at(s, rail()); p[1] = at.x; p[2] = at.z; });
   for (const [what, x, z] of places) {
     const y = roads.nearest(x, z, 300, true)!.y - 50, me: Body = { x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8 }, traffic = new Traffic(lanes, ground, seeded(3)), trams = new Trams(tracks, lanes);
-    traffic.most = Math.max(...TRAFFIC); traffic.trams = trams.near;
+    traffic.most = Math.max(...TRAFFIC); traffic.trams = trams.near; traffic.crossings = crossings;
     for (let i = 0; i < 600; i++) trams.step(0.1, me, []);
     traffic.fill(me);
     const passed = new Set<Tram>(), waits = new Map<Tram, number>(), run = new Map<Tram, number>(), seen = new Set<Vehicle>();
@@ -104,7 +104,7 @@ test('buses keep to their streets and stop where people wait', () => {
   const halted = new Set<string>(), bad: string[] = [];
   for (const [x, z] of [[-1500, -700], [250, -400], [900, -1500], [-3900, -1400], [600, 2300], [2200, 100]] as const) {
     const near = roads.nearest(x, z, 600, true)!, me: Body = { x, y: near.y - 50, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8 }, t = new Traffic(lanes, ground, seeded(9));
-    t.most = Math.max(...TRAFFIC); t.fill(me);
+    t.most = Math.max(...TRAFFIC); t.crossings = crossings; t.fill(me);
     for (let f = 0; f < 120 * 30; f++) {
       t.step(1 / 30, me, (px, _, pz) => Math.hypot(px - x, pz - z) < 200);
       if (f % 15) continue;

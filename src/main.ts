@@ -173,10 +173,12 @@ async function start() {
   city.walls.posts = (x, z, reach, visit) => { lampPosts(x, z, reach, visit); signPosts.near(x, z, reach, visit); };
   const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 }));
   const zones = new Zones(walkData, terrain), birds = new Birds({ roads, walls: city.walls, water, limit, zones, surface: surfaces, classes: manifest.classes }, params.has('seed') ? seeded(Number(params.get('seed')) + 2) : Math.random), plumage = new Plumage(scene);
-  const people = new People(new Walks(lanes, surfaces, city.walls, water, limit, zones), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random), figures = new Figures(scene);
+  const crossings = new Crossings(crossingData);
+  const people = new People(new Walks(lanes, surfaces, city.walls, water, limit, zones, crossings), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random), figures = new Figures(scene);
   traffic.people = people.onRoad;
+  traffic.walkers = people.atStripes; traffic.crossings = crossings;
   people.trams = trams.near;
-  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)), new Crossings(crossingData));
+  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)), crossings);
   // the churches that ring, each with a bell of its own
   speaker.place(([['se', 0.84], ['clerigos', 1.12], ['marques', 1], ['camara', 1.26]] as const).map(([id, pitch]) => ({ ...position(LANDMARKS.find((l) => l.id === id)!, manifest.origin), pitch })));
   const ambience = new Ambience(roads, water, (x, z, reach) => city.trees(x, z, reach));
