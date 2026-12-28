@@ -135,6 +135,8 @@ export const en = {
     se: 'Porto Cathedral', cristal: 'Crystal Palace gardens', santoAntonio: 'Santo António hospital', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
     matosinhosMarket: 'Matosinhos market', stadium: 'The stadium', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
     pilar: 'Serra do Pilar monastery', beiraRio: 'Beira-Rio market', bomJesus: 'Bom Jesus church', matosinhosHall: 'Matosinhos town hall',
+    carmo: 'Carmo church', trindade: 'Trindade church', lapa: 'Lapa church', almas: 'Capela das Almas', coliseu: 'Coliseu concert hall', bolsa: 'Palácio da Bolsa',
+    alfandega: 'The old customs house', bomSucesso: 'Bom Sucesso market', fozChurch: 'Foz church',
   } satisfies Record<LandmarkId, string> as Record<LandmarkId, string>,
 };
 export type Text = typeof en;

@@ -49,6 +49,22 @@ const LANDMARKS: [string, number, number, number, number, number][] = [
   ['matosinhos town hall', -3913, -2288, 60, 18, 7000],
   ['bom jesus church', -3995, -2686, 37, 23.4, 5500],
   ['bom jesus chapels', -4030, -2680, 53, 8.3, 900],
+  ['carmo', 1679, 1687, 19, 25.4, 3000],
+  ['carmelitas', 1662, 1687, 22, 28.0, 2050],
+  ['lions fountain', 1733, 1726, 5, 7.5, 900],
+  ['pedro statue', 2086, 1800, 5, 10.3, 500],
+  ['congregados', 2145, 1813, 23, 27.0, 1850],
+  ['trindade', 2179, 1287, 42, 47.0, 5000],
+  ['lapa', 2033, 607, 40, 42.6, 6350],
+  ['capela das almas', 2576, 1424, 16, 19.1, 2050],
+  ['coliseu', 2595, 1723, 53, 35.2, 2650],
+  ['palacio da bolsa', 1714, 2372, 51, 39.7, 7100],
+  ['sao francisco', 1725, 2411, 29, 20.8, 2200],
+  ['ferreira borges', 1792, 2296, 34, 16.3, 1600],
+  ['infante monument', 1792, 2372, 7, 14.4, 800],
+  ['alfandega', 1223, 2178, 125, 21.5, 10400],
+  ['bom sucesso market', 606, 758, 76, 19.3, 2400],
+  ['foz church', -2725, 1516, 32, 21.7, 4050],
 ];
 
 /** Calls visit with the middle, the highest point and the code of all triangles of a mesh. */

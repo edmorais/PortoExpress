@@ -253,6 +253,7 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 | Gaia and Matosinhos | Approved. The riverside looks older now, as Eduardo asked |
 | The other bridges over the Douro | Approved |
 | The cars and vans | Built. Eduardo moved on after seeing them |
+| More landmarks: downtown, Praça do Infante, Bom Sucesso and Foz | Built, waiting for Eduardo's review |
 
 **Historic centre**
 
@@ -275,7 +276,7 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **The stadium's grass** lies higher than in reality, because the ground model rises inside the stadium.
 - **Cost:** about 48,000 triangles together, less than 1 MB more to download, and 0.3 to 2.2 ms more per frame on built-in Intel graphics. The hospital costs the most.
 - **Checks:** the same as for the historic centre, for all thirteen.
-- **Not done:** the modern part of the hospital, the Bom Sucesso market, the church of Foz and the Alfândega still have the plain shapes of the map.
+- **Not done:** the modern part of the hospital still has the plain shape of the map.
 
 **The stadium and the east**
 
@@ -421,6 +422,19 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **Where they stand:** on the pavement at the right-hand side, facing the drivers, away from doors, lamp posts, bus stops and tracks. They are solid, like the lamp posts.
 - **Checked by a test:** `tests/signs.test.ts` looks at every sign: on the ground, beside its street, turned the right way, and saying what is true for that street.
 - **Left out:** signs with words or numbers of roads.
+
+**More landmarks**
+
+- **Downtown (`tools/landmarks_baixa.py`):** the churches of Carmo and Carmelitas with the narrow house between them, the fountain of the lions, the statue of Dom Pedro IV, Congregados, Trindade, Lapa, the Capela das Almas with its blue tiles, and the Coliseu with its tall lit tower.
+- **Praça do Infante and the river (`tools/landmarks_ribeira.py`):** the Palácio da Bolsa with its glass-roofed courtyard, the church of São Francisco, the red iron market of Ferreira Borges with its double stairs, the monument to Infante Dom Henrique, and the long Alfândega.
+- **Further west (`tools/landmarks_west.py`):** the Bom Sucesso market with its curved glass front, and the church of Foz.
+- **Made the same way** as the other areas: outlines from OpenStreetMap, looks from photographs that were only looked at, no names or coats of arms. The pictures on the tiles are free inventions in the same blue. The backs of most of these buildings, the roofs of the Alfândega and many heights are estimates.
+- **Places:** packages can go to nine of them, so there are now 28 well-known places.
+- **Rows of dark dots** above square windows, seen from the street, are gone. The modelling kit now closes the gap there, for all landmarks.
+- **Cost:** about 82,000 triangles together, and about 1 ms more per frame on built-in Intel graphics, where the readings themselves vary by 2 to 3 ms. On a strong graphics card there is no difference.
+- **Checks:** the same as for the other areas, for all sixteen. The rest of the city was compared with the map before, and stayed as it was.
+- **Two faults in `npm run map`:** on a fresh map the steps after Blender stopped, because they expected the list of crossings that is only written later. And a game server that was sending a file kept the new map from being put in place. Both are mended.
+- **Still plain:** the modern part of the Santo António hospital, the mill and the Military Museum in Campanhã, the wall with arches below Serra do Pilar, the cranes at Leixões, the library in Matosinhos, and the church of Cedofeita.
 
 **Pedestrian crossings**
 

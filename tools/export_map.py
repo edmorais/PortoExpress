@@ -1035,13 +1035,17 @@ def replace(new, old):
             try:
                 os.replace(os.path.join(new, name), os.path.join(old, name))
                 break
-            except PermissionError:
-                time.sleep(.5)
+            except PermissionError:   # a game server is sending the old one: that can go on, but out of the way
+                try:
+                    os.rename(os.path.join(old, name), os.path.join(new, name + '.old'))
+                    os.remove(os.path.join(new, name + '.old'))
+                except OSError:
+                    time.sleep(.5)
         else:
             sys.exit(f'The new map is not complete: move the files that are left in {new} to {old}')
     for name in set(os.listdir(old)) - set(names):
         os.remove(os.path.join(old, name))
-    os.rmdir(new)
+    shutil.rmtree(new, ignore_errors=True)
 
 
 def main():
@@ -1321,6 +1325,9 @@ def main():
     buses.build(net, nodes, edges, tracks, built)
     log('trams, in metres', tracks.write(os.path.join(OUT, 'tracks.json')), tracks.count, 'bus stops', buses.count)
     buses.write(os.path.join(OUT, 'buses.json'))
+    for empty in 'crossings', 'signs':   # crossings.ts and signs.ts fill these, but the steps before them load the whole map
+        with open(os.path.join(OUT, empty + '.json'), 'w') as f:
+            json.dump({empty: []}, f)
     beside_rails = Mask(BOUNDS, .5)
     beside_rails.fill(tracks.corridor(.35))
     near_roads.fill(strips(1.2))

@@ -119,5 +119,7 @@ export const pt: Text = {
     se: 'Sé do Porto', cristal: 'Jardins do Palácio de Cristal', santoAntonio: 'Hospital de Santo António', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
     matosinhosMarket: 'Mercado de Matosinhos', stadium: 'Estádio', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
     pilar: 'Mosteiro da Serra do Pilar', beiraRio: 'Mercado Beira-Rio', bomJesus: 'Igreja do Bom Jesus', matosinhosHall: 'Câmara de Matosinhos',
+    carmo: 'Igreja do Carmo', trindade: 'Igreja da Trindade', lapa: 'Igreja da Lapa', almas: 'Capela das Almas', coliseu: 'Coliseu do Porto', bolsa: 'Palácio da Bolsa',
+    alfandega: 'Alfândega do Porto', bomSucesso: 'Mercado do Bom Sucesso', fozChurch: 'Igreja da Foz do Douro',
   },
 };

@@ -1,6 +1,7 @@
 """The landmarks of Boavista and the west: Casa da Música, the monument in the middle of the Rotunda, the pavilion of the
-Palácio de Cristal, the old hospital of Santo António, the villa and the museum of Serralves, the Bessa stadium, and by the
-sea the glass building, the two forts, the pergola and the lighthouse of Felgueiras. See landmarks.py.
+Palácio de Cristal, the old hospital of Santo António, the market of Bom Sucesso, the villa and the museum of Serralves, the
+Bessa stadium, and by the sea the glass building, the two forts, the pergola, the lighthouse of Felgueiras and the church of
+Foz. See landmarks.py.
 
 The statue in front of City Hall is here as well: it was the last plain block of the old map there.
 """
@@ -720,4 +721,164 @@ def poet():
     return m
 
 
-LANDMARKS = [casa_da_musica, monument, cristal, santo_antonio, villa, museum, bessa, glass_building, queijo, fort, pergola, lighthouse, poet]
+def along(line, n):
+    """n + 1 places at equal distances on a line of points."""
+    at = [0.]
+    for p, q in zip(line, line[1:]):
+        at.append(at[-1] + math.dist(p, q))
+    out = []
+    for k in range(n + 1):
+        d = at[-1] * k / n
+        i = min(len(line) - 2, max(0, sum(a <= d for a in at) - 1))
+        f = (d - at[i]) / (at[i + 1] - at[i])
+        out.append(tuple(a + (b - a) * f for a, b in zip(line[i], line[i + 1])))
+    return out
+
+
+def shells(m, inner, outer, v, colour):
+    """A roof in front of a door that looks like a row of shells, on thin posts."""
+    n, k = len(inner) - 1, 5
+    for (a, b), (c, d) in zip(zip(inner, inner[1:]), zip(outer, outer[1:])):
+        at = lambda p, q, f: (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+        for i in range(k):
+            f, g = i / k, (i + 1) / k
+            y, z = (v + .95 * math.sin(math.pi * e) for e in (f, g))
+            (u0, w0), (u1, w1), (u2, w2), (u3, w3) = at(a, b, f), at(a, b, g), at(c, d, g), at(c, d, f)
+            for lift, tint in ((0, '#efe2b4'), (.22, colour)):
+                m.quad((u3, y + .5 + lift, w3), (u2, z + .5 + lift, w2), (u1, z + lift, w1), (u0, y + lift, w0), tint)
+            m.quad((u3, y + .5, w3), (u2, z + .5, w2), (u2, z + .72, w2), (u3, y + .72, w3), colour)
+    for p, q in zip(inner, outer):
+        u, w = p[0] + (q[0] - p[0]) * .8, p[1] + (q[1] - p[1]) * .8
+        m.lathe(u, w, [(m.low, .13), (v + .55, .13)], 6, '#f4f1e6')
+
+
+def bom_sucesso():
+    """The market of the 1950s: a bent hall with a high round roof on walls of glass, above a low ring of shops."""
+    m = Model('bom sucesso market', (566.0, 747.0), (566.0, 757.0), '#d9c79a', '#eceae0')
+    g, stone, white = m.stone, '#c3b18c', '#eceae0'
+    m.gates = [(0, 2), (20, 2)]
+    curve = [(-4.3, -.1), (1.9, -.5), (6.7, -1.4), (13.3, -2.1), (19.8, -3.7), (24.6, -5.4), (29.1, -7.6), (33.5, -10.2), (38.1, -12.1), (43.1, -15.3), (48.5, -20.3)]
+    line = [(-57.9, -11.2), (-12.8, -1.3)] + curve + [(79.8, -55.4), (46.3, -85), (15.7, -56.3), (4.9, -50.7), (-6.4, -49.1), (-48.1, -54.9)]
+    m.solid(line, 8)
+    eaves = 7.4
+    for s in m.sides(line):
+        n = max(1, round(s.long / 5))
+        s.panel(0, s.long, m.low, .5, stone)
+        s.panel(0, s.long, .5, 3.9, stone)
+        s.panel(0, s.long, 3.9, eaves, g)
+        for t in between(0, s.long, n):
+            h = s.long / n / 2 - .35
+            s.glazing(t - h, t + h, .5, 3.5, max(1, round(h)), 1, .06, .08)
+            s.glazing(t - h, t + h, 4.9, 6.5, max(1, round(h * 1.4)), 1, .06, .08)
+        s.block(0, s.long, 3.8, 4.2, .5, white)
+        s.block(0, s.long, eaves, eaves + .5, .6, white)
+    m.cap(line, eaves + .45, '#c9c4b6', UNLIT)
+    # the hall: bays of glass that lean inwards, and a round roof on top
+    outer = [(-47.5, -19.3), (-9.2, -10.9), (-2.6, -10.2), (4.1, -10.3), (10.7, -11.2), (17.2, -12.9), (23.5, -15.3), (29.5, -18.5), (35.1, -22.4), (40.2, -26.9), (66.1, -56.4)]
+    inner = [(-41.7, -45.8), (-3.4, -37.3), (.6, -37), (4.6, -37.3), (8.5, -38), (12.7, -39.5), (16.7, -41.7), (20.2, -44.4), (46.2, -73.9)]
+    n, foot, high = 34, eaves + .45, 11.6
+    a, b = along(outer, n), along(inner, n)
+    shape = [(0, 0), (.035, .28), (.09, .52), (.17, .72), (.28, .88), (.4, .97), (.5, 1)]
+    shape += [(1 - f, v) for f, v in shape[-2::-1]]
+    at = lambda k, j, lift=0.: (lambda p, q, f, v: (p[0] + (q[0] - p[0]) * f, foot + v * high + lift, p[1] + (q[1] - p[1]) * f))(a[k], b[k], *shape[j])
+    mix = lambda p, q, f: tuple(x + (y - x) * f for x, y in zip(p, q))
+    last = len(shape) - 1
+    for k in range(n):
+        for j in range(last):
+            p, q, r, s = at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j + 1)
+            if 3 <= j < last - 3:
+                m.quad(p, q, r, s, '#dcd8cb', UNLIT)
+                continue
+            m.quad(p, q, r, s, white)
+            pane = lambda f, e: (lambda c: (c[0], c[1] + .05, c[2]))(mix(mix(p, q, f), mix(s, r, f), e))
+            out = .1 if j < 3 else -.1   # in front of the frame
+            du, dw = (a[k][0] - b[k][0]) / 27 * out, (a[k][1] - b[k][1]) / 27 * out
+            for f0, f1 in ((.06, .47), (.53, .94)):
+                m.quad(*((x + du, y, z + dw) for x, y, z in (pane(f0, .07), pane(f1, .07), pane(f1, .93), pane(f0, .93))), PANE, m.window())
+    for k in (0, n):   # the closed ends
+        for j in range(last):
+            p, q = at(k, j), at(k, j + 1)
+            m.quad((p[0], foot, p[2]), (q[0], foot, q[2]), q, p, g)
+            for lift in (0,):
+                e = -1 if k == 0 else 1
+                x, z = (a[k][0] - a[k - e][0]), (a[k][1] - a[k - e][1])
+                l = math.hypot(x, z) / .5
+                m.quad(p, q, (q[0] + x / l, q[1], q[2] + z / l), (p[0] + x / l, p[1], p[2] + z / l), white)
+                m.quad((p[0] + x / l, p[1], p[2] + z / l), (q[0] + x / l, q[1], q[2] + z / l), (q[0] + x / l, q[1] - .6, q[2] + z / l), (p[0] + x / l, p[1] - .6, p[2] + z / l), white)
+    front = [(6.7, -1.4), (13.3, -2.1), (19.8, -3.7), (24.6, -5.4), (29.1, -7.6), (33.5, -10.2)]
+    edge = [(6.8, 4.9), (14.4, 4.6), (21.8, 3), (27.2, 1), (32.3, -1.6), (37, -4.8)]
+    shells(m, front, edge, 7, white)
+    m.over.append(edge + front[::-1])
+    door, far = [(15.7, -56.3), (10.3, -53.5), (4.9, -50.7), (-.8, -49.9), (-6.4, -49.1)], [(7.5, -63.2), (4.6, -61.2), (2.5, -60.2), (-.4, -59.5), (-3.4, -59.6)]
+    shells(m, door, far, 6.4, white)
+    m.over.append(far + door[::-1])
+    return m
+
+
+def foz_church():
+    """The white church of São João Baptista: granite edges, a gable with a bend, and a bell in each of two small towers."""
+    m = Model('foz church', (-2710.95, 1535.8), (-2703.3, 1532.3), '#c0b49e')
+    g, dim, wall, m.low = m.stone, '#a99d87', '#f3f0e8', -8
+    m.gates = [(0, 2), (4, 2)]
+    nave, choir, chapel = rectangle(-8.4, 8.4, -31.4, 0), rectangle(-6, 6, -46.3, -31.4), rectangle(-3.6, 3.6, -52.2, -46.3)
+    house = [(-25.7, -.7), (-8.4, -.7), (-8.4, -37.8), (-15.2, -37.8), (-15.2, -30.5), (-25.7, -30.5)]
+    for o, h in ((nave, 13), (choir, 11), (chapel, 8), (house, 7)):
+        m.solid(o, h)
+    f, right, back, left = m.sides(nave)
+    c, eaves = 8.4, 13
+    f.wall(m.low, eaves, wall, [Hole(c, .3, 2.2, 3.9, 'flat', .5, g, .7, '#4a3a30', None, sill=False), Hole(c, 6.3, 1.3, 2.7, 'arch', .4, g, .5, dim, None)]
+           + [Hole(c + k * 3.6, 5.6, 1.1, 2.2, 'arch', .35, g, .4, dim, None) for k in (-1, 1)] + [Hole(c + k * 3.6, 9.2, 1.5, 2.3, 'flat', .35, g) for k in (-1, 1)] + [Hole(c, 10.4, 1.6, 1.1, 'flat', .3, g, bars=(1, 0))])
+    f.pediment(c - 1.9, c + 1.9, 4.8, .9, .6)
+    f.pilasters([c - 1.6, c + 1.6], .2, 4.6, .5, .35)
+    for k in (-1, 0, 1):
+        crown(m, f, c + k * 3.6, 9.5 if k == 0 else 8.3, 2.1, g, .4)
+    m.statue(0, -.2, 6.4, 1.9, '#e6ddc9')
+    f.block(0, f.long, m.low, .8, .15)
+    f.pilasters([.65, f.long - .65], .8, eaves, 1.3, .25, foot=0)
+    for s in (f, right, left):
+        s.block(0, s.long, eaves, eaves + .8, .5)
+    half = [(4.3, 0), (4.1, 1.2), (3.2, 1.7), (2.9, 3), (2, 3.9), (1, 4.5), (0, 4.7)]
+    line = [(c - a, eaves + .8 + b) for a, b in half] + [(c + a, eaves + .8 + b) for a, b in half[-2::-1]]
+    for p, q in zip(line, line[1:]):
+        for e in (0, -.8):
+            f.quad((p[0], eaves + .8, e), (q[0], eaves + .8, e), (*q, e), (*p, e), wall)
+        f.quad((p[0], p[1] - .35, .25), (q[0], q[1] - .35, .25), (*q, .25), (*p, .25), g)
+        f.quad((*p, .25), (*q, .25), (*q, -.8), (*p, -.8), g)
+        f.quad((p[0], p[1] - .35, 0), (q[0], q[1] - .35, 0), (q[0], q[1] - .35, .25), (p[0], p[1] - .35, .25), g)
+    m.clock(f, c, eaves + 2.7, .75, .1, dim)
+    m.cross(0, -.4, eaves + 5.4, 1.7)
+    for k in (-1, 1):   # the two small towers
+        t = rectangle(*sorted((k * 8.3, k * 4.3)), -4, -.1)
+        for s in m.sides(t):
+            h = s.long / 2
+            s.wall(eaves + .8, eaves + 5.4, wall, [Hole(h, eaves + 1.7, 1.4, 2.9, 'arch', .3, g, .7, DARK, None, code=UNLIT)])
+            s.pilasters([.3, s.long - .3], eaves + .8, eaves + 5.4, .6, .12, foot=0)
+        m.cornice(t, eaves + 6, .6, .4)
+        m.roof(t, eaves + 6, [(k * 6.3, -2.05)], 1.7, g, .1, None)
+        for q in t:
+            m.urn(*q, eaves + 6, 1.2)
+        m.lathe(k * 6.3, -2.05, [(eaves + 7.4, .4), (eaves + 8, .5), (eaves + 8.9, .05)], 6)
+    for s in (right, left):
+        s.wall(m.low, eaves, wall, row(s, 4, 8.4, 1.5, 2.6, 5, s.long - 1, rim=.3))
+        s.block(0, s.long, m.low, .8, .15)
+        s.pilasters([.5, s.long - .5], .8, eaves, .9, .2, foot=0)
+    back.wall(m.low, eaves, wall)
+    m.gable(-8.4, 8.4, -31.4, -.8, eaves + .8, 4, TILE_ROOF, wall, over=.4)
+    for o, high, rise in ((choir, 10.4, 3), (chapel, 7.6, 2)):
+        for s in m.sides(o):
+            s.wall(m.low, high, wall, row(s, max(1, round(s.long / 5)), high - 4.4, 1.2, 2, rim=.25))
+            s.block(0, s.long, m.low, .8, .12)
+            s.pilasters([.4, s.long - .4], .8, high, .7, .15, foot=0)
+        m.cornice(o, high + .6, .6, .4)
+        m.gable(o[0][0], o[1][0], o[2][1], o[0][1], high + .6, rise, TILE_ROOF, wall, over=.35)
+    for s in m.sides(house):
+        n = max(1, round(s.long / 3.4))
+        s.wall(m.low, 6.8, wall, [Hole(t, v, 1.1, h, 'flat', .22, g) for t in between(.6, s.long - .6, n) for v, h in ((-2, 1.8), (3.6, 1.9))] if s.long > 4 else [])
+        s.pilasters([.35, s.long - .35], m.low, 6.8, .6, .12, foot=0, head=0)
+    m.cornice(house, 7.4, .6, .4)
+    m.roof(house, 7.4, [(-17, -9), (-14.5, -26)], 2.6, TILE_ROOF, .3)
+    return m
+
+
+LANDMARKS = [casa_da_musica, monument, cristal, santo_antonio, villa, museum, bessa, glass_building, queijo, fort, pergola, lighthouse, poet,
+             bom_sucesso, foz_church]

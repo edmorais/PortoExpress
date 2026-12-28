@@ -1,5 +1,5 @@
-"""The landmarks of the city. Their models are in landmarks_centre.py, landmarks_west.py, landmarks_east.py,
-landmarks_gaia.py and landmarks_matosinhos.py.
+"""The landmarks of the city. Their models are in landmarks_centre.py, landmarks_baixa.py, landmarks_ribeira.py,
+landmarks_west.py, landmarks_east.py, landmarks_gaia.py and landmarks_matosinhos.py.
 
 Outlines and most heights are those of OpenStreetMap, given there in metres from the middle of each front (see Model in
 model_kit.py). Everything between them follows what the buildings look like, simplified to what one notices from a passing
@@ -12,12 +12,12 @@ end the models take the place of these blocks. Try them without the whole map: p
 import json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import landmarks_centre, landmarks_east, landmarks_gaia, landmarks_matosinhos, landmarks_west
+import landmarks_baixa, landmarks_centre, landmarks_east, landmarks_gaia, landmarks_matosinhos, landmarks_ribeira, landmarks_west
 from model_kit import cut_up, grown
 
 
-LANDMARKS = (landmarks_centre.LANDMARKS + landmarks_west.LANDMARKS + landmarks_east.LANDMARKS + landmarks_gaia.LANDMARKS +
-             landmarks_matosinhos.LANDMARKS)
+LANDMARKS = (landmarks_centre.LANDMARKS + landmarks_baixa.LANDMARKS + landmarks_ribeira.LANDMARKS + landmarks_west.LANDMARKS +
+             landmarks_east.LANDMARKS + landmarks_gaia.LANDMARKS + landmarks_matosinhos.LANDMARKS)
 
 
 def models():

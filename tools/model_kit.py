@@ -140,7 +140,8 @@ class Side:
             self.panel(s0, s1, h.v, straight, fill, back, code)
             edge = [(s0, straight), (s0, h.v), (s1, h.v), (s1, straight)]
         if h.top == 'flat':
-            self.panel(s0 - h.rim, s1 + h.rim, top, top + h.rim, rim, d)
+            for a, b in ((s0 - h.rim, s0), (s0, s1), (s1, s1 + h.rim)):   # corners in the same places as those below, or gaps show from the street
+                self.panel(a, b, top, top + h.rim, rim, d)
             edge.append(edge[0])
         else:
             inner, outer = list(h.curve(h.half)), list(h.curve(h.half + h.rim))
