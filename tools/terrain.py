@@ -436,6 +436,13 @@ class Terrain:
             return a[i] + u * (a[i + 1] - a[i]) + v * (b[i + 1] - a[i + 1])
         return a[i] + v * (b[i] - a[i]) + u * (b[i + 1] - b[i])
 
+    terrace = None   # what lies on top of the ground at Serra do Pilar: see terraces.py
+
+    def stand(self, x, z):
+        """Where something stands: on the ground, or on the terrace above it."""
+        g = self.many(x, z)
+        return g if self.terrace is None else np.maximum(g, self.terrace.at(x, z))
+
     water, water_cell = None, 1.0   # True where the river and the sea are, set by export_map.py
 
     def wet(self, x, z):
@@ -453,7 +460,9 @@ class Terrain:
 
     def bottom(self, x, z):
         """Where something that stands here has to reach down to: the ground, or below the water."""
-        return WATER - .5 if self.wet(x, z) else self.at(x, z)
+        if self.wet(x, z):
+            return WATER - .5
+        return self.at(x, z) if self.terrace is None else max(self.at(x, z), float(self.terrace.at(x, z)))
 
     def over_river(self, x, z):
         return bool(self.river[min(max(round((z - self.z0) / self.grid), 0), self.rows - 1), min(max(round((x - self.x0) / self.grid), 0), self.cols - 1)])

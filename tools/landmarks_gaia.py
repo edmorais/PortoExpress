@@ -1,11 +1,12 @@
-"""The landmarks of Gaia: the monastery of Serra do Pilar with its round church, the church of Santa Marinha, the convent of
+"""The landmarks of Gaia: the monastery of Serra do Pilar with its round church and the great wall below it, the church of Santa Marinha, the convent of
 Corpus Christi, the market hall on the quay, the cable car, and the boats that once brought the wine down the river.
 See landmarks.py.
 """
 import math
-from model_kit import (DARK, DOOR, FINE, GLASS, IRON, PANE, TILE_ROOF, UNLIT, WHITE, WINE, Hole, Model, Side, between, grown,
+from model_kit import (DARK, DOOR, FINE, GLASS, IRON, PANE, RAILING, TILE_ROOF, UNLIT, WHITE, WINE, Hole, Model, Side, between, grown,
                        rectangle, regular, row)
 from landmarks_east import bar
+import terraces
 
 LIME, GRANITE, WOOD = '#f3f0e8', '#aea492', '#6b4a35'
 FLAT, STEEL, CONCRETE = '#b5ada0', '#9aa1a6', '#c3c0b8'
@@ -66,7 +67,7 @@ def barracks(m, side, s0, s1, eaves, gables):
 
 def pilar():
     """A round church with a gallery on top and a low tiled dome. Behind it the choir, a round cloister and the wings
-    of the monastery. The hill rises behind the front door, so the floors are higher at the back."""
+    of the monastery. All of it stands on the terrace: see terraces.py."""
     m = Model('serra do pilar', (2346.7, 2725.1), (2347.018, 2726.048), GRANITE)
     c, r, n, m.low = -16, 15.9, 24, -14
     drum, middle, top = regular(0, c, r, n), 10.6, 20.4
@@ -152,7 +153,7 @@ def pilar():
     m.cross(-11.8, -42, 16.8, 1.8)
     m.solid(choir, 14)
     # the round cloister: a tiled roof on columns around an open court
-    x, y, big, court, floor, eaves = 2.7, -68, 16.6, 11.2, 8.9, 13.2
+    x, y, big, court, floor, eaves, flat = 2.7, -68, 16.6, 11.2, .4, 5.6, 6.4
     outer, inner = regular(x, y, big, 24), regular(x, y, court, 24)
     m.moulding(outer, [(m.low, 0), (eaves + 1, 0)], LIME, False)
     for k in range(24):
@@ -164,10 +165,10 @@ def pilar():
         m.urn(*inner[k], eaves + .1, 1.4)
     m.cap(grown(inner, 3), floor, '#b8ae9c')
     m.lathe(x, y, [(floor, 1.8), (floor + .8, 1.8), (floor + .8, .3), (floor + 1.8, .3), (floor + 1.9, .9), (floor + 2.1, .9), (floor + 2.2, .2), (floor + 3, .05)], 8)
-    m.solid(outer, 13)
+    m.solid(outer, 6)
     fill = [(-11.9, -53), (19.5, -53), (19.5, -89), (-11.9, -89)]
     for s in m.sides(fill):
-        s.panel(0, s.long, m.low, 12.4, LIME)
+        s.panel(0, s.long, m.low, flat, LIME)
     def edge(p):   # straight out from the middle of the court to the edge of the block
         dx, dy = p[0] - x, p[1] - y
         t = min((19.5 - x) / dx if dx > 0 else (-11.9 - x) / dx if dx else 1e9, (-53 - y) / dy if dy > 0 else (-89 - y) / dy if dy else 1e9)
@@ -175,30 +176,100 @@ def pilar():
     for k in range(24):   # the flat roofs around it
         j = (k + 1) % 24
         a, b = edge(outer[k]), edge(outer[j])
-        m.quad((outer[k][0], 12.4, outer[k][1]), (a[0], 12.4, a[1]), (b[0], 12.4, b[1]), (outer[j][0], 12.4, outer[j][1]), FLAT, UNLIT)
+        m.quad((outer[k][0], flat, outer[k][1]), (a[0], flat, a[1]), (b[0], flat, b[1]), (outer[j][0], flat, outer[j][1]), FLAT, UNLIT)
         if abs(a[0] - b[0]) > .01 and abs(a[1] - b[1]) > .01:   # around a corner of the block
             q = (19.5 if max(a[0], b[0]) > 19.4 else -11.9, -53 if max(a[1], b[1]) > -53.1 else -89)
-            m.tri((a[0], 12.4, a[1]), (q[0], 12.4, q[1]), (b[0], 12.4, b[1]), FLAT, UNLIT)
-    m.solid(fill, 12)
+            m.tri((a[0], flat, a[1]), (q[0], flat, q[1]), (b[0], flat, b[1]), FLAT, UNLIT)
+    m.solid(fill, 6)
     # the wing above the river, in line with the long one further east
     north = rectangle(-28.5, -11.9, -89.6, -32.6)
     for k, s in enumerate(m.sides(north)):
         if k == 3:
-            barracks(m, s, 0, s.long, 14.4, 3)
+            barracks(m, s, 0, s.long, 7.9, 3)
         else:
-            s.wall(m.low, 14.4, LIME, row(s, 3, 9.5, 1.1, 1.7, rim=.2) if k == 0 else [])
-    m.roof(north, 14.4, [(-20.2, -41), (-20.2, -81)], 3.4, TILE_ROOF, .4)
-    m.solid(north, 15)
+            s.wall(m.low, 7.9, LIME, row(s, 3, 4.6, 1.1, 1.7, rim=.2) if k == 0 else [])
+    m.roof(north, 7.9, [(-20.2, -41), (-20.2, -81)], 3.4, TILE_ROOF, .4)
+    m.solid(north, 8)
     # the wing on the other side
     south = rectangle(19.5, 33.7, -90, -36.5)
     front = rectangle(13.5, 33.7, -36.5, -24.3)
     def windows(k, s):
         n = round(s.long / 3.3)
         at = lambda v, h, **how: row(s, n, v, 1.3, h, 1.2, s.long - 1.2, rim=.25, **how)
-        return at(9, 2.3) + at(5.2, 2.3) + at(2.4, 1.1) if k in (0, 1) else []
-    hall(m, front, 1.5, 12.6, windows, roof=([(19, -30.4), (28, -30.4)], 3.2), stone=1.9)
-    hall(m, south, 3, 12.2, lambda k, s: windows(k, s) if k == 1 else row(s, 3, 9, 1.3, 2.3, 1, s.long - 1, rim=.25) if k == 2 else [], roof=([(26.6, -43), (26.6, -83)], 3))
-    m.solid(front, 13); m.solid(south, 13)
+        return at(5.8, 2.1) + at(2, 2.1) if k in (0, 1) else []
+    hall(m, front, 0, 9.4, windows, roof=([(19, -30.4), (28, -30.4)], 3.2), stone=1.3)
+    hall(m, south, 0, 9, lambda k, s: windows(k, s) if k == 1 else row(s, 3, 5.8, 1.3, 2.1, 1, s.long - 1, rim=.25) if k == 2 else [], roof=([(26.6, -43), (26.6, -83)], 3))
+    m.solid(front, 10); m.solid(south, 9)
+    return m
+
+
+def niche(side, s0, s1, v0, v1, rise, deep, rock):
+    """A deep opening with a flat arch in a thick wall, and rough rock in it. The wall goes on above the arch, up to v1 + rise."""
+    m, n, wide = side.model, 6, s1 - s0
+    r = (wide * wide / 4 + rise * rise) / (2 * rise)   # radius of the arch
+    top = lambda s: v1 + math.sqrt(max(0, r * r - (s - (s0 + s1) / 2) ** 2)) - (r - rise)
+    at = [s0 + wide * k / n for k in range(n + 1)]
+    for a, b in zip(at, at[1:]):
+        side.quad((a, top(a), 0), (b, top(b), 0), (b, v1 + rise, 0), (a, v1 + rise, 0), GRANITE)
+        side.quad((a, top(a), -deep), (b, top(b), -deep), (b, top(b), 0), (a, top(a), 0), '#a59a86')
+    side.quad((s0, v0, 0), (s0, v0, -deep), (s0, v1, -deep), (s0, v1, 0), '#a59a86')
+    side.quad((s1, v0, -deep), (s1, v0, 0), (s1, v1, 0), (s1, v1, -deep), '#a59a86')
+    side.quad((s0, v0, 0), (s1, v0, 0), (s1, v0, -deep), (s0, v0, -deep), '#bdb29c')
+    cols, rows, high = max(2, round(wide / 1.8)), 3, v1 + rise - v0
+    p = [[(s0 + wide * i / cols, v0 + high * j / rows, -deep - .05 + (0 if i in (0, cols) or j == rows else m.luck.random() * deep * .7)) for i in range(cols + 1)] for j in range(rows + 1)]
+    for j in range(rows):
+        for i in range(cols):
+            a, b, c, d = p[j][i], p[j][i + 1], p[j + 1][i + 1], p[j + 1][i]
+            for t in ((a, b, c), (a, c, d)) if (i + j) % 2 else ((a, b, d), (b, c, d)):
+                side.tri(*t, m.luck.choice(rock))
+
+
+def pilar_wall():
+    """The great granite wall between the avenue and the terrace of the church: strong strips and bands, and rows of deep
+    niches with rough rock between them. Along the ramp it gets lower and lower."""
+    m = Model('serra do pilar wall', (2316.8, 2730.3), terraces.WALL[4], GRANITE)
+    m.base, m.low = 34., -9
+    top, high, pitch = terraces.TOP - terraces.SINK - m.base, 3.05, 4.15
+    points = [m.local(*p) for p in terraces.WALL]
+    rock = ('#8f8473', '#9a8f7c', '#83796a', '#8a8071')
+    band, strip = '#bdb29c', '#b7ab95'
+    for k, (a, b) in enumerate(zip(points, points[1:])):
+        s = Side(m, a, b)
+        tall = s.long > 40 and k < terraces.CORNER   # the two great sides
+        bays = max(1, round(s.long / (8.6 if tall else 8)))
+        wide = s.long / bays
+        ends = [float(terraces.height(z)) - terraces.SINK - m.base if k >= terraces.CORNER else top for _, z in terraces.WALL[k:k + 2]]
+        level = lambda t: ends[0] + (ends[1] - ends[0]) * t / s.long
+        for i in range(bays):
+            s0, s1 = i * wide, (i + 1) * wide
+            v = min(level(s0), level(s1))   # the straight part of this bay
+            rows = 5 if k == 0 else 3 if tall else 0 if s.long < 5 or k >= terraces.CORNER and v < 7.5 else 1
+            half = .85 if tall else .6
+            s.quad((s0, v - .9, 0), (s1, v - .9, 0), (s1, level(s1), 0), (s0, level(s0), 0), GRANITE)
+            at = v - .9
+            for j in range(rows):
+                low = at - (pitch - .15)
+                for e, f in ((s0, s0 + half), (s1 - half, s1)):
+                    s.panel(e, f, low, at, GRANITE)
+                niche(s, s0 + half, s1 - half, low + .75, low + .75 + high - 1, 1, 1.5, rock)
+                s.panel(s0 + half, s1 - half, low + .75 + high, at, GRANITE)
+                s.panel(s0 + half, s1 - half, low, low + .75, GRANITE)
+                s.block(s0, s1, low - .1, low + .3, .22, band)
+                at = low
+            s.panel(s0, s1, m.low, at, GRANITE)
+            # the edge of the terrace: a ledge, a low wall and a railing
+            for (v0, d0), (v1, d1) in zip(((-.75, 0), (-.6, .35), (-.2, .35), (-.2, .2), (.4, .2)), ((-.6, .35), (-.2, .35), (-.2, .2), (.4, .2), (.4, -.3))):
+                s.quad((s0, level(s0) + v0, d0), (s1, level(s1) + v0, d0), (s1, level(s1) + v1, d1), (s0, level(s0) + v1, d1), band)
+            s.quad((s1, level(s1) - .2, -.3), (s0, level(s0) - .2, -.3), (s0, level(s0) + .4, -.3), (s1, level(s1) + .4, -.3), band)
+            p = [(s0, level(s0) + .4, -.05), (s1, level(s1) + .4, -.05), (s1, level(s1) + 1.15, -.05), (s0, level(s0) + 1.15, -.05)]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                m.tri(*(s.at(*p[j]) for j in t), tuple('#ffffff' if j > 1 else '#000000' for j in t), RAILING)
+            m.solid([(q[0], q[2]) for q in (s.at(s0, 0, .2), s.at(s1, 0, .2), s.at(s1, 0, -.3), s.at(s0, 0, -.3))], max(level(s0), level(s1)) + 1.1)
+        if s.long > 5:
+            for i in range(bays + 1):
+                e, f = max(0, i * wide - half), min(s.long, i * wide + half)
+                v = min(level(e), level(f)) - .75
+                s.block(e, f, m.low, v, .45, strip, 0, False)
     return m
 
 
@@ -535,4 +606,4 @@ def boats():
     return m
 
 
-LANDMARKS = [pilar, pilar_wing, santa_marinha, corpus_christi, beira_rio, cable_car, cable_car_top, boats]
+LANDMARKS = [pilar, pilar_wing, pilar_wall, santa_marinha, corpus_christi, beira_rio, cable_car, cable_car_top, boats]

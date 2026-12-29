@@ -263,6 +263,7 @@ class Model:
         self.solids = []    # outline (u, w), height above the base: walls for cars, room for pavements
         self.over = []      # outlines of what hangs over the ground. Cars pass below, but nothing else may stand there
         self.gates = []     # places on the ground (u, w) that give the height of the base: usually the front door
+        self.base = None    # or that height itself
         self.low = -6.      # as deep as the walls have to go
         self.light = FLOODLIT
         self.luck = random.Random(name)

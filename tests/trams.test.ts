@@ -39,7 +39,7 @@ test('nothing stands on the tracks, and they lie on the ground', () => {
       if (!inside || Math.hypot(next.x - p.x, next.z - p.z) > 1.5) continue;
       metres++;
       const where = `${run.name} ${s} (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`;
-      for (const off of [-wide, 0, wide]) for (const up of [0.6, 1.6]) if (s - was > 12 && walls.firstHit(p.x - p.dz * off, p.z + p.dx * off, next.x - next.dz * off, next.z + next.dx * off, p.y + up) < 1) { was = s; blocked.push(`${where} at ${off.toFixed(1)} m, ${up} m up`); }
+      for (const off of [-wide, 0, wide]) for (const up of [1, 1.6]) if (s - was > 12 && walls.firstHit(p.x - p.dz * off, p.z + p.dx * off, next.x - next.dz * off, next.z + next.dx * off, p.y + up) < 1) { was = s; blocked.push(`${where} at ${off.toFixed(1)} m, ${up} m up`); }
       const high = ground.surface(p.x, p.z, p.y + 0.6) - p.y;
       if (Math.abs(high) > 0.2 && s - bad > 12) { bad = s; floating.push(`${where} ${high.toFixed(2)}`); }
       worst = Math.max(worst, Math.abs(next.y - p.y));
@@ -155,7 +155,7 @@ test('people keep off the tracks when a tram comes', () => {
     const { x, z } = run.at(s, rail()), y = roads.nearest(x, z, 300, true)!.y - 50, me: Driver = { x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false }, trams = new Trams(tracks, lanes), folk = new People(walks, ground, walls, [{ x, z, many: 1 }], seeded(5));
     folk.trams = trams.near; folk.fill(me);
     const near = new Set<Tram>();
-    for (let f = 0; f < 150 * 30; f++) {
+    for (let f = 0; f < 220 * 30; f++) {
       trams.step(1 / 30, me, []); trams.rings.length = 0; folk.step(1 / 30, me, [], [], () => false);
       if (f % 4) continue;
       for (const t of trams.near) for (const p of t.parts) if (!p.hidden) for (const w of folk.all) {

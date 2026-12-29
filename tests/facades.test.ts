@@ -12,6 +12,19 @@ let walls = 0, painted = 0;
 /** Painted wall area in some places (x, z, from and to a distance), and how much of it is in one of the three styles of the old centre. */
 const PLACES = { Ribeira: [1960, 2420, 0, 150], Aliados: [2110, 1620, 0, 200], 'at 1.2 km': [2080, 1900, 1000, 1400], 'at 2.5 km': [2080, 1900, 2200, 2800], 'beyond 4 km': [2080, 1900, 4000, 1e5] };
 const old = new Map(Object.keys(PLACES).map((n) => [n, [0, 0]]));
+/** Landmarks that are old, and stand further out, where the houses around them are mostly new. Not all of them: see OLD in tools/landmarks.py. */
+const ANCIENT = ['lapa', 'bonfim', 'santa marinha', 'corpus christi', 'foz church', 'bom jesus church', 'quartel', 'biblioteca'];
+const outlines = manifest.landmarks.filter((l) => ANCIENT.includes(l.name)).map((l) => l.outline);
+/** Painted wall area that touches one of them, and how much of it looks old. */
+const beside = [0, 0];
+const touches = (x: number, z: number) => outlines.some((o) => {
+  if (Math.hypot(o[0] - x, o[1] - z) > 200) return false;
+  for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) {
+    const ex = o[i] - o[j], ez = o[i + 1] - o[j + 1], u = Math.max(0, Math.min(1, ((x - o[j]) * ex + (z - o[j + 1]) * ez) / (ex * ex + ez * ez || 1)));
+    if (Math.hypot(x - o[j] - ex * u, z - o[j + 1] - ez * u) < 0.8) return true;
+  }
+  return false;
+});
 for (const [ix, iz, { buildings: { position: p, index, grid, door, lines } }] of tiles) {
   const ox = (ix + 0.5) * size, oz = (iz + 0.5) * size;
   for (let i = 0; i < index.length; i += 3) {
@@ -22,6 +35,7 @@ for (const [ix, iz, { buildings: { position: p, index, grid, door, lines } }] of
     walls += Math.abs(area) / 2;
     if (style === BLANK) continue;
     painted += Math.abs(area) / 2;
+    if ([a, b, c].some((k) => touches(p[k] * UNIT + ox, p[k + 2] * UNIT + oz))) { beside[0] += Math.abs(area) / 2; if (style > AWNING) beside[1] += Math.abs(area) / 2; }
     for (const [name, [x, z, from, to]] of Object.entries(PLACES)) {
       const d = Math.hypot(p[a] * UNIT + ox - x, p[a + 2] * UNIT + oz - z), o = old.get(name)!;
       if (d >= from && d < to) { o[0] += Math.abs(area) / 2; if (style > AWNING) o[1] += Math.abs(area) / 2; }
@@ -55,6 +69,12 @@ test('the old centre looks old, and fewer buildings do further out', () => {
   console.log('share of old walls:', Object.entries(share).map(([n, s]) => `${n} ${(s * 100).toFixed(1)}%`).join(', '));
   assert.ok(share.Ribeira > 0.95 && share.Aliados > 0.95);
   assert.ok(share['at 1.2 km'] > 0.15 && share['at 1.2 km'] < 0.7 && share['at 2.5 km'] > 0.01 && share['at 2.5 km'] < 0.6 * share['at 1.2 km'] && share['beyond 4 km'] < 0.5 * share['at 2.5 km']);
+});
+
+test('houses that touch an old landmark look old too', () => {
+  console.log(`${beside[0].toFixed(0)} m² of walls with windows touch an old church or palace, ${((beside[1] / beside[0]) * 100).toFixed(1)}% of them look old`);
+  assert.equal(outlines.length >= ANCIENT.length, true);
+  assert.ok(beside[0] > 500 && beside[1] > beside[0] * 0.97);
 });
 
 test('addresses have a door', () => {

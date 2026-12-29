@@ -76,12 +76,13 @@ def cells(row, low, high, wide):
 
 
 class Facades(OldTown):
-    def __init__(self, bounds, faces, colours, owner, base, whole, terrain, net, stops, linear, forts=(), blocks=(), lodges=()):
+    def __init__(self, bounds, faces, colours, owner, base, whole, terrain, net, stops, linear, forts=(), blocks=(), lodges=(), monuments=()):
         """base: ground floor height per triangle. whole: the triangles after this many are around openings for roads.
         stops: places on walls where packages are delivered (n,2). linear: turns a colour into numbers for the game.
         forts: numbers of buildings without any windows. blocks: those of small ones that stand alone, see small_buildings.py.
-        lodges: those of the wine lodges, see lodges.py."""
+        lodges: those of the wine lodges, see lodges.py. monuments: outlines of old landmarks: houses that touch one are old too."""
         self.colours, self.linear, self.forts, self.blocks, self.lodges = colours.copy(), linear, list(forts), list(blocks), list(lodges)
+        self.monuments = monuments
         self.bounds, self.faces, self.owner, self.base, self.terrain, self.net = bounds, faces, owner, base, terrain, net
         self.walls(); self.look(); self.streets()
         self.openings(whole)

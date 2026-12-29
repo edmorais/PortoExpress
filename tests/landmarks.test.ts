@@ -37,7 +37,7 @@ const LANDMARKS: [string, number, number, number, number, number][] = [
   ['campanha platforms', 4322, 1430, 232, 11, 1800],
   ['bus terminal', 4456, 1213, 168, 10, 2500],
   ['freixo palace', 5151, 2233, 24, 20, 8000],
-  ['serra do pilar', 2394, 2710, 54, 30, 11000],
+  ['serra do pilar', 2394, 2710, 54, 37, 11000],
   ['serra do pilar long wing', 2479, 2660, 58, 12, 4000],
   ['santa marinha', 1810, 2942, 27, 27, 2400],
   ['corpus christi', 1556, 2922, 46, 20, 7000],
@@ -65,6 +65,15 @@ const LANDMARKS: [string, number, number, number, number, number][] = [
   ['alfandega', 1223, 2178, 125, 21.5, 10400],
   ['bom sucesso market', 606, 758, 76, 19.3, 2400],
   ['foz church', -2725, 1516, 32, 21.7, 4050],
+  ['quartel', 1985, 747, 91, 20.8, 11000],
+  ['trindade station', 2256, 1134, 55, 13.3, 600],
+  ['biblioteca', 2911, 1832, 44, 16.6, 7500],
+  ['miradouro', 2846, 774, 18, 55.9, 1300],
+  ['feup classrooms', 3355, -1659, 100, 22.1, 3500],
+  ['feup departments', 3393, -1739, 117, 22.1, 5900],
+  ['feup laboratories', 3431, -1802, 86, 18.6, 1800],
+  ['feup entrance', 3238, -1735, 53, 19.8, 1900],
+  ['feup library', 3445, -1667, 67, 34.3, 1050],
 ];
 
 /** Calls visit with the middle, the highest point and the code of all triangles of a mesh. */

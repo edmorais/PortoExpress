@@ -5,8 +5,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const FILE = new URL('../data/porto-buildings.json', import.meta.url);
-const known = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')).buildings.map((b) => b.id) : [];
-const ids = [...new Set([...known, ...process.argv.slice(2)])];
+const known = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')).buildings : [];
+const ids = [...new Set([...known.map((b) => b.id), ...process.argv.slice(2)])];
+/** Storeys that nobody has written down, chosen by us to go with the houses around: these stay as they are. */
+const guess = new Map(known.map((b) => [b.id, b.guess]));
 const list = (type) => ids.filter((i) => i.startsWith(`${type}/`)).map((i) => i.split('/')[1]).join();
 const parts = ['way', 'relation'].filter(list).map((t) => `${t}(id:${list(t)});`);
 if (!parts.length) throw new Error('no buildings given');
@@ -44,7 +46,7 @@ const buildings = osm.elements.map((e) => {
   const of = (...roles) => e.members.filter((m) => m.type === 'way' && m.geometry && roles.includes(m.role)).map((m) => m.geometry);
   const t = e.tags ?? {};
   return {
-    id: `${e.type}/${e.id}`, name: t.name, kind: t.building, levels: number(t['building:levels']), height: number(t.height) || undefined,
+    id: `${e.type}/${e.id}`, name: t.name, kind: t.building, levels: number(t['building:levels']), height: number(t.height) || undefined, guess: guess.get(`${e.type}/${e.id}`),
     outer: rings(e.type === 'way' ? [e.geometry] : of('outer', 'outline', '')), inner: rings(e.type === 'way' ? [] : of('inner')),
   };
 }).filter((b) => b.outer.length).sort((a, b) => a.id.localeCompare(b.id));

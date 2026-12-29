@@ -121,5 +121,6 @@ export const pt: Text = {
     pilar: 'Mosteiro da Serra do Pilar', beiraRio: 'Mercado Beira-Rio', bomJesus: 'Igreja do Bom Jesus', matosinhosHall: 'Câmara de Matosinhos',
     carmo: 'Igreja do Carmo', trindade: 'Igreja da Trindade', lapa: 'Igreja da Lapa', almas: 'Capela das Almas', coliseu: 'Coliseu do Porto', bolsa: 'Palácio da Bolsa',
     alfandega: 'Alfândega do Porto', bomSucesso: 'Mercado do Bom Sucesso', fozChurch: 'Igreja da Foz do Douro',
+    quartel: 'Quartel da Praça da República', trindadeStation: 'Estação da Trindade', library: 'Biblioteca Pública Municipal', feup: 'Faculdade de Engenharia',
   },
 };

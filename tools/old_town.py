@@ -23,6 +23,7 @@ ZONE = [(1080, 2010), (1300, 2030), (1470, 1950), (1560, 1700), (1660, 1530), (1
 # The old quarter of Gaia, along the river from the hill of the monastery to the warehouses opposite Massarelos. See lodges.py
 GAIA = [(770, 2200), (830, 2215), (950, 2270), (1050, 2330), (1130, 2400), (1180, 2480), (1240, 2550), (1330, 2640), (1430, 2740), (1900, 2745), (2180, 2715), (2245, 2590), (2430, 2560), (2430, 2625), (2345, 2690), (2290, 2740), (2290, 2860), (2235, 2960), (2100, 3130), (1750, 3170), (1250, 3060), (940, 3000), (985, 2745), (930, 2560), (870, 2440), (770, 2380)]
 AFURADA = [(-1030, 2030), (-900, 1960), (-560, 1820), (-430, 1830), (-430, 2120), (-700, 2260), (-1030, 2460)]   # the fishing village by the mouth of the river
+TOUCH = 1.8            # how close to a landmark a wall touches it, in metres
 BORDER = 70            # metres around the zone where nearly all houses are old
 # Further out, a part of them is: this many right outside the border, and FALL metres further on only 37% of that.
 # Houses in a row are more often old than those that stand alone, and some blocks (of BLOCK metres) more than others
@@ -32,6 +33,7 @@ AVENUE = (2140, 1420), (2105, 1720)   # Avenida dos Aliados: its corners have do
 PAINTED = ['#e3b566', '#b5503a', '#e6b29a', '#a9c6d4', '#f1e4c6', '#f5f0e4', '#b9cba6', '#d98c5f', '#e9cf8e', '#8fb1c4']
 GLAZED = ['#6d9cc4', '#5d9a86', '#e8cd84', '#dfe9ee', '#92483d', '#e9eee6', '#4f7fae', '#a7c08a']
 STONE = ['#d6ccb8', '#e2d6bd', '#c9c1b1', '#ded0b4', '#d2c8bd']
+LIME = ['#f4eede', '#efe5cf', '#ece6d8', '#f1e4c6']   # houses that lean against an old church or palace
 PARTY = ['#ddd3c0', '#cfc4b2', '#e6dccb']   # side walls above the neighbours
 SLATE, ZINC, COPPER, GLASS, GRANITE = '#59616e', '#a3a8a6', '#7ba596', '#a8cbd6', '#bdb3a1'
 CLAY = ['#b8583a', '#a94f35', '#c0653f', '#b3603f']
@@ -179,15 +181,18 @@ class OldTown:
         gaia = inside(x, z, GAIA)[0] & some & (self.storeys <= 5) & ((self.area < 480) | (self.storeys < 3))   # all but the lodges and the big hotel
         gaia |= inside(x, z, AFURADA)[0] & some & (self.kind == 'house') & (self.fate[:, 0] < .85)
         self.centre |= gaia
+        # what touches an old landmark was built with it, or not long after
+        wing = self.touching(self.monuments) & some & ~self.centre & (self.storeys <= 8)
+        self.centre |= wing
         _, avenue = inside(x, z, list(AVENUE))
         self.near_avenue = avenue < 120
         wide = np.where(self.front >= 0, (self.end - self.start)[self.front], 0)
         big = (self.kind == 'block') & ((self.area > 300) | (wide > 15)) | (self.kind == 'hall') | (self.area > 420)
-        self.grand = self.centre & ~gaia & (big | self.near_avenue & (self.storeys >= 4) & (self.fate[:, 1] < .75))
+        self.grand = self.centre & ~gaia & (~wing | (self.storeys >= 5)) & (big | self.near_avenue & (self.storeys >= 4) & (self.fate[:, 1] < .75))
         high = self.peak - self.floor
         self.tower = self.centre & (hit | (away < BORDER)) & (high > 28) & (high > 2.5 * np.sqrt(self.area)) & (self.area < 400)
         self.grand |= self.tower
-        self.glazed = self.centre & ~self.grand & (self.fate[:, 1] < .42)
+        self.glazed = self.centre & ~self.grand & ~wing & (self.fate[:, 1] < .42)
         house = self.centre & ~self.grand
         self.old[self.centre] = True
         self.kind[house] = 'house'
@@ -198,6 +203,7 @@ class OldTown:
         pick = lambda which, names, luck: np.array([self.linear(h) for h in names], np.uint8)[(luck[which] * len(names)).astype(int)]
         colour = np.zeros((n, 3), np.uint8)
         colour[self.centre] = pick(self.centre, PAINTED, self.fate[:, 2])
+        colour[wing] = pick(wing, LIME, self.fate[:, 2])
         colour[self.glazed] = pick(self.glazed, GLAZED, self.fate[:, 2])
         colour[self.grand] = pick(self.grand, STONE, self.fate[:, 2])
         own = self.owner[self.tri]
@@ -207,6 +213,20 @@ class OldTown:
         hit = np.flatnonzero(~self.is_wall & self.centre[self.owner])
         self.colours[hit, :3] = clay[self.owner[hit]]
         self.colours[np.isin(self.owner, self.forts), :3] = self.linear(GRANITE)
+
+    def touching(self, outlines):
+        """Which buildings have a wall against one of these outlines."""
+        hit = np.zeros(len(self.area), bool)
+        x, z = self.place(self.column_wall, self.column_u)
+        own = self.wall_owner[self.column_wall]
+        for loop in outlines:
+            a = np.array(loop, float); b = np.roll(a, -1, 0); d = b - a
+            (left, top), (right, bottom) = a.min(0) - TOUCH, a.max(0) + TOUCH
+            near = np.flatnonzero((x > left) & (x < right) & (z > top) & (z < bottom))
+            p = np.stack([x[near], z[near]], 1)[:, None] - a
+            t = ((p * d).sum(2) / np.maximum((d * d).sum(1), 1e-9)).clip(0, 1)
+            hit[own[near[(np.linalg.norm(p - d * t[..., None], axis=2) < TOUCH).any(1)]]] = True
+        return hit
 
     def old_style(self, o):
         return GRAND if self.grand[o] else TILED if self.glazed[o] else PLASTER

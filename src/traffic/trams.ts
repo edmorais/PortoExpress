@@ -25,6 +25,8 @@ const STEP = 2;
 const APART = 12, MOST = 520;
 /** After this many seconds without getting on, a tram lets the cars go for a while. */
 const PATIENCE = 8, AGAIN = 34;
+/** Metres it backs up when it stands nose to nose with a car that cannot get out otherwise. */
+const BACK = 2.5;
 /** Seconds before it leaves a stop when cars begin to keep the way free. */
 const READY = 3;
 
@@ -54,6 +56,8 @@ export class Tram {
   quiet = 0;
   /** For the tests. */
   why = '';
+  /** Metres it still backs up, to let a car out that it stands nose to nose with. */
+  back = 0;
 
   constructor(kind: 'metro' | 'old', run: number, at: number) {
     this.kind = kind; this.run = run; this.at = at; this.half = HALF[kind];
@@ -154,6 +158,13 @@ export class Trams {
       this.stand(t);
       return;
     }
+    if (t.back > 0 && near && this.freeBehind(t, line, player, cars)) {
+      const d = Math.min(t.back, 0.9 * dt);
+      t.back -= d; t.at -= d; t.speed = 0; t.claim.length = 0; t.held = PATIENCE + 0.01; // and then it gives the car some time
+      this.stand(t);
+      return;
+    }
+    t.back = 0;
     // how far it may go
     let stop = end, why = 'end', most = line.limit[run.index(t.at)];
     const until = (at: number, what: string) => { if (at < stop) { stop = at; why = what; } };
@@ -261,10 +272,22 @@ export class Trams {
       run.at(s, p);
       const along = Math.max(0, o.vx * p.dx + o.vz * p.dz), room = Math.max(0, s - t.at - 2);
       safe = Math.min(safe, Math.sqrt(along * along + 2 * 1.5 * room) * (room < 0.3 && along < 1 ? 0 : 1));
-      if (o !== player && room < 4) t.blocker = o as Vehicle;
+      if (o !== player && room < 4) {
+        const c = o as Vehicle;
+        t.blocker = c;
+        if (room < 1 && t.held > PATIENCE && c.stuck > PATIENCE && t.parts.includes(c.behind as Part)) t.back = BACK;
+      }
       if (o === player && t.speed > 1) this.ring(t);
     }
     return safe;
+  }
+
+  /** Whether a tram can back up a little: nobody is behind it, and it stays on track that is still its own. */
+  private freeBehind(t: Tram, { run }: Line, player: Body, cars: readonly Vehicle[]): boolean {
+    const tail = t.at - t.long, from = tail - t.back - 1.5;
+    if (from < 0 || run.shared.some(([n, , to]) => to > from && to < tail && this.owners.get(n) !== t)) return false;
+    if (this.all.some((o) => o !== t && o.run === t.run && o.at < t.at && o.at > from - 3)) return false;
+    return ![player, ...cars].some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 2 * t.long + 12 && this.on(run, o, from, tail - 0.5, t.half + 0.1));
   }
 
   /** The first place between two on a run where a car is in the way, or -1. */

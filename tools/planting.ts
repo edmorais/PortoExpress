@@ -6,6 +6,7 @@
  *  - In Gaia and Matosinhos, the trees that OpenStreetMap knows (greenery.py).
  *  - Groups on lawns and in woods that nobody has counted, with clearings between them, and some trees and bushes on bare land
  *    behind the houses, away from the streets.
+ *  - Gardens and parks where nobody has counted any, and that would be nearly empty, get some more.
  *  - Every tree of the map gets a form of its own (treeForms.ts), no wider than the place it stands in.
  * The same map always gets the same trees.
  */
@@ -64,7 +65,7 @@ function mark(m: Uint8Array, { position: p, index }: Pick<MeshData, 'position' |
         if (Math.min(az, bz) > z || Math.max(az, bz) < z) continue;
         for (const x of az === bz ? [ax, bx] : [ax + ((bx - ax) * (z - az)) / (bz - az)]) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
       }
-      if (hi >= lo) m.fill(v, z * tileSize + Math.max(0, Math.ceil(lo)), z * tileSize + Math.min(tileSize - 1, Math.floor(hi)) + 1);
+      if (hi >= lo && hi >= 0 && lo < tileSize) m.fill(v, z * tileSize + Math.max(0, Math.ceil(lo)), z * tileSize + Math.min(tileSize - 1, Math.floor(hi)) + 1);
     }
   }
 }
@@ -72,7 +73,13 @@ for (const [ix, iz, t] of tiles) {
   const m = new Uint8Array(tileSize * tileSize), c = t.ground.color;
   mark(m, t.ground, (i) => SORTS.get(`${c[i * 4]},${c[i * 4 + 1]},${c[i * 4 + 2]}`) ?? TAKEN);
   mark(m, t.structures, () => TAKEN);
-  mark(m, t.buildings, () => HOUSES);
+  // not what lies below the ground, such as garages
+  const { position: p, index } = t.buildings, seen: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const c = [0, 1, 2].map((k) => index[i + k] * 4);
+    if (c.some((q) => p[q + 1] * UNIT > terrain.at((ix + 0.5) * tileSize + p[q] * UNIT, (iz + 0.5) * tileSize + p[q + 2] * UNIT) + 0.3)) seen.push(index[i], index[i + 1], index[i + 2]);
+  }
+  mark(m, { position: p, index: Uint32Array.from(seen) }, () => HOUSES);
   cover.set(`${ix}_${iz}`, m);
 }
 function sortAt(x: number, z: number) {
@@ -174,9 +181,11 @@ function countedNear(x: number, z: number, d = COUNTED) {
   return n;
 }
 
-const report = { 'in the streets of Porto': 0, 'elsewhere on its public land': 0, 'on lawns': 0, 'in woods': 0, 'on bare land': 0, bushes: 0 };
+const report = { 'in the streets of Porto': 0, 'elsewhere on its public land': 0, 'on lawns': 0, 'in empty gardens': 0, 'in woods': 0, 'on bare land': 0, bushes: 0 };
 /** Single trees and rows in OpenStreetMap, by squares of COUNTED metres. The rest of the trees from greenery.py fill parks and woods at random. */
 const mapped = new Map<number, [x: number, z: number][]>();
+/** The outlines of gardens and parks. */
+const gardens: [x: number, z: number][][] = [];
 {
   const put = (x: number, z: number) => { const k = spotAt(Math.floor(x / COUNTED), Math.floor(z / COUNTED)), l = mapped.get(k); if (l) l.push([x, z]); else mapped.set(k, [[x, z]]); };
   const green: { trees: [number, number][]; things: { tags: Record<string, string>; outer: [number, number][][] }[] } = JSON.parse(readFileSync(new URL('../data/porto-green.json', import.meta.url), 'utf8'));
@@ -185,6 +194,7 @@ const mapped = new Map<number, [x: number, z: number][]>();
     const [ax, az] = project(...line[i - 1]), [bx, bz] = project(...line[i]), n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
     for (let k = 0; k <= n; k++) put(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n);
   }
+  for (const { tags, outer } of green.things) if (tags.leisure === 'garden' || tags.leisure === 'park') for (const line of outer) gardens.push(line.map(([lat, lon]) => project(lat, lon)));
 }
 const isMapped = (x: number, z: number, d = 4) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => (mapped.get(spotAt(Math.floor(x / COUNTED) + i, Math.floor(z / COUNTED) + j)) ?? []).some(([px, pz]) => Math.hypot(px - x, pz - z) < d)));
 
@@ -196,7 +206,7 @@ for (const [ix, iz, { trees }] of tiles) for (let i = 0; i < trees.length; i += 
   all++;
   if (countedNear(t.x, t.z, 4) || (sortAt(t.x, t.z) !== BARE && countedNear(t.x, t.z) > 1)) continue;
   const y = t.y + 0.1, beside = road(t.x, t.z, y);
-  if (!open(t.x, t.z) || roads.tracks!.distance(t.x, t.z, t.y) < RAILS) { buried++; continue; } // in the bank of a raised road, or where the ground is open
+  if (!open(t.x, t.z, y) || roads.tracks!.distance(t.x, t.z, t.y) < RAILS) { buried++; continue; } // in the bank of a raised road, or where the ground is open
   if ((t.code & 3) !== BUSH && beside.gap < STREET + 1) {
     const [low, high] = free(t.x, t.z, y);
     if (low < PASS || high < HOUSE || (!isMapped(t.x, t.z) && walls.firstHit(beside.x, beside.z, t.x, t.z, y + 0.4) === 1)) continue;
@@ -287,6 +297,34 @@ for (const [ix, iz] of tiles) for (let i = 0; i < tileSize / GRID; i++) for (let
   if (kind === BUSH && fitting(FORMS[BUSH][form], room) < 0) continue;
   add({ x, y: y - 0.1, z, code: encode(kind, form, size, chance(x, z, 47), kind === BUSH ? 0 : POST) });
   report[bush ? 'bushes' : sort === WOOD ? 'in woods' : sort === LAWN ? 'on lawns' : 'on bare land']++;
+}
+
+// ---------------------------------------------------------------- gardens that are still nearly empty
+/** The smallest garden, in square metres, and how many of them there are for each tree. Trees there keep so far from each other. */
+const GARDEN = 300, EMPTY = 170, APART = 8;
+for (const line of gardens) {
+  const xs = line.map((p) => p[0]), zs = line.map((p) => p[1]), [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const area = Math.abs(line.reduce((s, [ax, az], i) => { const [bx, bz] = line[(i + 1) % line.length]; return s + ax * bz - az * bx; }, 0)) / 2;
+  if (area < GARDEN || !limit.inside((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+  const inside = (x: number, z: number) => line.reduce((hit, [ax, az], i) => { const [bx, bz] = line[(i + 1) % line.length]; return az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !hit : hit; }, false);
+  let trees = 0, real = 0;
+  for (let i = Math.floor(x0 / SPOT); i <= x1 / SPOT; i++) for (let j = Math.floor(z0 / SPOT); j <= z1 / SPOT; j++) for (const t of spots.get(spotAt(i, j)) ?? []) if ((t.code & 3) !== BUSH && inside(t.x, t.z)) trees++;
+  for (let i = Math.floor(x0 / COUNTED); i <= x1 / COUNTED; i++) for (let j = Math.floor(z0 / COUNTED); j <= z1 / COUNTED; j++) for (const t of byPlace.get(spotAt(i, j)) ?? []) if (inside(t.x, t.z)) real++;
+  let missing = Math.round(area / EMPTY) - trees;
+  if (real || missing <= 0) continue;
+  const places: [luck: number, x: number, z: number][] = [];
+  for (let x = x0; x < x1; x += 3) for (let z = z0; z < z1; z += 3) places.push([chance(x, z, 51), x + chance(x, z, 52) * 2, z + chance(x, z, 53) * 2]);
+  for (const [, x, z] of places.sort((a, b) => a[0] - b[0])) {
+    if (!missing) break;
+    if (!inside(x, z) || sortAt(x, z) >= TAKEN || [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => sortAt(x + dx, z + dz) >= TAKEN) || near(x, z, APART)) continue;
+    const y = foot(x, z), beside = y === null ? null : road(x, z, y);
+    if (y === null || !beside || beside.gap < AWAY && walls.firstHit(beside.x, beside.z, x, z, y + 0.4) === 1 || beside.gap < LAWN_ROAD || inLandmark(x, z)) continue;
+    const [low, high] = free(x, z, y), kind = chance(x, z, 46) < 0.08 ? PINE : ROUND;
+    if (low < 1.4 || high < 2) continue;
+    const [form, size] = sized(kind, formAt(x, z, kind), ageAt(x, z), Math.min(high - 0.3, beside.gap + OVER));
+    add({ x, y: y - 0.1, z, code: encode(kind, form, size, chance(x, z, 47), POST) });
+    report['in empty gardens']++; missing--;
+  }
 }
 
 // ---------------------------------------------------------------- the trees that were there before

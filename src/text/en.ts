@@ -137,6 +137,7 @@ export const en = {
     pilar: 'Serra do Pilar monastery', beiraRio: 'Beira-Rio market', bomJesus: 'Bom Jesus church', matosinhosHall: 'Matosinhos town hall',
     carmo: 'Carmo church', trindade: 'Trindade church', lapa: 'Lapa church', almas: 'Capela das Almas', coliseu: 'Coliseu concert hall', bolsa: 'Palácio da Bolsa',
     alfandega: 'The old customs house', bomSucesso: 'Bom Sucesso market', fozChurch: 'Foz church',
+    quartel: 'Praça da República barracks', trindadeStation: 'Trindade metro station', library: 'The public library', feup: 'Faculty of Engineering',
   } satisfies Record<LandmarkId, string> as Record<LandmarkId, string>,
 };
 export type Text = typeof en;

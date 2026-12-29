@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ground, lamps, manifest, roads, terrain, tiles, walls } from './city.ts';
+import { ground, lamps, limit, manifest, roads, terrain, tiles, walls } from './city.ts';
 import { Car } from '../src/car/physics.ts';
 import { UNIT, WATER } from '../src/city/tileFormat.ts';
 import { BUSH, FORMS, POST, PRUNED, shapeOf } from '../src/city/treeForms.ts';
@@ -55,7 +55,7 @@ test('trees along the streets leave room for people, houses and traffic', () => 
   const tight: string[] = [], inside: string[] = [], over: string[] = [], lamp: string[] = [];
   for (const t of street) {
     const at = `${t.x.toFixed(1)},${t.z.toFixed(1)}`, { radius } = shapeOf(t.code);
-    if (toWall(t.x, t.z, t.y + 0.6, t.y + 2) < 0.8) tight.push(at);
+    if (toWall(t.x, t.z, t.y + 1.5, t.y + 2) < 0.8) tight.push(at); // the kerbs of the trams are lower
     if (radius > toWall(t.x, t.z, t.y + 3.2, t.y + 8)) inside.push(at);
     const road = Math.min(9, ...roads.within(t.x - 9, t.z - 9, t.x + 9, t.z + 9).filter((e) => !roads.covered[e]).map((e) => {
       const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3, ex = nodes[b] - nodes[a], ez = nodes[b + 1] - nodes[a + 1], k = Math.max(0, Math.min(1, ((t.x - nodes[a]) * ex + (t.z - nodes[a + 1]) * ez) / (ex * ex + ez * ez || 1)));
@@ -87,6 +87,29 @@ const known = new Map<number, [number, number][]>();
   }
 }
 const isKnown = (x: number, z: number, d: number) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => (known.get(key(x + i * CELL, z + j * CELL)) ?? []).some(([px, pz]) => Math.hypot(px - x, pz - z) < d)));
+
+test('gardens and parks have their trees', () => {
+  // in every garden the city has counted, most of those trees stand; and no larger one is without any
+  const green: { things: { tags: Record<string, string>; outer: [number, number][][] }[] } = data('porto-green'), poor: string[] = [], bare: string[] = [];
+  const counted = (data('porto-trees').trees as [number, number][]).map(([lat, lon]) => project(lat, lon)), every = tiles.flatMap(([ix, iz, { trees }]) => Array.from({ length: trees.length / 4 }, (_, i): [number, number] => [(ix + 0.5) * manifest.tileSize + trees[i * 4] * UNIT, (iz + 0.5) * manifest.tileSize + trees[i * 4 + 2] * UNIT]));
+  const squares = (list: [number, number][]) => { const m = new Map<string, [number, number][]>(); for (const t of list) { const k = `${Math.floor(t[0] / 50)} ${Math.floor(t[1] / 50)}`; if (m.has(k)) m.get(k)!.push(t); else m.set(k, [t]); } return m; };
+  const there = squares(every), city = squares(counted);
+  let gardens = 0;
+  for (const { tags, outer } of green.things) if (tags.leisure === 'garden' || tags.leisure === 'park') for (const line of outer.map((l) => l.map(([lat, lon]) => project(lat, lon)))) {
+    const xs = line.map((p) => p[0]), zs = line.map((p) => p[1]), [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+    const area = Math.abs(line.reduce((s, [ax, az], i) => { const [bx, bz] = line[(i + 1) % line.length]; return s + ax * bz - az * bx; }, 0)) / 2;
+    if (area < 1000 || !limit.inside(x, z)) continue;
+    const inside = (px: number, pz: number) => line.reduce((hit, [ax, az], i) => { const [bx, bz] = line[(i + 1) % line.length]; return az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax ? !hit : hit; }, false);
+    const count = (m: Map<string, [number, number][]>) => { let n = 0; for (let i = Math.floor(x0 / 50); i <= x1 / 50; i++) for (let j = Math.floor(z0 / 50); j <= z1 / 50; j++) for (const [px, pz] of m.get(`${i} ${j}`) ?? []) if (inside(px, pz)) n++; return n; };
+    const now = count(there), real = count(city), name = `${tags.name ?? tags.leisure} ${Math.round(x)},${Math.round(z)}: ${now} of ${real}, ${Math.round(area)} m²`;
+    gardens++;
+    if (now < real * 0.6) poor.push(name);
+    if (!now) bare.push(name);
+  }
+  console.log(`${gardens} larger gardens and parks, ${poor.length} with too few of their trees: ${poor.join(' | ')}, ${bare.length} without any: ${bare.join(' | ')}`);
+  assert.ok(gardens > 300);
+  assert.ok(poor.length <= 3 && bare.length <= gardens * 0.03);
+});
 
 test('only streets that really have trees have them', () => {
   const raw: { names: string[]; edges: number[] } = JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), byStreet = new Map<string, number>(), nameOf = new Int32Array(kinds.length), made: string[] = [];

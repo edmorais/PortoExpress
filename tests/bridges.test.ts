@@ -15,7 +15,6 @@ const bridges: [string, number, number, number, number, number, boolean][] = [
   ['Freixo, southbound', 4637, 2327, 700, 19, 21, false],
   ['Freixo, northbound', 4657, 2391, 700, 19, 21, false],
   ['Luís I, lower deck', 2252, 2532, 200, 4, 7, true],
-  ['Luís I, upper deck', 2245, 2503, 600, 36, 39, true],
   ['Cais das Pedras viaduct', 617, 1986, 300, 4, 7, true],
 ];
 
@@ -49,3 +48,25 @@ for (const [name, x, z, length, low, high, twoWay] of bridges) {
     }
   });
 }
+
+test('the upper deck of Luís I belongs to the trams and to people: no car gets onto it', () => {
+  // up to the gates from both ends, as fast as the pilot goes, and once along the deck between them
+  const spot = roads.nearest(2245, 2503, 8, false, 37.5)!, a = roads.edges[spot.edge * 2], b = roads.edges[spot.edge * 2 + 1];
+  const path = clear([...follow(spot.edge, b, 600).reverse(), ...follow(spot.edge, a, 600)]), deck = path.filter(([, z]) => z > 2210 && z < 2680);
+  const go = (route: [number, number][]) => {
+    const pilot = new Autopilot(route), car = new Car(), [sx, sz] = pilot.start;
+    car.place(sx, sz, pilot.startYaw, roads.nearest(sx, sz, 2)!.y);
+    let worst = 0;
+    for (let t = 0; t < 120 && !pilot.done; t += DT) { car.step(DT, pilot.drive(car, DT), walls, ground); worst = Math.max(worst, car.impact); }
+    return { car, pilot, worst };
+  };
+  for (const route of [path, [...path].reverse()]) {
+    const { car, pilot } = go(route);
+    console.log(`towards the upper deck: ends at ${car.x.toFixed(0)},${car.z.toFixed(0)}`);
+    assert.ok(!pilot.done && (car.z < 2200 || car.z > 2690), `a car is on the deck at ${car.x.toFixed(0)},${car.z.toFixed(0)}`);
+  }
+  for (const route of [deck, [...deck].reverse()]) {
+    const { car, pilot, worst } = go(route);
+    assert.ok(pilot.done && worst <= 2 && Math.abs(car.y - 37) < 1.5, `the deck is not whole: ${car.x.toFixed(0)},${car.z.toFixed(0)},${car.y.toFixed(1)}, hit ${worst.toFixed(0)} m/s`);
+  }
+});

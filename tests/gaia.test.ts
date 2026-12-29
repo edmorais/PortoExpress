@@ -2,10 +2,10 @@
 // cable car, and the frames of the bridge at the harbour of Leixões.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { roads, terrain, walls, water } from './city.ts';
+import { ground, limit, roads, terrain, walls, water } from './city.ts';
 import { flat, triangles } from './shapes.ts';
 import { isLandmark } from '../src/city/tileFormat.ts';
-import { TUNING } from '../src/car/physics.ts';
+import { Car, TUNING } from '../src/car/physics.ts';
 
 test('old Gaia has low roofs, most of them tiled and sloping', () => {
   let all = 0, high = 0, sloping = 0;
@@ -82,4 +82,32 @@ test('the bridge at the harbour has two frames beside the road, and no pillar wh
   let below = 0;
   triangles('structures', [-4884, -2936, -4836, -2876], (a, b, c, code) => { if (!isLandmark(code) && Math.min(a[1], b[1], c[1]) < 0 && Math.max(a[1], b[1], c[1]) > 4) below++; });
   assert.equal(below, 0, 'a pillar in the channel');
+});
+
+test('a car can climb to the terrace of Serra do Pilar, and not fall from it', () => {
+  // up the ramp along the wall. Then from the terrace against its edge, every few metres: tools/terraces.py
+  const drive = (car: Car, tx: number, tz: number, seconds: number, speed: number) => {
+    for (let t = 0; t < seconds && Math.hypot(tx - car.x, tz - car.z) > 2; t += 1 / 60) {
+      const want = Math.atan2(car.x - tx, car.z - tz), off = Math.atan2(Math.sin(want - car.yaw), Math.cos(want - car.yaw));
+      car.step(1 / 60, { throttle: car.speed < speed ? 1 : 0, brake: car.speed > speed + 2 ? 1 : 0, steer: Math.max(-1, Math.min(1, -off * 3)), handbrake: false }, walls, ground);
+    }
+    return Math.hypot(tx - car.x, tz - car.z);
+  };
+  const way = [[2367, 2919], [2362.6, 2903.4], [2358.8, 2883], [2356.7, 2860], [2354.6, 2838], [2352.2, 2822], [2348.5, 2802], [2343.5, 2785], [2338, 2766], [2334, 2745], [2330, 2720]];
+  const car = new Car();
+  car.place(2373.5, 2936, Math.atan2(2373.5 - 2367, 2936 - 2919), terrain.at(2373.5, 2936));
+  for (const [x, z] of way) { assert.ok(limit.inside(x, z), `${x},${z} is outside the limit`); const left = drive(car, x, z, 8, 8); assert.ok(left < 2.5, `stuck at ${car.x.toFixed(1)},${car.y.toFixed(1)},${car.z.toFixed(1)}, ${left.toFixed(1)} m before ${x},${z}`); }
+  assert.ok(Math.abs(car.y - 50.4) < 0.3, `the terrace is at ${car.y.toFixed(1)} m`);
+  // the junction at the foot of the ramp stays level, and so does the avenue below the wall
+  for (const [x, z] of [[2345, 2932], [2355, 2922], [2338, 2925], [2366, 2935], [2330, 2915], [2330, 2895]]) assert.ok(Math.abs(terrain.at(x, z) - 38.2) < 1.6, `the street at ${x},${z} is at ${terrain.at(x, z).toFixed(1)} m`);
+  for (let z = 2765; z < 2890; z += 5) assert.ok(Math.abs(terrain.at(2331, z) - terrain.at(2318, z)) < 1, `a mound or a hole beside the avenue at ${z}`);
+  const edge = [[2340, 2690], [2318, 2697], [2305, 2706], [2309, 2725], [2314, 2748], [2322, 2762], [2328, 2775], [2333, 2790], [2340, 2815], [2344, 2840], [2347, 2865]];
+  const from = [[2334, 2712], [2330, 2716], [2326, 2720], [2326, 2728], [2328, 2740], [2333, 2748], [2340, 2776], [2345.6, 2792], [2351, 2817], [2354.8, 2840], [2357, 2865]];
+  edge.forEach(([x, z], k) => {
+    const c = new Car(), [fx, fz] = from[k], y = ground.surface(fx, fz, 60);
+    c.place(fx, fz, Math.atan2(fx - x, fz - z), y);
+    drive(c, x, z, 4, 14);
+    assert.ok(c.y > y - 1.6, `fell from ${fx},${fz} to ${c.x.toFixed(1)},${c.y.toFixed(1)},${c.z.toFixed(1)}`);
+  });
+  console.log(`up the ramp to ${car.y.toFixed(1)} m, ${edge.length} attempts at the edge`);
 });

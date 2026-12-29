@@ -6,7 +6,7 @@ Game axes: x = east, z = south. h is the height above the ground, y the height a
 import heapq, json, math, os, zlib
 from collections import defaultdict
 import numpy as np
-import limits, more_buildings, motorways, street_lines, street_room
+import limits, more_buildings, motorways, street_lines, street_room, terraces
 from terrain import ROUND, STEEPEST
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'porto-roads.json')
@@ -125,6 +125,10 @@ class Network:
         self.y = self.floor
         self.solve()
         self.dig()
+        for i in self.ramp():
+            for a in (self.edges[i].a, self.edges[i].b):
+                if math.dist(self.pos[a], terraces.FOOT) > 3:
+                    self.h[a] = round(float(terraces.height(self.pos[a][1])) - self.floor[a], 3)
         self.y = [a + b for a, b in zip(self.floor, self.h)]
         # how level the road is at each point: 0 leans with the ground, 1 is as level as a bridge
         high = self.h.copy()
@@ -236,9 +240,10 @@ class Network:
         ends = [self.pos[a] for e in self.edges if e.bridge and self.names[e.way] in DECKS for a in (e.a, e.b)]
         cliffs = [self.pos[a] for e in self.edges if e.bridge and DECKS.get(self.names[e.way], (0, 0))[1] > 30 for a in (e.a, e.b) if a in streets]
         near = {(x // 20 + i, z // 20 + j) for x, z in ends for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        ramp = set(self.ramp())
         for i, e in enumerate(self.edges):
             # the ground stays level for the first metres of a high bridge, so that no cliff begins right at its end
-            if e.tunnel or e.bridge and not (self.names[e.way] in DECKS and any(math.dist(self.pos[a], p) < 25 for a in (e.a, e.b) for p in cliffs)):
+            if e.tunnel or i in ramp or e.bridge and not (self.names[e.way] in DECKS and any(math.dist(self.pos[a], p) < 25 for a in (e.a, e.b) for p in cliffs)):
                 continue
             (x0, z0), (x1, z1), (dx, dz) = self.pos[e.a], self.pos[e.b], self.direction(e)
             d = math.dist((x0, z0), (x1, z1))
@@ -251,7 +256,15 @@ class Network:
                 hold.append(20 if (x // 20, z // 20) in near and e.kind != 'service' else 1)   # firmly, where a river bridge begins
         left, right, weight, height = (np.array(v) for v in (left, right, weight, height))
         self.terrain.level(left, right, weight, height, np.array(hold), self.terrain.shoulders(left, right, height, weight, SHOULDERS, LEVEL_SHOULDERS))
+        if ramp:
+            line = sorted({self.pos[a] for i in ramp for a in (self.edges[i].a, self.edges[i].b)}, key=lambda p: p[1])
+            self.terrain.terrace = terraces.Terrace(line, self.edges[min(ramp)].half)
+            self.terrain.terrace.shape(self.terrain)
         self.terrain.simplify([(self.pos[e.a], self.pos[e.b], e.full + 7) for e in self.edges if e.kind != 'service'])
+
+    def ramp(self):
+        """Numbers of the edges of the ramp to the terrace of Serra do Pilar: see terraces.py."""
+        return [i for i, e in enumerate(self.edges) if self.ids[e.way] == terraces.RAMP]
 
     def street_heights(self):
         """Smooth heights along the streets, from the survey: a function of the edge and how far along it (0 to 1).
@@ -264,7 +277,7 @@ class Network:
             k = max(1, math.ceil(d / 8))
             chain = [e.a, *range(len(x), len(x) + k - 1), e.b]
             x += [x0 + (x1 - x0) * i / k for i in range(1, k)]; z += [z0 + (z1 - z0) * i / k for i in range(1, k)]
-            a += chain[:-1]; b += chain[1:]; length += [max(.5, d / k)] * k; solid += [not (e.bridge or e.tunnel or e.filled)] * k
+            a += chain[:-1]; b += chain[1:]; length += [max(.5, d / k)] * k; solid += [not (e.bridge or e.tunnel or e.filled or self.ids[e.way] == terraces.RAMP)] * k
             chains.append(chain)
         n, a, b, length = len(x), np.array(a), np.array(b), np.array(length)
         calm = np.repeat([2.5 if self.halves[e.way] else 1.0 for e in self.edges], [len(c) - 1 for c in chains])   # fast roads are smoother
@@ -324,7 +337,7 @@ class Network:
         project = projector(*origin)
         place = {k: project(*v) for k, v in data['nodes'].items()} | EXTRA_POINTS
         self.drawn, self.place = place.copy(), place   # where the points of the streets are in OpenStreetMap, and where they are moved to
-        data['ways'] = [w for w in data['ways'] if w['id'] not in LEFT_OUT] + EXTRA_WAYS
+        data['ways'] = [w for w in data['ways'] if w['id'] not in LEFT_OUT | terraces.LEFT_OUT] + EXTRA_WAYS
         indoors = more_buildings.indoors(data['ways'], data['nodes'])
         limits.Limit().add_turns(data['ways'], place)
         self.lines, self.tidied = motorways.tidy(data['ways'], place, DECKS)
@@ -1324,7 +1337,7 @@ class Network:
         for u, _ in self.crossings:
             self.edges[u].open = True
         for e in self.edges:
-            if min(self.h[e.a], self.h[e.b]) > VIADUCT:
+            if min(self.h[e.a], self.h[e.b]) > VIADUCT and self.ids[e.way] != terraces.RAMP:
                 e.open = True
         for e in self.edges:
             for n in (e.a, e.b):

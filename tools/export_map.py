@@ -1087,6 +1087,7 @@ def main():
     beds, tram_rails = tracks.beds(), tracks.rails()
     sheets.triangles += tracks.triangles; tracks.triangles = []   # bridges, cuttings and the rails on them
     sheets.holes += tracks.holes; sheets.feet += tracks.feet; sheets.shade += tracks.shade
+    sheets.triangles += [(t, colour, 255) for t, colour in terrain.terrace.triangles]
     holes = np.array(sheets.holes, np.float64)
     log('raised and sunken road triangles', len(sheets.triangles), 'pillars', sheets.pillars, 'openings', len(holes))
     limit = Limit()
@@ -1187,7 +1188,7 @@ def main():
             f.write(np.packbits(m, axis=None, bitorder='little').tobytes())
 
     # building walls, opened where a road passes through them
-    doorstep = [round(max(terrain.at(*m.world(*p)) for p in m.gates), 1) for m in monuments]
+    doorstep = [round(max(float(terrain.stand(*m.world(*p))) for p in m.gates), 1) if m.base is None else m.base for m in monuments]
     flat_pos, tri, rgba, tcx, tcz, top, label, forts, plain = load_buildings(monuments, sheets.feet)
     known = {b: doorstep[i] for b, i in plain.items()}
     blocks = small_buildings.find(flat_pos, tri, label, BOUNDS, projector(float(scene['lat']), float(scene['lon'])), forts)
@@ -1344,6 +1345,7 @@ def main():
     trees = np.concatenate([green.trees(terrain, blocked, wet), limit.trees(terrain, blocked, wet, ROAD_AREA)])
     free = lambda x, z: all(e.covered or net.distance(e, x, z)[0] > e.full + .3 for e in (net.edges[i] for i in net.near(x, z)))
     trees = trees[[free(x, z) for x, z in trees[:, [0, 2]].tolist()]]   # the strips leave gaps on the outside of bends
+    trees = np.concatenate([trees, terrain.terrace.trees()])
     house_walls = upright(faces)
     fences, fence_walls = green.fences(net, terrain, near_roads, built, Fronts(house_walls), [l for n, _, _ in PATHS for l in lines(n)], wet)
     wet.v = terrain.water   # a car can drive through a stream
@@ -1375,7 +1377,7 @@ def main():
         stops = np.array(json.load(f)['stops'], float).reshape(-1, 6)[:, 2:4] / 10
     own = label[tri[:, 0]]
     owners = np.concatenate([own[solid_faces], own[source]])
-    facades = Facades(BOUNDS, faces, rgba, owners, floors[:, 0], int(solid_faces.sum()), terrain, net, stops, linear, forts, blocks, cellars)
+    facades = Facades(BOUNDS, faces, rgba, owners, floors[:, 0], int(solid_faces.sum()), terrain, net, stops, linear, forts, blocks, cellars, landmarks.old_outlines(monuments))
     painted = facades.corners()
     seen = ~np.isin(owners[painted[2]], list(plain))   # not the plain shapes inside the landmarks
     faces, rgba, source, along, grid, door, lines_, small = (v[seen] for v in painted)

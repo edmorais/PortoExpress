@@ -16,6 +16,7 @@ SCRAP = 2.5          # and one beside a road that is too short for a fence
 OVER = 3.4           # there is room for a fence under a bridge higher than this
 AMONG_HOUSES = 12    # metres: a wall if a building is this close, else a fence
 TURN_NEAR = 30.0     # arrows instead of signs at the end of a road with a turn this close
+BOLLARDS = (-4.75, -3.2, 0, 3.2, 4.75)   # across a street with two tracks: trams pass on both sides of the one in the middle, people outside
 BELT = (3.5, 13.0)   # trees stand this far behind the line, so that it does not look like the end of the world
 
 
@@ -24,6 +25,7 @@ class Limit:
         with open(DATA, encoding='utf8') as f:
             data = json.load(f)
         self.line, self.turns, self.links = np.array(data['line'], float), [t['points'] for t in data['turns']], data['links']
+        self.closed = [np.array(c['points'], float) for c in data['closed']]
         self.nodes = set()   # new ends of roads
         p, d = [], []        # points along the line, and which way it goes there
         for a, b in zip(self.line, np.roll(self.line, -1, 0)):
@@ -66,11 +68,11 @@ class Limit:
             ways.append({'id': f'turn{k}', 'nodes': keys, 'tags': {'highway': kind, **({'oneway': 'yes'} if kind.endswith('_link') else {}), **{t: tags[t] for t in ('name', 'ref') if t in tags}}})
 
     def cut(self, nodes, edges):
-        """Takes the roads apart where they cross the line. nodes: (x, z, height), edges: (a, b, Edge)."""
+        """Takes the roads apart where they cross the line, or one of the closed places. nodes: (x, z, height), edges: (a, b, Edge)."""
         at = np.array([n[:2] for n in nodes])
         a, b = (at[[e[k] for e in edges]] for k in (0, 1))
         cuts = {}
-        for p, q in zip(self.line, np.roll(self.line, -1, 0)):
+        for p, q in [*zip(self.line, np.roll(self.line, -1, 0)), *self.closed]:
             near = np.flatnonzero((np.minimum(a, b) <= np.maximum(p, q)).all(1) & (np.maximum(a, b) >= np.minimum(p, q)).all(1))
             r, u, o = b[near] - a[near], q - p, a[near] - p
             det = u[0] * r[:, 1] - u[1] * r[:, 0]
@@ -166,6 +168,8 @@ class Limit:
                 j = min(j + 1, len(p))   # up to where the next piece begins
                 green.build(self.out, self.solid, terrain, thin([(tuple(q), False) for q in p[i:j].tolist()]), kind, FENCE_HIGH, thick, colour, 0, 4)
         self.state = state
+        for p, q in self.closed:
+            self.gate(p, q, net)
         return self.out, self.solid
 
     def quad(self, a, b, c, d, colour):
@@ -215,8 +219,9 @@ class Limit:
         for a, b in zip(ring, ring[1:] + ring[:1]):
             self.quad((a[0], a[1] + low, a[2]), (b[0], b[1] + low, b[2]), (b[0], b[1] + high, b[2]), (a[0], a[1] + high, a[2]), POST)
 
-    def bar(self, p, g):
-        """Where trams go on, cars do not: a low red and white bar between the rails, and nothing gets past it."""
+    def bar(self, p, g, high=3):
+        """Where trams go on, cars do not: a low red and white bar between the rails, and nothing gets past it. high: how far
+        up it stops a car. At the edge of the map nothing may fly over it either."""
         self.count['tracks'] = self.count.get('tracks', 0) + 1
         s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
         ends = np.linspace(0, s[-1], max(2, round(s[-1] / .8)) + 1)
@@ -229,7 +234,31 @@ class Limit:
             for f in (-into, into):
                 self.quad(*(tuple(v) for v in (at(a, -.1) + f, at(b, -.1) + f, at(b, .13) + f, at(a, .13) + f)), (RED, WHITE)[k % 2])
         for q, r, a, b in zip(p, p[1:], g, g[1:]):
-            self.solid.append((*q, *r, min(a, b) - .5, max(a, b) + 3))
+            self.solid.append((*q, *r, min(a, b) - .5, max(a, b) + high))
+
+    def gate(self, p, q, net):
+        """The end of a street that goes on for trams and people: bollards, with bars between them where the rails are."""
+        self.count['closed streets'] = self.count.get('closed streets', 0) + 1
+        middle, u = (p + q) / 2, (q - p) / math.dist(p, q)
+        into = np.array([-u[1], 0, u[0]])
+        g = float(net.surfaces(middle[None], np.array([self.deck(middle, net)]))[0])
+        at = lambda o, h=0.0: np.array([middle[0] + u[0] * o, g + h, middle[1] + u[1] * o])
+        across = np.array([u[0], 0, u[1]])
+        for o in BOLLARDS:
+            self.box(at(o), across, into, .09, -.4, .82)
+            self.box(at(o), across, into, .13, .82, .95)
+            self.solid.append((*at(o - .09)[[0, 2]], *at(o + .09)[[0, 2]], g - .4, g + .95))
+        for a, b in zip(BOLLARDS, BOLLARDS[1:]):
+            if b - a > 2:   # a tram passes here
+                line = np.array([at(o)[[0, 2]] for o in np.linspace(a + .15, b - .15, 9)])
+                self.bar(line, np.full(9, g), .85)
+        for o in (BOLLARDS[0], BOLLARDS[-1]):
+            self.sign(at(o) + into * .2, across, into)
+
+    @staticmethod
+    def deck(p, net):
+        """Height of the highest street at a point."""
+        return max(net.distance(net.edges[k], *p)[1] for k in net.near(*p) if net.distance(net.edges[k], *p)[0] < net.edges[k].half)
 
     def sign(self, c, u, into):
         """No entry for any vehicle: a white disc with a red rim."""

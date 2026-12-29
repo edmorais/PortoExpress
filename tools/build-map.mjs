@@ -27,7 +27,7 @@ const result = spawnSync(findBlender(), [
 ], { stdio: 'inherit' });
 if (result.error) console.error(result.error.message);
 if (result.status !== 0) process.exit(result.status ?? 1);
-for (const step of ['ground-patches', 'finish-map', 'crossings', 'signs']) {
+for (const step of ['ground-patches', 'finish-map', 'crossings', 'track-kerbs', 'signs']) {
   const { status } = spawnSync(process.execPath, [join(root, `tools/${step}.ts`)], { stdio: 'inherit' });
   if (status !== 0) process.exit(status ?? 1);
 }

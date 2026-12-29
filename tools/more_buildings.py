@@ -69,7 +69,7 @@ def shapes(project):
     for b in load():
         loops = [tidy([project(*p) for p in l], solid) for name, solid in (('outer', True), ('inner', False)) for l in b.get(name, [])]
         loops = [l for l in loops if len(l) > 2]
-        high = b.get('height') or b.get('levels', USUAL.get(b.get('kind'), 3)) * STOREY
+        high = b.get('height') or (b.get('levels') or b.get('guess') or USUAL.get(b.get('kind'), 3)) * STOREY
         first, flat = len(corners), [p for l in loops for p in l]
         n, edges, start = len(flat), [], 0
         for l in loops:

@@ -8,6 +8,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 from road_network import projector
+import terraces
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'porto-green.json')
 ROUND, PINE, CYPRESS, BUSH = range(4)
@@ -154,7 +155,7 @@ class Greenery:
                 continue
             if tags.get('natural') == 'tree_row':
                 self.rows += outer
-            elif tags.get('barrier') in BARRIERS:
+            elif tags.get('barrier') in BARRIERS and t.get('id') not in terraces.BARRIERS:
                 self.barriers += [(tags['barrier'], tags, l) for l in outer]
             kind = next((tags[k] for k in ('leisure', 'natural', 'landuse') if tags.get(k) in GROWS), None)
             if kind:
@@ -354,7 +355,7 @@ class Greenery:
         n = np.stack([-d[:, 1], d[:, 0]], 1) / np.hypot(*d.T)[:, None]
         n0, n1 = np.vstack([n[:1], n]), np.vstack([n, n[-1:]])
         side = ((n0 + n1) / np.maximum(.3, 1 + (n0 * n1).sum(1))[:, None] * r).tolist()   # pieces that meet share their corners
-        g = terrain.many(p[:, 0], p[:, 1])
+        g = terrain.stand(p[:, 0], p[:, 1])
         more = np.zeros(len(p))
         for v in np.arange(8) * math.pi / 4 if guard else ():
             more = np.maximum(more, terrain.many(p[:, 0] + guard * math.cos(v), p[:, 1] + guard * math.sin(v)) + 1 - g - high)

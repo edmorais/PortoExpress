@@ -43,6 +43,10 @@ export const LANDMARKS = [
   { id: 'alfandega', lat: 41.14326, lon: -8.62143 },
   { id: 'bomSucesso', lat: 41.15579, lon: -8.62957 },
   { id: 'fozChurch', lat: 41.14878, lon: -8.66862 },
+  { id: 'quartel', lat: 41.15521, lon: -8.61261 },
+  { id: 'trindadeStation', lat: 41.15236, lon: -8.60965 },
+  { id: 'library', lat: 41.14608, lon: -8.6019 },
+  { id: 'feup', lat: 41.17778, lon: -8.59762 },
 ] as const satisfies Place[];
 export type LandmarkId = (typeof LANDMARKS)[number]['id'];
 
