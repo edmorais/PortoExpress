@@ -30,6 +30,7 @@ export class Lanes {
   readonly stops = new Map<number, number[]>();
   private rooms = new Map<number, [number, number]>();
   private kerbs = new Map<number, [number, number]>();
+  private minor = new Map<number, boolean>();
 
   constructor(roads: Roads, limit: Limit, walls: WallMap) {
     this.roads = roads; this.limit = limit; this.walls = walls;
@@ -131,6 +132,21 @@ export class Lanes {
   rank(run: number): number {
     const r = this.roads, e = run >> 1;
     return r.roundabout(e) ? 100 : r.kinds[e] * 10 - (r.slipRoad(e) ? 15 : 0);
+  }
+
+  /** Whether cars at the end of a run may have to wait for others: streets of the same or a higher rank meet it there. */
+  yields(run: number): boolean {
+    const known = this.minor.get(run);
+    if (known !== undefined) return known;
+    const r = this.roads, j = this.junction[this.to(run)], rank = this.rank(run), nodes = [this.to(run)];
+    let gives = false;
+    for (let i = 0; i < nodes.length && !gives; i++) for (const e of r.at(nodes[i])) {
+      const other = r.other(e, nodes[i]), d = e * 2 + (r.edges[e * 2] === other ? 0 : 1);
+      if (j >= 0 && this.junction[other] === j) { if (!nodes.includes(other)) nodes.push(other); }
+      else if (e !== run >> 1 && this.open[d] && this.rank(d) >= rank) { gives = true; break; }
+    }
+    this.minor.set(run, gives);
+    return gives;
   }
 
   /** Metres before the end of a run where a car waits for others: the wider the crossing street and the narrower the angle, the more. */

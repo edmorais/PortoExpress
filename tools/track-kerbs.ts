@@ -1,8 +1,7 @@
 /**
- * Keeps cars off the tracks: a low kerb on both sides of every track that has its own strip of ground, and a red and white
- * bar between the rails where a street crosses it. Where old trams share a street with the cars, it stays open, and
- * bridges and cuttings have walls already. npm run map runs this once, after crossings.ts, because people need a gap in
- * the kerb where they cross.
+ * Keeps cars off the metro: a low kerb on both sides of every track that has its own strip of ground, and a red and white
+ * bar between the rails where a street crosses it. Bridges and cuttings have walls already. Cars may drive on the tracks
+ * of the old trams. npm run map runs this once, after crossings.ts, because people need a gap in the kerb where they cross.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { crossings, ground, limit, manifest, roads, terrain, tracks, walls } from '../tests/city.ts';
@@ -20,7 +19,7 @@ const STEP = 0.5, LEAST = 18;
 /** How well a street has to follow the direction of a track to run along it. */
 const ALONG = 0.85;
 /** So far may a track lie on the edge of the asphalt and still count as beside the street. */
-const OVER = { metro: 1.7, old: 0.6 };
+const OVER = 1.7;
 /** Asphalt that a street keeps, with one and with two directions. */
 const ROOM = [3, 5.6];
 /** Half the gap for people along the kerb, narrower than any car. */
@@ -52,7 +51,7 @@ function street(x: number, z: number, y: number, which = (_dx: number, _dz: numb
 }
 
 type Kind = 'metro' | 'old';
-/** own: a strip that cars must not get onto. open: a street. none: a bridge, a cutting, a tunnel, or done before. */
+/** own: a strip that cars must not get onto. open: a street, or the track of an old tram. none: a bridge, a cutting, a tunnel, or done before. */
 type State = 'own' | 'open' | 'none';
 /** on: the street that runs along the track there. edge: whether the track lies on its asphalt. */
 interface Spot { x: number; y: number; z: number; dx: number; dz: number; state: State; on: Street | null; edge: boolean }
@@ -73,15 +72,15 @@ function add(kind: Kind, points: { x: number; y: number; z: number; dark: boolea
     const done = [...around(p.x, p.z)].some(([o, k]) => Math.hypot(o.spots[k].x - p.x, o.spots[k].z - p.z) < 0.55);
     const none = p.dark || done || Math.abs(p.y - terrain.at(p.x, p.z)) > LEVEL || !limit.inside(p.x, p.z) || [on, over].some((o) => o && o.over > 0 && !roads.connected(o.e));
     const across = !!over && over.over > 0, edge = !across && !!on && on.over > 0;
-    return { ...p, dx, dz, on, edge, state: none ? 'none' : across || edge ? 'open' : 'own' };
+    return { ...p, dx, dz, on, edge, state: none ? 'none' : across || edge || kind === 'old' ? 'open' : 'own' };
   });
   // a street that a track only touches is not one that it uses
-  for (let i = 0; i < spots.length; i++) {
+  for (let i = 0; i < spots.length && kind === 'metro'; i++) {
     if (!spots[i].edge || spots[i].state !== 'open') continue;
     let j = i, deep = 0, width = Infinity;
     for (; j < spots.length && spots[j].edge && spots[j].state === 'open'; j++) { const { over, e } = spots[j].on!; deep = Math.max(deep, over); width = Math.min(width, roads.half[e] / 5 - ROOM[roads.oneWay(e) ? 0 : 1]); }
     const a = spots[Math.max(0, i - 1)].on, b = spots[Math.min(spots.length - 1, j)].on;
-    if (deep < OVER[kind] && deep + HALF[kind] + GAP + THICK < width && (!a || !b || a.e === b.e || a.dx * b.dx + a.dz * b.dz > 0.9 ? a?.side === b?.side : false)) for (let k = i; k < j; k++) spots[k].state = 'own';
+    if (deep < OVER && deep + HALF[kind] + GAP + THICK < width && (!a || !b || a.e === b.e || a.dx * b.dx + a.dz * b.dz > 0.9 ? a?.side === b?.side : false)) for (let k = i; k < j; k++) spots[k].state = 'own';
     i = j;
   }
   // and a few metres of strip are only the edge of one
@@ -263,7 +262,7 @@ for (const l of lines) for (let i = 0; i < l.spots.length; i++) {
     }
   }
   for (const [end, k, next] of [[0, 1, i - 1], [j - i - 1, -1, j]]) {
-    if (l.spots[next] ? l.spots[next].state !== 'open' : l.kind === 'old' || !streetAhead(l.spots[i + end], -k)) continue;
+    if (l.spots[next] ? l.spots[next].state !== 'open' : !streetAhead(l.spots[i + end], -k)) continue;
     const [a, b] = both.map((list) => { let m = end; while (list[m + k] && list[m].what === 'street') m += k; return list[m].what === 'street' ? list[end] : list[m]; });
     bar(a.at, b.at);
   }
@@ -283,4 +282,4 @@ for (const [k, e] of extras) {
 }
 writeFileSync(new URL('manifest.json', folder), JSON.stringify({ ...manifest, kerbs: true }));
 const metres = (state: State, kind: Kind) => Math.round(lines.filter((l) => l.kind === kind).reduce((s, l) => s + l.spots.filter((p) => p.state === state).length * STEP, 0));
-console.log(`kerbs along the tracks: ${Math.round(count.kerbs)} m, ${count.bars} bars, ${count.gaps} gaps for people, ${Math.round(count.platforms)} m of platforms, ${(more / 1e6).toFixed(1)} MB more | own strips: metro ${metres('own', 'metro')} m, old trams ${metres('own', 'old')} m; on streets: ${metres('open', 'metro')} and ${metres('open', 'old')} m`);
+console.log(`kerbs along the tracks: ${Math.round(count.kerbs)} m, ${count.bars} bars, ${count.gaps} gaps for people, ${Math.round(count.platforms)} m of platforms, ${(more / 1e6).toFixed(1)} MB more | own strips of the metro: ${metres('own', 'metro')} m, open to cars: metro ${metres('open', 'metro')} m, old trams ${metres('open', 'old')} m`);

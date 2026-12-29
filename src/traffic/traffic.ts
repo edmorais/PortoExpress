@@ -48,6 +48,10 @@ const PATIENCE = 4.5;
 const RING = 7;
 /** After this long, others have to let a driver go. */
 const ENOUGH = 8;
+/** After this long, a driver enters a junction even if there is no room behind it. */
+const PUSHY = 15;
+/** After this long, one of several cars that wait for each other squeezes past the next one, even if there is no room behind that. */
+const SQUEEZE = 18;
 
 export class Vehicle implements Body {
   x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0; slope = 0;
@@ -291,7 +295,7 @@ export class Traffic {
       const leave = corners[last].at + c.long + c.axles + 1.5;
       c.coming = j; c.soon = Math.max(0, gap) / Math.max(v, 3); c.rank = lanes.rank(corners[i - 1].run); c.leaves = leave; c.enters = corners[i - 1].run;
       if (leave - c.at > (c.known - 1) * SPACING) { c.path.reach(leave + 10); c.look(leave - c.at + SPACING); }
-      if (gap < -1.5 || (c.at + Math.min(rails, stripes) > leave && this.free(c, j) && !this.closed(c, corners[i].at, corners[last].at))) { c.holds.set(j, { leave, run: c.enters }); c.coming = -1; continue; }
+      if (gap < -1.5 || (c.at + Math.min(rails, stripes) > leave && this.free(c, j) && !this.closed(c, corners[i].at, corners[last].at) && this.room(c, last, leave))) { c.holds.set(j, { leave, run: c.enters }); c.coming = -1; continue; }
       keep(Math.max(0, gap) + GAP - 0.3, 0, j);
       waiting = v < 1;
       break;
@@ -475,13 +479,42 @@ export class Traffic {
       }
       if ((inside ? inside.run : o.enters) !== c.enters && this.cross(c, o, inside ? inside.leave : o.leaves)) { c.blocker = o; return false; }
     }
-    // do not stop on the junction: there must be room behind the last car on the other side
-    for (const o of this.cars) {
-      if (o === c || o.speed > 1.5 || c.waited > 9) continue;
-      const reach = Math.min(c.known, Math.ceil((c.leaves - c.at) / SPACING) + 1);
-      for (let i = 2; i < reach; i++) if (beside(o, c.ahead[i * 2], c.ahead[i * 2 + 1]) < 2 && Math.abs(o.y - c.y) < 3 && Math.cos(o.yaw - c.yaw) > -0.3) { c.blocker = o; return false; }
-    }
     return true;
+  }
+
+  /** Nobody should stop on a junction: whether a car still fits in behind it after everybody ahead has stopped at the next
+   *  stop line. last: the corner where it leaves the junction. leave: where its front axle is when its end is off it. */
+  private room(c: Vehicle, last: number, leave: number, deep = 0): boolean {
+    if (c.bold > 0 || c.waited > PUSHY) return true;
+    const { lanes } = this, { corners } = c.path, nose = c.long - c.axles / 2, want = leave + nose;
+    let k = last + 1;
+    while (k < corners.length && (corners[k].junction < 0 || corners[k].junction === corners[last].junction)) k++;
+    const known = k < corners.length, next = known ? corners[k].junction : -1, line = known ? corners[k].at - lanes.mouth(corners[k - 1].run) - 0.4 : Infinity;
+    // if their street goes first there, those who still roll drive on
+    const stops = known && lanes.yields(corners[k - 1].run), far = Math.min(line, want + 26);
+    if (far + 4 - c.at > (c.known - 1) * SPACING) { c.path.reach(far + 14); c.look(far + 6 - c.at); }
+    let end = line, ahead: Vehicle | null = null;
+    const rolling: { o: Vehicle; tail: number }[] = [];
+    for (const o of this.cars) {
+      if (o === c || Math.abs(o.y - c.y) > 3 || Math.hypot(o.x - c.x, o.z - c.z) > far - c.at + 12) continue;
+      for (let i = Math.ceil(nose / SPACING) + 1; i < c.known && c.at + i * SPACING < far + 3; i++) {
+        if (beside(o, c.ahead[i * 2], c.ahead[i * 2 + 1]) >= 2) continue;
+        const m = Math.min(i, c.known - 2), dx = c.ahead[m * 2 + 2] - c.ahead[m * 2], dz = c.ahead[m * 2 + 3] - c.ahead[m * 2 + 1];
+        if (-Math.sin(o.yaw) * dx - Math.cos(o.yaw) * dz < -0.3 * Math.hypot(dx, dz)) break; // it comes the other way
+        const tail = c.at + i * SPACING - 1.3;
+        if (o.speed < 0.5) { if (tail - GAP < end) { end = tail - GAP; ahead = o; } } else if (!o.holds.has(next) && (stops || o.speed < 1.5)) rolling.push({ o, tail });
+        break;
+      }
+    }
+    let left = end - want;
+    if (end < Infinity) for (const { o, tail } of rolling) if (tail < end) { left -= 2 * o.long + GAP; ahead = o; }
+    if (left >= 0) return true;
+    if (ahead) { c.blocker = ahead; return false; }
+    // nobody is there, but the next junction is so close that no car fits in between: what counts is the room behind that one
+    if (deep > 2 || !stops || c.holds.has(next)) return true;
+    let l = k;
+    for (let i = k + 1; i < corners.length && corners[i].at - corners[l].at < 30; i++) if (corners[i].junction === next) l = i;
+    return this.room(c, l, corners[l].at + c.long + c.axles + 1.5, deep + 1);
   }
 
   /** Whether there is room behind another car, so that nobody who squeezes past it has to stop halfway. */
@@ -490,7 +523,7 @@ export class Traffic {
     return !slow.some((o) => { if (Math.abs(o.y - c.y) > 3) return false; for (let i = 0; i < n; i++) if (beside(o, c.ahead[i * 2], c.ahead[i * 2 + 1]) < c.wide + o.wide + 0.1) return true; return false; });
   }
 
-  /** Sometimes several cars wait for each other in a ring. After a while, one of them goes first. */
+  /** Sometimes several cars wait for each other in a ring, for example all around a roundabout. After a while, one of them goes first. */
   private rings(dt: number) {
     const next = (c: Vehicle | Tram): Vehicle | Tram | null => (!(c instanceof Vehicle) ? c.blocker : c.behind instanceof Vehicle ? c.behind : typeof c.behind === 'number' ? c.blocker : c.behind ? this.trams.find((t) => t.parts.includes(c.behind as Part)) ?? null : null);
     for (const c of this.cars) {
@@ -498,8 +531,11 @@ export class Traffic {
       if (c.stuck < 1) c.turns = 0;
       if (c.stuck < RING) continue;
       let o = next(c), busy = c.tried > 0;
-      for (let n = 0; o && o !== c && n < 14; n++) { busy ||= o instanceof Vehicle ? o.tried > 0 || o.stuck < 3 || o.turns < c.turns : o.held < 3; o = next(o); }
-      if (o !== c || busy || (c.behind instanceof Vehicle && !this.beyond(c, c.behind))) continue;
+      // in a long ring, somebody always creeps on a little: only the next three have to stand still
+      for (let n = 0; o && o !== c && n < 60; n++) { busy ||= o instanceof Vehicle ? o.tried > 0 || (n < 3 && o.stuck < 3) || o.turns < c.turns : n < 3 && o.held < 3; o = next(o); }
+      if (o !== c || busy) continue;
+      // no room for this one: the next one tries. When all of them have tried, somebody squeezes through
+      if (c.behind instanceof Vehicle && !this.beyond(c, c.behind) && (c.turns < 3 || c.stuck < SQUEEZE)) { c.turns++; continue; }
       if (c.behind instanceof Vehicle) c.past.add(c.behind); else if (typeof c.behind === 'number') c.bold = 4; else continue;
       c.tried = 5; c.turns++;
     }

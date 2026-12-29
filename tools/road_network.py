@@ -7,6 +7,7 @@ import heapq, json, math, os, zlib
 from collections import defaultdict
 import numpy as np
 import limits, more_buildings, motorways, street_lines, street_room, terraces
+from street_widths import fitting
 from terrain import ROUND, STEEPEST
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'porto-roads.json')
@@ -14,7 +15,6 @@ CLASSES = ['service', 'residential', 'unclassified', 'tertiary', 'secondary', 'p
 HALF_WIDTH = {'service': 2.0, 'residential': 3.5, 'unclassified': 3.5, 'tertiary': 3.8, 'secondary': 4.2, 'primary': 4.8}
 PAVED = {'residential', 'unclassified', 'tertiary', 'secondary', 'primary'}
 PAVEMENT = 1.6
-NARROW_LANE = 2.6    # a street has no more lanes than fit at this width
 SHORT_LANE = 25.0    # nor one that ends again after fewer metres than this
 SHOULDERS, LEVEL_SHOULDERS = (1.6, 3.1), .6   # the ground is level with the road up to this many metres outside its edge: how much that counts
 SINK_LENGTH = {'motorway': 130.0, 'trunk': 110.0}   # longer means gentler ramps; 70 m for everything else
@@ -103,7 +103,7 @@ class Edge:
         self.covered = False      # underground, with the surface intact above it
         self.open = self.bridge   # nothing solid underneath
         self.filled = False       # was a bridge, now ordinary ground
-        self.many = 0             # lanes of a street with more than two, in both directions together
+        self.many = 0             # lanes of a street, in both directions together, if known
         self.limit = None         # narrowed beside another road: widths at a (left, right) and at b (left, right)
 
 
@@ -374,7 +374,7 @@ class Network:
                 continue  # car parks underground and in buildings
             lanes = int(t['lanes']) if t.get('lanes', '').isdigit() else 1 if link else 2
             fast, widths = w.get('halves'), w.get('halves') or w.get('wide')   # roads slowly get wider or narrower
-            wide, many, far, middle = [], [], [], []
+            wide, many, far, middle, lanes_on = [], [], [], [], []
             half = max(widths) if widths else usual_half(t)
             full = half + (PAVEMENT if kind in PAVED and not link else 0)
             info = (kind, link, half, full, layer, t.get('bridge') not in (None, 'no') and layer > 0, lanes, tunnel and layer < 0)
@@ -389,7 +389,7 @@ class Network:
                 if not (inside(p) and inside(q)) or p == q:
                     if len(line) > 1:
                         break
-                    line, wide, many, far, middle = [], [], [], [], []
+                    line, wide, many, far, middle, lanes_on = [], [], [], [], [], []
                     continue
                 if not line:
                     line = [node(a, p)]
@@ -404,6 +404,8 @@ class Network:
                 also(k + 1, 0)
                 if widths:
                     middle += [(widths[k] + widths[k + 1]) / 2] * n
+                if 'many' in w:
+                    lanes_on += [w['many'][k]] * n
             if len(line) < 2:
                 continue
             first = len(self.edges)
@@ -417,8 +419,8 @@ class Network:
             self.halves.append(wide if fast else None)
             self.wide.append(wide if widths and not fast and max(wide) - min(wide) > .02 else None)
             self.lanes_at.append(many if fast else None)
-            if w.get('many', 0) > 2:
-                self.share(line, self.edges[first:], w['many'])
+            if lanes_on:
+                self.share(line, self.edges[first:], lanes_on)
             if fast:
                 self.on_line[w['line']] += [(s, a, wi) for s, a in zip(far, line)]
             self.ways.append((line, info, first))
@@ -433,10 +435,10 @@ class Network:
         self.opposite = self.facing()
 
     def share(self, line, edges, many):
-        """Gives every piece of a street with more than two lanes as many of them as fit."""
+        """Gives every piece of a street its lanes, or as many of them as fit."""
         runs = []   # lanes, metres and pieces
-        for a, b, e in zip(line, line[1:], edges):
-            n = min(many, int((2 * e.half - .3) / NARROW_LANE))
+        for a, b, e, n in zip(line, line[1:], edges, many):
+            n = min(n, max(2, int(fitting(e.half + .01))))
             if not runs or runs[-1][0] != n:
                 runs.append([n, 0.0, []])
             runs[-1][1] += math.dist(self.pos[a], self.pos[b]); runs[-1][2].append(e)
@@ -472,7 +474,7 @@ class Network:
         elif self.halves[e.way]:
             lanes = round((2 * e.half - 1.6) / 3.5)
         elif flow:
-            lanes = int(t['lanes']) if t.get('lanes', '').isdigit() else 2 if e.kind in ('secondary', 'primary') and not e.link else 1
+            lanes = e.many or (int(t['lanes']) if t.get('lanes', '').isdigit() else 2 if e.kind in ('secondary', 'primary') and not e.link else 1)
             lanes = min(lanes, int(2 * e.half / 2.9))
         else:
             lanes = 1

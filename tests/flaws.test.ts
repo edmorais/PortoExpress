@@ -218,7 +218,9 @@ test('no house stands over a bridge or over the tracks', () => {
       const x0 = Math.min(p[0], q[0], r[0]), x1 = Math.max(p[0], q[0], r[0]), z0 = Math.min(p[2], q[2], r[2]), z1 = Math.max(p[2], q[2], r[2]);
       for (let x = Math.floor(x0 / G) * G; x <= x1; x += G) for (let z = Math.floor(z0 / G) * G; z <= z1; z += G) for (const w of ways.get(cell(x, z)) ?? []) {
         const s = ((w[0] - p[0]) * (r[2] - p[2]) - (w[1] - p[2]) * (r[0] - p[0])) / det, t = ((q[0] - p[0]) * (w[1] - p[2]) - (q[2] - p[2]) * (w[0] - p[0])) / det;
-        if (s >= 0 && t >= 0 && s + t <= 1 && p[1] + (q[1] - p[1]) * s + (r[1] - p[1]) * t > w[2] + 0.5) over.add(spot(w[0], w[1]));
+        // a lane that ends right below the edge of a roof is not below it: 3 cm
+        const inside = (part: number, a: number[], b: number[]) => (part * Math.abs(det)) / Math.hypot(b[0] - a[0], b[2] - a[2]) > 0.03;
+        if (inside(s, p, r) && inside(t, p, q) && inside(1 - s - t, q, r) && p[1] + (q[1] - p[1]) * s + (r[1] - p[1]) * t > w[2] + 0.5) over.add(spot(w[0], w[1]));
       }
     }
   }

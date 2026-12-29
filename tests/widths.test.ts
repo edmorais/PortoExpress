@@ -1,4 +1,5 @@
-// Room on the streets of the whole city: no house stands in the asphalt, wide streets have their lanes, and widths change slowly.
+// Room on the streets of the whole city: no house stands in the asphalt, wide streets have their lanes and
+// one width from junction to junction, and widths change slowly.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -68,4 +69,36 @@ test('streets get wider and narrower little by little', () => {
   }
   console.log(`${steps.length} places where the width jumps by more than 1 m on a side: ${steps.sort((a, b) => b[0] - a[0]).slice(0, 8).map((s) => s[1]).join(' | ')}`);
   assert.ok(steps.length < 60, `${steps.length} jumps`);
+});
+
+test('wide streets keep one width and their lanes from junction to junction', () => {
+  const ends = new Map<number, number[]>(), long = new Map(inside.map((i) => [i.e, i.long]));
+  for (let e = 0; e < count; e++) if (roads.kinds[e]) for (const n of [roads.edges[e * 2], roads.edges[e * 2 + 1]]) ends.set(n, [...(ends.get(n) ?? []), e]);
+  const lanes = (e: number) => roads.lanes(e) * (roads.oneWay(e) ? 1 : 2) + +roads.middleLane(e);
+  const seen = new Set<number>(), found: [number, string][] = [];
+  let metres = 0, uneven = 0, changing = 0;
+  for (const { e: first } of inside) {
+    if (seen.has(first) || roads.kinds[first] < 3 || roads.kinds[first] > 5 || roads.slipRoad(first)) continue;
+    const row = [first];
+    seen.add(first);
+    for (const way of [1, 0]) for (let e = first, n = roads.edges[e * 2 + way]; ; ) {
+      const next = ends.get(n)!.find((f) => f !== e);
+      if (ends.get(n)!.length !== 2 || next === undefined || seen.has(next) || !long.has(next) || roads.oneWay(next) !== roads.oneWay(e)) break;
+      seen.add(next);
+      if (way) row.push(next); else row.unshift(next);
+      n = roads.edges[next * 2] === n ? roads.edges[next * 2 + 1] : roads.edges[next * 2]; e = next;
+    }
+    // the first and the last metres belong to the junctions: a street may widen towards a wider one there
+    const all = row.reduce((s, e) => s + long.get(e)!, 0);
+    let s = 0;
+    const own = row.filter((e) => { const from = s; s += long.get(e)!; return s > 14 && from < all - 14; });
+    if (all < 40 || !own.length || (Math.max(...own.map(lanes)) < 3 && Math.max(...own.map((e) => roads.half[e])) < 38)) continue;
+    metres += all;
+    const wide = own.map((e) => roads.half[e] / 5), apart = Math.max(...wide) - Math.min(...wide);
+    if (apart > 0.7) { uneven += all; found.push([all, `${streets.of(first)} ${nodes[roads.edges[row[row.length >> 1] * 2] * 3].toFixed(0)},${nodes[roads.edges[row[row.length >> 1] * 2] * 3 + 1].toFixed(0)} ${Math.min(...wide)}-${Math.max(...wide)} m`]); }
+    if (new Set(own.map(lanes)).size > 1) changing += all;
+  }
+  console.log(`${(metres / 1000).toFixed(0)} km of wide streets, ${(uneven / 1000).toFixed(1)} km where the width changes between junctions, ${(changing / 1000).toFixed(1)} km where the lanes do: ${found.sort((a, b) => b[0] - a[0]).slice(0, 8).map((f) => f[1]).join(' | ')}`);
+  assert.ok(uneven / metres < 0.05, `${uneven.toFixed(0)} m of ${metres.toFixed(0)}`);
+  assert.ok(changing / metres < 0.02, `${changing.toFixed(0)} m of ${metres.toFixed(0)}`);
 });

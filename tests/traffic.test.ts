@@ -100,6 +100,36 @@ test('traffic flows everywhere, also around a player who stands in the way', () 
   assert.ok(moving / samples > 0.75 && deep / samples < 0.003);
 });
 
+test('cars that wait for each other in a ring get out again', () => {
+  // cars nose to tail in a circle. The first one waits at a junction for room behind the second one
+  const circle = (n: number) => {
+    const t = new Traffic(lanes, ground, seeded(1)), r = (n * 6) / (2 * Math.PI);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI, c: Vehicle = Object.assign(Object.create(Vehicle.prototype), { x: r * Math.cos(a), z: r * Math.sin(a), y: 0, yaw: Math.PI - a, vx: 0, vz: 0, long: 2.25, wide: 0.86, speed: 0, stuck: 10, bold: 0, tried: 0, turns: 0, past: new Set(), blocker: null, behind: null, known: 12, ahead: new Float32Array(24) });
+      for (let k = 0; k < 12; k++) { const b = a + (k * 2) / r; c.ahead[k * 2] = r * Math.cos(b); c.ahead[k * 2 + 1] = r * Math.sin(b); }
+      t.cars.push(c);
+    }
+    t.cars.forEach((c, i) => (c.behind = t.cars[(i + 1) % n]));
+    t.cars[0].behind = 7; t.cars[0].blocker = t.cars[1];
+    return t;
+  };
+  const seconds = (t: Traffic, done: () => boolean) => { for (let s = 0; s < 60; s += DT) { (t as unknown as { rings(dt: number): void }).rings(DT); if (done()) return s; for (const c of t.cars) c.stuck += DT; } return Infinity; };
+  // a small one, and all around a roundabout
+  for (const n of [5, 18]) { const t = circle(n); assert.ok(seconds(t, () => t.cars[0].bold > 0) < 5, `${n} cars: nobody goes first`); }
+  // somebody else still creeps on a little
+  const creeps = circle(18);
+  creeps.cars[9].stuck = 0;
+  assert.ok(seconds(creeps, () => creeps.cars[0].bold > 0) < 1, 'nobody goes first as long as somebody creeps');
+  // the first one has had its turn, and the others have no room
+  const again = circle(5);
+  again.cars[0].turns = 1;
+  assert.ok(seconds(again, () => again.cars[0].bold > 0) < 5, 'after its turn, nobody else goes');
+  // nobody waits at a junction, and nobody has room
+  const full = circle(5);
+  full.cars[0].behind = full.cars[1];
+  assert.ok(seconds(full, () => full.cars.some((c) => c.past.size > 0)) < 15, 'nobody squeezes through');
+});
+
 test('crashes push both cars, and parked cars stay where they are', () => {
   const run = somewhere(1, 3)[0], still = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   for (const [angle, speed] of [[0, 14], [0.5, 10], [Math.PI / 2, 14], [Math.PI, 20], [2.4, 8]]) for (const isParked of [false, true]) {

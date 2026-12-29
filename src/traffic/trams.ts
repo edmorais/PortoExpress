@@ -25,7 +25,8 @@ const STEP = 2;
 const APART = 12, MOST = 520;
 /** After this many seconds without getting on, a tram lets the cars go for a while. */
 const PATIENCE = 8, AGAIN = 34;
-/** Metres it backs up when it stands nose to nose with a car that cannot get out otherwise. */
+/** Metres it backs up when it stands nose to nose with a car that cannot get out otherwise. When that was not enough, it
+ *  backs up twice as far the next time, and so on, up to four times. */
 const BACK = 2.5;
 /** Seconds before it leaves a stop when cars begin to keep the way free. */
 const READY = 3;
@@ -58,6 +59,8 @@ export class Tram {
   why = '';
   /** Metres it still backs up, to let a car out that it stands nose to nose with. */
   back = 0;
+  /** How often it has backed up since it last got on. */
+  tries = 0;
 
   constructor(kind: 'metro' | 'old', run: number, at: number) {
     this.kind = kind; this.run = run; this.at = at; this.half = HALF[kind];
@@ -185,6 +188,7 @@ export class Trams {
     const v = Math.min(most, Math.sqrt(2 * sort.brake * Math.max(0, stop - t.at)));
     t.speed = t.speed < v ? Math.min(v, t.speed + sort.pull * dt) : Math.max(v, t.speed - hard * dt);
     t.at = Math.min(end, t.at + t.speed * dt);
+    if (t.speed > 2) t.tries = 0;
     t.why = why;
     t.held = t.speed < 0.3 && (why === 'car' || why === 'crossing') ? t.held + dt : Math.max(0, t.held - 3 * dt);
     if (stop - t.at < 0.3 && t.speed < 0.8) {
@@ -275,7 +279,7 @@ export class Trams {
       if (o !== player && room < 4) {
         const c = o as Vehicle;
         t.blocker = c;
-        if (room < 1 && t.held > PATIENCE && c.stuck > PATIENCE && t.parts.includes(c.behind as Part)) t.back = BACK;
+        if (room < 1 && t.held > PATIENCE && c.stuck > PATIENCE && t.parts.includes(c.behind as Part)) t.back = BACK * Math.min(4, ++t.tries);
       }
       if (o === player && t.speed > 1) this.ring(t);
     }

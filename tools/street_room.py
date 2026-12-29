@@ -5,12 +5,14 @@ place between the houses on both sides:
 - a street that runs too close to one side moves over, slowly along its length, so that it stays straight
 - a single building that sticks out into the street moves back to the line of its neighbours
 - where the houses really stand close together, the asphalt gets narrower, so that there is always some pavement
+- a wide street has one width and one number of lanes from junction to junction (street_widths.py)
 All widths are half widths, from the middle of the road to its edge.
 """
 import math
 from collections import defaultdict
 import numpy as np
 from street_lines import CORNER, near_works, turn
+from street_widths import Stretches, fitting
 
 KINDS = {'residential', 'living_street', 'road', 'unclassified', 'tertiary', 'secondary', 'primary'}
 LANE, SIDES = 3.2, .6         # width of a lane, where a street has more than two, and what its two edges take together
@@ -123,20 +125,17 @@ class Streets:
         self.place, self.fixed = place, fixed
         self.streets = [w for w in ways if is_street(w) and len(w['nodes']) > 1]
         count, self.guessed = spread_lanes(self.streets)
-        close = near_works(ways, place)
+        close, ramps = near_works(ways, place), near_works([w for w in ways if w['tags']['highway'] != 'service'], place)   # not those of car parks
         still = {str(n) for w in ways if works(w['tags']) or w['tags'].get('name') in fixed or 'halves' in w for n in w['nodes']}
         self.ids, self.at, self.moves = {}, [], []
         self.a, self.b, self.way, self.nodes = [], [], [], []
-        self.base, self.want, self.held, self.many = [], [], [], []   # per street: usual width, the one its lanes need, whether its width is fixed, its lanes
+        self.base, self.held, self.many, self.cramped = [], [], [], []   # per street: usual width, whether its width is fixed, its lanes in the map, whether there is no room for them
         for i, w in enumerate(self.streets):
             t, n = w['tags'], count[id(w)]
             base = base_of(w)
             kind = works(t)
-            tunnel = kind == 'tunnel'
-            want = base if tunnel or n < 3 else max(base, (n * LANE + SIDES) / 2)
-            if n >= 3 and any(close(place[str(k)], ('tunnel',)) for k in w['nodes']):
-                want = base   # beside the ramps of a tunnel there is no room
-            self.base.append(base); self.want.append(want); self.held.append(kind); self.many.append(n)
+            self.base.append(base); self.held.append(kind); self.many.append(n)
+            self.cramped.append(kind == 'tunnel' or n >= 3 and kind != 'bridge' and any(ramps(place[str(k)], ('tunnel',)) for k in w['nodes']))   # also beside the ramps of a tunnel
             line = []
             for k, (p, q) in enumerate(zip(w['nodes'], w['nodes'][1:])):
                 P, Q = place[str(p)], place[str(q)]
@@ -152,7 +151,7 @@ class Streets:
                 self.a.append(p); self.b.append(q); self.way.append(i)
         self.at, self.moves = np.array(self.at, np.float64), np.array(self.moves, bool)
         self.a, self.b, self.way = np.array(self.a), np.array(self.b), np.array(self.way)
-        self.base, self.want = np.array(self.base), np.array(self.want)
+        self.base, self.cramped = np.array(self.base), np.array(self.cramped)
         self.chain()
         self.sample()
 
@@ -211,6 +210,11 @@ class Streets:
         self.e, self.on, self.line, self.s, self.reach = e[who], on[who], line[who], start[who] + u * long[who] + 1000.0 * line[who], long[who] / n[who] / 2
         self.t = np.where(self.on, u, 1 - u)
         self.w = self.way[self.e]
+
+    def wanted(self, n):
+        """Half the width that every place should have. n: lanes there."""
+        base = self.base[self.w]
+        return np.where((n > 2) & ~self.cramped[self.w], np.maximum(base, (n * LANE + SIDES) / 2), base)
 
     def where(self):
         """Position and direction of every place, now."""
@@ -328,7 +332,7 @@ class Streets:
 
     def beside(self, half):
         """How wide a street can get before it meets the next one that runs beside it, (n,2) for left and right."""
-        (i, j, v), own = self.near, half[self.w]
+        (i, j, v), own = self.near, half
         far, theirs = np.abs(v), np.concatenate([own, self.fast])[j]
         room = np.where(j >= len(own), far - theirs - 2 * APART, far * own[i] / (own[i] + theirs) - APART)
         cap = np.full((len(own), 2), 99.0)
@@ -340,7 +344,7 @@ class Streets:
         """Finds how far each point should move, so that the street has its width on both sides."""
         n, m = self.n, len(self.at)
         a, b, t = self.a[self.e], self.b[self.e], self.t
-        need = half[self.w] + PAVED
+        need = half + PAVED
         left, right = np.minimum(room[:, 0], need), np.minimum(room[:, 1], need)
         # beside another street, only as far as the line between them
         need_cap = self.base[self.w]
@@ -383,44 +387,6 @@ class Streets:
             D *= np.minimum(1, MOST / np.maximum(far, 1e-9))[:, None]
         self.at = self.at + D
         return np.hypot(*D.T)
-
-
-    def joined(self, widths):
-        """The widths of every street at its points, made equal where one street goes on as the next, also around a corner,
-        and changing slowly from there. Tunnels and bridges have one width all the way, and the streets at their ends fit it."""
-        arms = np.bincount(np.concatenate([self.a, self.b]), minlength=len(self.at))
-        first = np.cumsum([0] + [len(v) for v in widths])
-        value, firm = np.concatenate([np.array(v) for v in widths]), np.zeros(first[-1], bool)
-        for i, w in enumerate(self.streets):
-            if self.held[i]:
-                own = slice(first[i], first[i + 1])
-                value[own] = min(self.want[i], max(self.base[i], value[own].min())) if self.held[i] == 'bridge' else self.base[i]
-                firm[own] = w['tags'].get('tunnel') != 'building_passage'
-        spots, slot = defaultdict(list), {}
-        for i, line in enumerate(self.nodes):
-            for k, n in enumerate(line):
-                slot[i, n] = first[i] + k
-                if arms[n] == 2:
-                    spots[n].append(first[i] + k)
-        pairs = [v for v in spots.values() if len(v) == 2]
-        for (e, n), f in self.next.items():
-            pairs.append([slot[int(self.way[e]), int(n)], slot[int(self.way[f]), int(n)]])
-        p, q = np.array(pairs).T
-        nodes = np.concatenate([np.array(v) for v in self.nodes])
-        a = np.setdiff1d(np.arange(first[-1] - 1), first[1:-1] - 1)
-        step = np.hypot(*(self.at[nodes[a + 1]] - self.at[nodes[a]]).T) / TAPER
-        fixed = value[firm]
-        for _ in range(300):
-            was = value.copy()
-            np.minimum.at(value, p, was[q]); np.minimum.at(value, q, was[p])
-            np.minimum.at(value, a, was[a + 1] + step); np.minimum.at(value, a + 1, was[a] + step)
-            value[firm] = fixed
-            if (was - value).max() < .005:
-                break
-        for i, w in enumerate(self.streets):   # passages through houses
-            if self.held[i] and not firm[first[i]]:
-                value[first[i]:first[i + 1]] = max(NARROWEST, value[first[i]:first[i + 1]].min())
-        return [value[k:m].tolist() for k, m in zip(first[:-1].tolist(), first[1:].tolist())]
 
 
 def running(v, s, line, change):
@@ -478,12 +444,15 @@ def solve(force, rhs, x, share, steps=45, off=2e-3):
 
 def fit(ways, place, houses, base_of, half_of, fixed, wet=None, log=print):
     """Changes place and the nodes of the ways, and gives every street 'wide': half its width at every node, and 'many':
-    its lanes. houses: corners (n,3), triangles, the building of each corner, and those that have to stay. base_of: half
-    the usual width of a way, half_of: that of a motorway or slip road at one of its nodes. wet: tells for points (n,2)
-    whether they lie in the water. Returns a table for the corners of buildings that move, from old x, z and building to new
-    x, z, and the buildings that go away."""
+    the lanes from each node to the next, both directions together. houses: corners (n,3), triangles, the building of each
+    corner, and those that have to stay. base_of: half the usual width of a way, half_of: that of a motorway or slip road at
+    one of its nodes. wet: tells for points (n,2) whether they lie in the water. Returns a table for the corners of buildings
+    that move, from old x, z and building to new x, z, and the buildings that go away."""
     pos, tri, label, stay = houses
     net = Streets(ways, place, base_of, fixed)
+    parts = Stretches(net, ways, is_street, one_way)
+    lanes, of = parts.lanes(net.many), parts.of[net.e]
+    base, want = net.base[net.w], net.wanted(lanes[of])
     segs, own = outlines(pos, tri, label)
     room, who, _ = net.rooms(segs, own)
     def ashore(room):
@@ -503,9 +472,9 @@ def fit(ways, place, houses, base_of, half_of, fixed, wet=None, log=print):
     width = net.base[net.w]
     count = {'walls in the asphalt, m': [short(room)]}
     net.neighbours(ways, place, half_of)
-    moved = net.move_over(room, net.beside(net.base), net.want)
+    moved = net.move_over(room, net.beside(base), want)
     net.neighbours(ways, place, half_of)
-    widest = np.minimum(net.want[net.w], np.maximum(net.base[net.w], net.beside(net.want).min(1)))
+    widest = np.minimum(want, np.maximum(base, net.beside(want).min(1)))
     count['streets moved over, points'] = int((moved > .3).sum()), 'by up to', round(float(moved.max()), 1)
 
     # single buildings that stick out
@@ -527,7 +496,9 @@ def fit(ways, place, houses, base_of, half_of, fixed, wet=None, log=print):
             room, who, through = net.rooms(segs, own)
             if turn_ == 0:
                 goal = np.minimum(room, widest[:, None] + PAVED)
+                aim = parts.aim(np.minimum(widest, fits(np.stack([closed(goal[:, side], net.s, net.line, DIP) for side in (0, 1)], 1), lanes[of])), lanes)
                 floor = np.array([min(AT_LEAST.get(w['tags']['highway'], 2.0), net.base[k]) + TIGHT_PAVED for k, w in enumerate(net.streets)])[net.w]
+                floor = np.maximum(floor, np.minimum(aim + PAVED, aim / (1 - 2 * SHARE)))   # for one width all along a wide street
                 for side in (0, 1):
                     g = np.minimum(np.maximum(floor, closed(goal[:, side], net.s, net.line, DIP)), np.maximum(goal[:, side], room[:, side] + BACK))
                     held = (who[:, side] >= 0) & stuck[who[:, side]]
@@ -552,36 +523,71 @@ def fit(ways, place, houses, base_of, half_of, fixed, wet=None, log=print):
     room = ashore(net.rooms(segs, own)[0])
     # the street goes to the middle of the room that there is now
     net.neighbours(ways, place, half_of)
-    again = net.move_over(room, net.beside(net.base), net.want, rounds=5)
+    again = net.move_over(room, net.beside(base), want, rounds=5)
     count['moved once more, points'] = int((again > .3).sum()), 'by up to', round(float(again.max()), 1)
     net.neighbours(ways, place, half_of)
-    widest = np.minimum(net.want[net.w], np.maximum(net.base[net.w], net.beside(net.want).min(1)))
+    side_by_side = net.beside(want).min(1)
     room = ashore(net.rooms(segs, own)[0])
     count['walls in the asphalt, m'].append(short(room))
 
-    # widths
+    half = set_widths(net, parts, lanes, room, side_by_side, count)
+    for k, i in net.ids.items():
+        place[str(k)] = tuple(net.at[i].tolist())
+    d = (2 * net.reach)
+    count['wider streets, km'] = round(float(d[half > net.base[net.w] + .3].sum()) / 1000, 1)
+    count['narrower streets, km'] = round(float(d[half < net.base[net.w] - .3].sum()) / 1000, 1)
+    width = half
+    count['walls in the asphalt, m'].append(short(room))
+    count['pieces that got their lanes from their neighbours'] = net.guessed
+    log('room for streets', count)
+    changed = far > .005
+    return {(x, z, b): (u, v) for (x, z), b, (u, v) in zip(xz[changed].tolist(), whose[changed].tolist(), now[changed].tolist())}, in_the_way, net
+
+
+def fits(room, lanes):
+    """Half the width that there is room for. lanes: at the same places as the room."""
     gap = np.minimum(room[:, 0], room[:, 1])
-    most = np.where(np.array(net.many)[net.w] > 2, LANES_PAVED, PAVED)
-    fits = gap - (2 * gap * SHARE).clip(TIGHT_PAVED, most)
-    half = np.minimum(widest, np.maximum(NARROWEST, fits))
-    works_ = np.isin(net.w, [i for i, k in enumerate(net.held) if k])   # tunnels and bridges keep one width
-    half = np.where(works_, net.want[net.w], half)
-    half = running(least(half, net.line, EVEN), net.s, net.line, 1 / TAPER)
-    at = np.full(len(net.at), 99.0)
-    np.minimum.at(at, net.a[net.e], half); np.minimum.at(at, net.b[net.e], half)
-    own_at = {}   # at junctions every street keeps its own width
-    for e, h in zip(net.e.tolist(), half.tolist()):
-        for n in (int(net.a[e]), int(net.b[e])):
-            k = (int(net.way[e]), n)
-            own_at[k] = min(own_at.get(k, 99.0), h)
-    widths = net.joined([[own_at[i, n] for n in line] for i, line in enumerate(net.nodes)])
+    return np.maximum(NARROWEST, gap - (2 * gap * SHARE).clip(TIGHT_PAVED, np.where(lanes > 2, LANES_PAVED, PAVED)))
+
+
+def set_widths(net, parts, lanes, room, side_by_side, count):
+    """Gives every street its 'nodes', 'wide' and 'many' (see fit). lanes: of each stretch. Returns half the width at every place."""
+    base, of = net.base[net.w], parts.of[net.e]
+    works_ = np.array([k is not None for k in net.held])[net.w]   # tunnels and bridges keep one width
+    for _ in range(3):
+        want = net.wanted(lanes[of])
+        half = np.where(works_, want, np.minimum(np.minimum(want, np.maximum(base, side_by_side)), fits(room, lanes[of])))
+        half, wide, even = parts.even(half, lanes)
+        fewer = parts.lanes(net.many, np.where(wide, fitting(even), 99))
+        if (fewer == lanes).all():
+            break
+        lanes = np.minimum(lanes, fewer)   # houses stand in the way of the others
+    part = np.where(wide[of], of, -1)   # wide stretches each on their own
+    line = np.cumsum(np.r_[False, (net.line[1:] != net.line[:-1]) | (part[1:] != part[:-1])])
+    half = running(least(half, line, EVEN), net.s, line, 1 / TAPER)
+    held = {}
+    for k in np.flatnonzero([net.held[i] is not None for i in parts.first]).tolist():
+        i, at = parts.first[k], of == k
+        if net.streets[i]['tags'].get('tunnel') != 'building_passage':
+            held[k] = net.base[i]
+            if net.held[i] == 'bridge':   # as wide as the street that crosses it
+                near = [even[m[0]] for m in parts.next[k] if m and wide[m[0]] and parts.alike(k, m[0])]
+                held[k] = min([float(want[at].max()), max(near, default=99)])
+    width_at = parts.join(half, np.where(works_, want, fits(room, lanes[of])), wide, held, TAPER)
+    for k in np.flatnonzero([net.streets[i]['tags'].get('tunnel') == 'building_passage' for i in parts.first]).tolist():   # passages through houses
+        for n, v in {n: max(NARROWEST, min(width_at[k, n] for n in parts.nodes[k])) for n in parts.nodes[k]}.items():
+            width_at[k, n] = v
+    count['wide stretches with one width, and km'] = int(wide.sum()), round(float(parts.size[wide].sum()) / 1000, 1)
+    count['with three lanes or more, km'] = round(float(parts.size[lanes > 2].sum()) / 1000, 1)
+    many = lanes[parts.of]
     keys = [None] * len(net.at)
     for k, i in net.ids.items():
         keys[i] = k
     xy = [tuple(p) for p in net.at.tolist()]
-    kept = 0
-    for i, (w, line) in enumerate(zip(net.streets, net.nodes)):
-        wide = widths[i]
+    kept = start = 0
+    for w, line in zip(net.streets, net.nodes):
+        own = parts.of[start:start + len(line) - 1].tolist()
+        wide = [max(width_at[k, n] for k in {own[max(0, j - 1)], own[min(j, len(own) - 1)]}) for j, n in enumerate(line)]
         path = [(*xy[n], h) for n, h in zip(line, wide)]
         need = {0, len(line) - 1} | {j for j, n in enumerate(line) if not str(keys[n]).startswith('room ')}
         todo = list(zip(sorted(need), sorted(need)[1:]))
@@ -598,19 +604,10 @@ def fit(ways, place, houses, base_of, half_of, fixed, wet=None, log=print):
         kept += sum(str(keys[line[j]]).startswith('room ') for j in need)
         w['nodes'] = [keys[line[j]] for j in need]
         w['wide'] = [round(wide[j], 2) for j in need]
-        w['many'] = net.many[i]
-    for k, i in net.ids.items():
-        place[str(k)] = xy[i]
-    d = (2 * net.reach)
-    count['wider streets, km'] = round(float(d[half > net.base[net.w] + .3].sum()) / 1000, 1)
-    count['narrower streets, km'] = round(float(d[half < net.base[net.w] - .3].sum()) / 1000, 1)
-    width = half
-    count['walls in the asphalt, m'].append(short(room))
+        w['many'] = [int(many[start + j]) for j in need[:-1]]
+        start += len(line) - 1
     count['new points'] = kept
-    count['pieces that got their lanes from their neighbours'] = net.guessed
-    log('room for streets', count)
-    changed = far > .005
-    return {(x, z, b): (u, v) for (x, z), b, (u, v) in zip(xz[changed].tolist(), whose[changed].tolist(), now[changed].tolist())}, in_the_way, net
+    return half
 
 
 def blocks(net, pos, tri, label, stay, small=45.0):

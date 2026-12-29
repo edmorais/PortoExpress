@@ -1,4 +1,4 @@
-// Cars stay off the tracks wherever these have a strip of their own: tools/track-kerbs.ts. Needs public/city (npm run map).
+// Cars stay off the metro wherever it has a strip of its own, and may drive on the tracks of the old trams: tools/track-kerbs.ts. Needs public/city (npm run map).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Car } from '../src/car/physics.ts';
@@ -16,9 +16,10 @@ function toStreet(x: number, z: number, y: number) {
   }
   return best;
 }
-/** Points of tracks on a strip of their own, by square. A few metres between two streets do not count. */
+/** Points of the metro on a strip of its own, by square. A few metres between two streets do not count. */
 const own = new Map<string, [number, number, number][]>(), square = (x: number, z: number) => `${Math.floor(x / 4)} ${Math.floor(z / 4)}`;
 for (const r of tracks.runs) {
+  if (r.kind !== 'metro') continue;
   const off: boolean[] = [];
   for (let s = 0; s < r.length; s++) { const p = r.at(s); off.push(!r.isDark(s) && limit.inside(p.x, p.z) && Math.abs(p.y - terrain.at(p.x, p.z)) < 0.4 && toStreet(p.x, p.z, p.y) > 0.3); }
   off.forEach((_, s) => {
@@ -59,11 +60,11 @@ function push(x: number, z: number, y: number, tx: number, tz: number, turn: num
   return { least, where };
 }
 
-test('no car gets onto a strip that belongs to the trams', () => {
+test('no car gets onto a strip that belongs to the metro', () => {
   const found = new Map<string, string>();
   let runs = 0, strips = 0;
   for (const r of tracks.runs) for (let s = 4; s < r.length - 4; s += 9) {
-    if (r.isDark(s)) continue;
+    if (r.isDark(s) || r.kind !== 'metro') continue;
     const p = r.at(s), off = toStreet(p.x, p.z, p.y);
     if (off > 1.2 && toOwn(p.x, p.z, p.y) > 1) continue;
     if (!limit.inside(p.x, p.z) || limit.distance(p.x, p.z) < 6 || Math.abs(p.y - terrain.at(p.x, p.z)) > 0.4) continue;
@@ -85,4 +86,29 @@ test('no car gets onto a strip that belongs to the trams', () => {
   console.log(`${strips} places, ${runs} attempts, got onto the tracks: ${found.size} ${[...found].slice(0, 40).map((v) => v.join(' ')).join(' | ')}`);
   assert.ok(strips > 1500 && runs > 5000);
   assert.deepEqual([...found.keys()], []);
+});
+
+test('the player may drive on the tracks of the old trams', () => {
+  let tried = 0, on = 0;
+  const kept: string[] = [];
+  for (const r of tracks.runs) for (let s = 4; s < r.length - 4; s += 12) {
+    if (r.isDark(s) || r.kind !== 'old') continue;
+    const p = r.at(s);
+    if (toStreet(p.x, p.z, p.y) < 1.2 || !limit.inside(p.x, p.z) || limit.distance(p.x, p.z) < 6) continue;
+    for (const side of [-1, 1]) {
+      // from the asphalt beside the strip, if there is any
+      let at = 2; while (at < 9 && toStreet(p.x - p.dz * side * at, p.z + p.dx * side * at, p.y) > -1.5) at += 0.5;
+      const x = p.x - p.dz * side * at, z = p.z + p.dx * side * at;
+      if (at >= 9 || walls.firstHit(x, z, p.x, p.z, p.y + 0.7) < 1) continue; // a lamp post, or a wall that was there before
+      const car = new Car();
+      car.vehicle = SMALL;
+      car.place(x, z, Math.atan2(x - p.x, z - p.z), p.y);
+      let least = 9;
+      for (let t = 0; t < 2.5; t += DT) { car.step(DT, { throttle: car.speed < 5 ? 1 : 0, brake: 0, steer: 0, handbrake: false }, walls, ground); least = Math.min(least, Math.hypot(car.x - p.x, car.z - p.z)); }
+      tried++;
+      if (least < 1) on++; else kept.push(`${r.name} ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+    }
+  }
+  console.log(`old trams: ${on} of ${tried} attempts to get onto the tracks worked. Not at ${kept.slice(0, 12).join(' | ')}`);
+  assert.ok(tried > 100 && on / tried > 0.95, `${on} of ${tried}`);
 });

@@ -9,6 +9,8 @@ export class Autopilot {
   private at = 0;
   private stuck = 0;
   private reversing = 0;
+  private tries = 0; // how often it had to reverse without getting anywhere
+  private from = [0, 0];
   private side = 0; // which way it is turning round
   private yaw = 0;
   recoveries = 0;
@@ -54,7 +56,11 @@ export class Autopilot {
     const held = Math.abs(speed) < 0.5 || (this.side !== 0 && Math.abs(car.yaw - this.yaw) < 0.1 * dt);
     this.yaw = car.yaw;
     this.stuck = held && !this.done ? this.stuck + dt : 0;
-    if (this.stuck > 1.5 && this.reversing <= 0) { this.reversing = 1.4; this.stuck = 0; this.recoveries++; }
+    if (this.stuck > 1.5 && this.reversing <= 0) {
+      const same = Math.hypot(car.x - this.from[0], car.z - this.from[1]) < 6;
+      this.tries = same ? this.tries + 1 : 0; this.from = [car.x, car.z];
+      this.reversing = 1.4 + 0.5 * (this.tries % 5); this.stuck = 0; this.recoveries++; // further back each time, or it hits the same wall for ever
+    }
     if (this.reversing > 0) {
       this.reversing -= dt;
       return { throttle: 0, brake: 1, steer: -Math.sign(steer), handbrake: false };

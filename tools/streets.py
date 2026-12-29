@@ -10,6 +10,7 @@ KINDS = ('residential', 'unclassified', 'tertiary', 'secondary')
 APART = 70.0       # between addresses on the same side of a street
 CORNER = 9.0       # no address closer than this to a junction
 DOOR = 12.0        # how far behind the pavement a building can be
+REACH = 5.5        # addresses are no further than this from the middle of the road, so that a car can get close in every lane
 BRANDS = re.compile(r'futebol|sport|estádio', re.I)   # the game shows no clubs
 
 
@@ -103,7 +104,7 @@ def write(path, net, nodes, edges, segs, buckets, terrain, limit):
                     if t is None:
                         continue
                     taken[side].append((x, z))
-                    kerb = max(0, e.half - 1.3)
+                    kerb = min(REACH, max(0, e.half - 1.3))
                     left = (nx < 0) if north else (nz > 0)
                     house = 2 * int(along(x, z) // 2) + (1 if left else 2)
                     while (names[e.way], house) in used:
