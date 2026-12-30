@@ -1,6 +1,6 @@
 // Checks the whole city for small flaws that no car notices: scraps in the paint of the ground, things that hang in the air,
-// roads that fold back over themselves, light between the walls and the ceiling of a tunnel, buried trees, stubs of walls, and
-// walls that stick out of houses.
+// light lines across the roads, roads that fold back over themselves, light between the walls and the ceiling of a tunnel,
+// buried trees, stubs of walls, and walls that stick out of houses.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -133,6 +133,28 @@ test('no garden wall sticks out along the front of a house', () => {
   console.log(`${(all / 1000).toFixed(0)} km of garden walls, ${along.toFixed(0)} m of them along the front of a house`, at.join(' '));
   assert.ok(all > 200000);
   assert.ok(along < 200);
+});
+
+test('no light line lies across a road where a ramp begins or ends', () => {
+  const KERB = '115,100,79', places: { x: number; z: number; area: number }[] = [];
+  let kerbs = 0, ends = 0;
+  for (const [ix, iz, { structures: { position: p, color, index } }] of tiles) for (let i = 0; i < index.length; i += 3) {
+    const q = index[i] * 4;
+    if (`${color[q]},${color[q + 1]},${color[q + 2]}` !== KERB) continue;
+    kerbs++;
+    const [a, b, c] = [0, 1, 2].map((k) => index[i + k] * 4).map((n) => [p[n] * UNIT + (ix + 0.5) * size, p[n + 1] * UNIT, p[n + 2] * UNIT + (iz + 0.5) * size]);
+    const area = Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) / 2, [x, y, z] = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+    if (area < 0.02 || !limit.inside(x, z)) continue;
+    const road = roads.nearest(x, z, 1.5, true, y); // where cars drive
+    if (!road || Math.abs(road.y - y) > 0.3 || manifest.classes[kinds[road.edge]] === 'service') continue;
+    // a street that joins no other one ends at a pavement
+    if ([edges[road.edge * 2], edges[road.edge * 2 + 1]].some((n) => links.get(n)?.length === 1 && Math.hypot(point(n)[0] - x, point(n)[1] - z) < 6)) { ends++; continue; }
+    const place = places.find((o) => Math.hypot(o.x - x, o.z - z) < 8);
+    if (place) place.area += area; else places.push({ x, z, area });
+  }
+  console.log(`${kerbs} pieces of pavement on ramps and bridges, ${places.length} lines across a road, ${ends} pieces at the end of a street`);
+  assert.ok(kerbs > 100_000);
+  assert.deepEqual(places.map((o) => `${spot(o.x, o.z)}: ${o.area.toFixed(1)} m²`), []);
 });
 
 test('fast roads do not fold back', () => {

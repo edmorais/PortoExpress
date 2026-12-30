@@ -590,7 +590,9 @@ Asked for by Eduardo on 29 December 2026.
   - One corner of Rua de Cabo Simão is placed by hand (`CORNERS`), because only one place there is clear of both the cliff and a house.
   - At the mouth of the tunnel at Goelas de Pau the ground rises evenly, and so does the floor of the tunnel below it.
   - Old streets that really are steep, such as Calçada da Serra, stay steep, but evenly so.
-  - Light lines across the road where a ramp ends, a rounding error in `tools/road_sheets.py`: 46 of 104 are gone, among them the seven largest. The other 58 have another cause, and are still open.
+  - Light lines across the road where a ramp begins or ends: gone (`recolour` in `tools/road_sheets.py`). 46 of the 104 were a rounding error. Of the other 58, six were pale patches in the lanes, where two ramps begin side by side. A few kerbs across the mouth of a street, which that count had missed, are gone too. The other 52 stay. The larger ones belong there: pavement where a road gets narrower or where a street ends, and kerbs between a street and the ramp beside it. The rest are small, at the edge of a lane.
+  - A slit in the ground beside the tunnel mouth at Rua de Camilo Castelo Branco is closed by hand with pavement (`FILL`).
+  - `tests/flaws.test.ts` looks for light lines near the middle of every road.
   - `tests/ledges.test.ts` looks along every street of the city.
 
 **Gameplay proposed by Claude (not chosen yet)**

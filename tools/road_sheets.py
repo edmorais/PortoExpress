@@ -33,6 +33,9 @@ SAME = 1.5            # surfaces closer together in height than this are one roa
 WELD = .3             # and closer than this, one point
 SNAP = .05            # corners closer together than this, seen from above, become one
 THIN = .05            # a piece of pavement narrower than this is a rounding error, and becomes asphalt if it touches some
+PATCH = 2.5           # and so does one of up to this many square metres that has asphalt almost all around it
+FILL = [   # strips of ground left open between a road and the tunnel mouth beside it, closed by hand with pavement
+    [(135.13, 2435.65), (138.13, 2434.45), (138.13, 2435.33), (138.0, 2435.6), (135.1, 2436.6), (134.87, 2436.44)]]   # Rua de Camilo Castelo Branco
 OUTSIDE, INSIDE, LAMP = 255, 128, 0
 MARKING, MARKING_INSIDE = 250, 120   # painted lines, which are drawn over the road. Also in src/city/tileFormat.ts
 TUNNEL_WALL = 132     # lit like INSIDE, but only drawn on the side of its own tunnel: another one can be right behind it
@@ -58,7 +61,7 @@ class RoadSheets:
         self.triangles = []   # ((x, y, z) * 3, colour, light)
         self.holes = []       # ((x, z) * 3): openings in the ground
         self.light = OUTSIDE
-        self.pillars = self.portals = self.steps = self.blocked = self.slits = 0
+        self.pillars = self.portals = self.steps = self.blocked = self.slits = self.flush = 0
         self.feet, self.shade = [], []   # ((x, z) * 3): where bridges stand on the ground, and where they are too low for trees
         self.hanging = []     # ((x, z) * 3, y): the undersides of bridges, for houses below them
         self.spans = build_bridges(self)
@@ -69,6 +72,7 @@ class RoadSheets:
         for w in range(len(net.ways)):
             self.outline(w)
         self.knots()
+        self.fill()
         for ring, way, p, q, yp, yq, edge in between:   # narrow strips between the directions of a motorway
             self.add(ring, FULL, way, p, q, yp, yq, edge, True)
         for group in self.clusters():
@@ -204,6 +208,16 @@ class RoadSheets:
                 ring = [(x + r * math.cos(k * math.pi / 6), z + r * math.sin(k * math.pi / 6)) for k in range(12)]
                 self.add(ring, kind, own[0].way, (x, z), (x + .01, z), net.y[a], net.y[a], max(own, key=lambda e: (e.covered, e.open)), abs(net.h[a]) < 3.5)
                 self.shapes[-1].rank = min(RANK.index(e.kind) for e in own)   # it shows least in the colour of the smallest road
+
+    def fill(self):
+        """Pavement in the strips of FILL, as a part of the raised road nearest to each."""
+        net = self.net
+        for ring in FILL:
+            x, z = (sum(p[k] for p in ring) / len(ring) for k in (0, 1))
+            near = [(net.distance(net.edges[i], x, z)[0], i) for i in net.near(x, z) if net.raised(net.edges[i]) and not net.edges[i].covered]
+            if near:
+                e = net.edges[min(near)[1]]
+                self.add(ring, FULL, e.way, net.pos[e.a], net.pos[e.b], net.y[e.a], net.y[e.b], e, True)
 
     def clusters(self):
         """Shapes that may touch, together with the streets on the ground around them."""
@@ -413,6 +427,60 @@ class RoadSheets:
             road = [(l, o[0].colour) for l, o in zip(sides, c.partner) if o and o[0].colour not in (KERB, CONCRETE)]
             if across < THIN and road:
                 c.colour = max(road)[1]
+        driven = []   # pavement across the mouth of a street, where cars drive over it
+        for c in cells:
+            if c.colour == KERB and not c.open:
+                for k, o in enumerate(c.partner):
+                    colour = None if o else self.lies_across(self.v[c.tri[k]], self.v[c.tri[(k + 1) % 3]], (c.h[k] + c.h[(k + 1) % 3]) / 2)
+                    if colour:
+                        c.colour = colour; driven.append(c)
+                        break
+        for c in driven:   # and the other half of each strip
+            for o in c.partner:
+                if o and o[0].colour == KERB and sum(bool(q) and q[0].colour not in (KERB, CONCRETE) for q in o[0].partner) > 1:
+                    o[0].colour = c.colour; driven.append(o[0])
+        seen = set()
+        for first in cells:   # patches where two pieces of road meet
+            if first.colour != KERB or id(first) in seen:
+                continue
+            seen.add(id(first))
+            patch, around, colour, area = [first], [0.0, 0.0], None, 0.0
+            for c in patch:   # grows
+                p = [self.v[k] for k in c.tri]
+                area += abs((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0])) / 2
+                for k, o in enumerate(c.partner):
+                    a, b = p[k], p[(k + 1) % 3]
+                    if o and o[0].colour == KERB:
+                        if id(o[0]) not in seen:
+                            seen.add(id(o[0])); patch.append(o[0])
+                        continue
+                    here = o[0].colour if o and o[0].colour != CONCRETE else None if o else self.street((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (c.h[k] + c.h[(k + 1) % 3]) / 2)
+                    around[here is None] += math.dist(a, b)
+                    colour = colour or here
+            if area <= PATCH and around[1] < .1 * around[0]:
+                for c in patch:
+                    c.colour = colour
+
+    def street(self, x, z, y):
+        """The colour of the street on the ground at a point, if there is one."""
+        net = self.net
+        for i in net.near(x, z):
+            e = net.edges[i]
+            if not self.special[i] and not e.covered:
+                d, h = net.distance(e, x, z)
+                if d < e.half and abs(h - y) < LEVEL:
+                    return self.colours[e.kind]
+
+    def lies_across(self, p, q, y):
+        """Whether an outer edge crosses a road from side to side, where cars drive on to a street on the ground. Returns the
+        colour of that street."""
+        net, x, z, l = self.net, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, math.dist(p, q) or 1
+        beyond = self.street(x + (q[1] - p[1]) / l * .4, z - (q[0] - p[0]) / l * .4, y)
+        for i in net.near(x, z) if beyond else ():
+            e = net.edges[i]
+            (dx, dz), (d, h) = net.direction(e), net.distance(e, x, z)
+            if d < e.half - .3 and abs(h - y) < LEVEL and abs((q[0] - p[0]) * dx + (q[1] - p[1]) * dz) / l < .8 and not e.covered:
+                return beyond
 
     def pair(self, left, right):
         """Joins the cells on both sides of an edge, those closest in height first."""
@@ -571,7 +639,12 @@ class RoadSheets:
         deep = max(gp - hp, gq - hq)
         if c.cut and deep > .02 and not (lower and max(hp - lower[0][0], hq - lower[0][1]) > SOLID_FROM):
             rise = BARRIER if deep > EDGE_FROM and not self.crossed(*mid, (gp + gq) / 2) else .04
-            self.rims.append((p, q, hp, hq, max(gp, hp) + rise, max(gq, hq) + rise, None, 1, CONCRETE, CONCRETE if rise > .1 else KERB))
+            colours = CONCRETE, CONCRETE if rise > .1 else KERB
+            asphalt = rise < .1 and self.lies_across(v[p], v[q], level)
+            if asphalt:   # no kerb where cars drive
+                rise, colours = 0, (asphalt, asphalt)
+                self.flush += 1
+            self.rims.append((p, q, hp, hq, max(gp, hp) + rise, max(gq, hq) + rise, None, 1, *colours))
             return
         low = [bottom(*v[p]) - .3, bottom(*v[q]) - .3]
         if lower:
