@@ -52,6 +52,7 @@ export const pt: Talk = {
     splash: ['Um carro não é um barco. Já confirmei nos documentos.', 'Se vires aí em baixo o meu guarda-chuva, traz.'],
     broke: ['Ligaram agora da câmara. Eles contam os candeeiros, sabias? Um por um.', 'Caiu alguma coisa, ouvi daqui. A câmara manda a conta e eu passo-ta.', 'As ruas são para andar. A mobília fica no sítio.'],
     cafe: ['Ligaram agora de um café. Perguntaram se o carro também queria um galão.', 'Uma mesa serve para pousar o café. Não serve para pousar o carro.', 'Andam cadeiras a voar pelas ruas, diz a rádio. Espero que seja do vento.'],
+    daring: ['Um cliente diz que tu voas. Eu disse que era do vento. Mas pagou mais, por isso que seja do vento.', 'Deram-te gorjeta por fazeres uma curva de lado? No meu tempo davam gorjeta por chegar.', 'Não quero saber como ganhaste essa gorjeta. O gato quer. O gato quer todos os pormenores.'],
     regulars: 'É cliente da casa. Trata bem quem é da casa: a gorjeta vai subindo, e contam-te coisas que a mim nunca contam.',
     everyone: 'Todos os clientes habituais já perguntam por ti. Eu e o gato estivemos a conversar. Podes ficar.',
     upgrades: {

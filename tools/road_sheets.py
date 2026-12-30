@@ -32,6 +32,7 @@ LEVEL = .5            # the foot of a ramp is this low. Its pavement ends where 
 SAME = 1.5            # surfaces closer together in height than this are one road
 WELD = .3             # and closer than this, one point
 SNAP = .05            # corners closer together than this, seen from above, become one
+THIN = .05            # a piece of pavement narrower than this is a rounding error, and becomes asphalt if it touches some
 OUTSIDE, INSIDE, LAMP = 255, 128, 0
 MARKING, MARKING_INSIDE = 250, 120   # painted lines, which are drawn over the road. Also in src/city/tileFormat.ts
 TUNNEL_WALL = 132     # lit like INSIDE, but only drawn on the side of its own tunnel: another one can be right behind it
@@ -331,6 +332,7 @@ class RoadSheets:
         self.v, self.g = [tuple(q) for q in v.tolist()], floor.tolist()
         self.weld(cells, corners, heights)
         self.connect(cells)
+        self.recolour(cells)
         self.close(cells, tris)
         self.emit(cells)
 
@@ -398,6 +400,19 @@ class RoadSheets:
                 sides[min(a, b), max(a, b)][a > b].append((c, k))
         for left, right in sides.values():
             self.pair(left, right)
+
+    def recolour(self, cells):
+        """At the end of a ramp, the pavement and the asphalt end on the same line. Where rounding leaves a sliver of pavement
+        beyond the asphalt, its edge would show as a light line across the road."""
+        for c in cells:
+            if c.colour != KERB:
+                continue
+            p = [self.v[k] for k in c.tri]
+            sides = [math.dist(p[k], p[(k + 1) % 3]) for k in range(3)]
+            across = abs((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0])) / (max(sides) or 1)
+            road = [(l, o[0].colour) for l, o in zip(sides, c.partner) if o and o[0].colour not in (KERB, CONCRETE)]
+            if across < THIN and road:
+                c.colour = max(road)[1]
 
     def pair(self, left, right):
         """Joins the cells on both sides of an edge, those closest in height first."""

@@ -1,6 +1,7 @@
 import { MAKES, type Make } from '../city/breakable.ts';
 import type { Place, Plan } from '../city/roads.ts';
 import { doneOf, requestOf, type Request } from './boss.ts';
+import type { Move, MoveKind } from './daring.ts';
 import { ITEMS, type Item, type ItemId } from './items.ts';
 import { order, PARTS, pleases, regular, type Friends, type RegularId } from './regulars.ts';
 import type { Stop } from './streets.ts';
@@ -32,6 +33,8 @@ export const RULES = {
   basePay: 3, perKm: 4,
   /** Largest tip for speed, as a share of the pay. You get all of it with this share of the time left. */
   tip: 0.5, tipFrom: 0.35,
+  /** The most that daring driving can earn between two deliveries. A crash loses it. The car may land this hard after a jump, in m/s, and that is no crash. */
+  daring: 5, landing: 5,
   /** Late packages lose pay over this many seconds, down to this share. */
   late: 90, latePay: 0.3,
   /** Knocks softer than this do nothing, in m/s. Harder ones cost this much of the package for every m/s. */
@@ -62,9 +65,9 @@ export interface Job {
   /** For a regular customer: how many packages have pleased them before. */
   visits?: number;
 }
-/** gift: a present from a regular customer. */
-export interface Result { job: Job; ruined: boolean; pay: number; tip: number; gift: number }
-export type ShiftEvent = { type: 'collected'; jobs: Job[] } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late'; job: Job } | { type: 'overtime'; packages: number } | { type: 'lastMinute' | 'over' } | { type: 'request'; bonus: number } | { type: 'knock'; loss: number } | { type: 'broke'; make: Make; cost: number; first: boolean; cafe: boolean };
+/** gift: a present from a regular customer. daring: the tip for daring driving. */
+export interface Result { job: Job; ruined: boolean; pay: number; tip: number; gift: number; daring: number }
+export type ShiftEvent = { type: 'collected'; jobs: Job[] } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late'; job: Job } | { type: 'overtime'; packages: number } | { type: 'lastMinute' | 'over' } | { type: 'request'; bonus: number } | { type: 'knock'; loss: number } | { type: 'tipLost'; lost: number } | { type: 'broke'; make: Make; cost: number; first: boolean; cafe: boolean };
 /** The quickest order for some stops, and when one arrives at each. */
 interface Tour { order: number[]; arrive: number[]; seconds: number; metres: number[] }
 
@@ -126,6 +129,11 @@ export class Shift {
   readonly broken: Record<Make, number> = { lamp: 0, sign: 0, table: 0, chair: 0, parasol: 0, cart: 0 };
   /** What that costs at the end of the shift. */
   bill = 0;
+  /** The tip for daring driving since the last delivery. The next customer pays it, if nothing is hit before. */
+  pot = 0;
+  /** How often each thing earned something that was paid, and how often it did since the last delivery. */
+  readonly dared: Record<MoveKind, number> = { pass: 0, slide: 0, jump: 0 };
+  private daring: MoveKind[] = [];
   private world: World;
   private knock = 0;
   private knockTime = 0;
@@ -192,9 +200,26 @@ export class Shift {
     } else this.finish(there!, false);
   }
 
-  /** Tell the shift about a crash: the change in speed in m/s. A long scrape counts as one knock, and everything in the car feels it. */
-  hit(speed: number) {
+  /** The player has done something daring with packages on board. Returns what it adds to the tip. */
+  dare({ kind, worth }: Move) {
+    if (this.phase !== 'deliver') return 0;
+    const more = cents(Math.min(worth, RULES.daring - this.pot));
+    if (more <= 0) return 0;
+    this.pot = cents(this.pot + more);
+    this.daring.push(kind);
+    return more;
+  }
+  /** After a crash, or a bath in the river. */
+  loseTip() {
+    if (this.pot) this.events.push({ type: 'tipLost', lost: this.pot });
+    this.pot = 0;
+    this.daring = [];
+  }
+
+  /** Tell the shift about a crash: the change in speed in m/s. A long scrape counts as one knock, and everything in the car feels it. landed: it was a jump. */
+  hit(speed: number, landed = false) {
     if (this.phase !== 'deliver') return;
+    if (speed > (landed ? RULES.landing : RULES.softest)) this.loseTip();
     if (this.knockTime <= 0) this.knock = RULES.softest;
     if (speed <= this.knock) return;
     const hard = (speed - this.knock) * RULES.damage * this.fittings.care, broken: Job[] = [];
@@ -214,6 +239,7 @@ export class Shift {
   /** Something in the street was knocked over. Chairs come with their table. first: of the city's things on this day, or of what belongs to cafés and carts. */
   broke(make: Make) {
     if (this.phase === 'over') return;
+    this.loseTip();
     this.broken[make]++;
     const { lamp, sign, table, parasol, cart } = this.broken, cafe = make !== 'lamp' && make !== 'sign', cost = RULES.bill[make];
     if (cost) this.events.push({ type: 'broke', make, cost, first: (cafe ? table + parasol + cart : lamp + sign) === 1, cafe });
@@ -231,9 +257,10 @@ export class Shift {
 
   private finish(job: Job, ruined: boolean) {
     const gift = !ruined && job.visits === PARTS - 1 && pleases(job) ? RULES.gift : 0;
-    const result: Result = { job, ruined, ...(ruined ? { pay: 0, tip: 0 } : payFor(job)), gift };
+    const daring = ruined ? 0 : this.pot, result: Result = { job, ruined, ...(ruined ? { pay: 0, tip: 0 } : payFor(job)), gift, daring };
+    if (!ruined) { for (const kind of this.daring) this.dared[kind]++; this.pot = 0; this.daring = []; }
     this.results.push(result);
-    this.money = cents(this.money + result.pay + result.tip + gift);
+    this.money = cents(this.money + result.pay + result.tip + gift + daring);
     this.jobs = this.jobs.filter((j) => j !== job);
     this.events.push({ type: ruined ? 'ruined' : 'delivered', result });
     if (this.request && !this.requested && this.asked >= this.request.many) {

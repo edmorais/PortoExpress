@@ -16,7 +16,7 @@ export const en = {
   // title screen
   play: 'Play', playOn: (day: number) => `Continue: day ${day}`,
   howTitle: 'How to play', letsGo: 'Let’s go!',
-  how: ['The first delivery is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.', 'With several packages on board, you choose the order. The clock stops while you look at the map.'],
+  how: ['The first delivery is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.', 'With several packages on board, you choose the order. The clock stops while you look at the map.', 'Close passes, long slides and jumps earn a tip, paid with the next delivery. Crash, and it is gone.'],
   startDay: (day: number, where: string) => `Start day ${day} ${where}`,
   freeDrive: 'Just drive around',
   best: (money: string) => `Best shift: ${money}`,
@@ -71,6 +71,10 @@ export const en = {
   overtime: 'Time is up. Deliver this last one!', overtimeSeveral: 'Time is up. Deliver what is still on board!',
   knock: (percent: string) => `Careful! Package −${percent}`,
   broke: { lamp: 'Lamp post down', sign: 'Sign down', table: 'Table knocked over', chair: 'Chair knocked over', parasol: 'Parasol down', cart: 'Cart knocked over' },
+  // daring driving
+  daring: 'Tip for daring', daringLost: (money: string) => `Tip gone: −${money}`,
+  moves: { pass: (cm: string) => `Close one! ${cm} cm`, slide: (metres: string) => `Slide: ${metres} m`, jump: (metres: string) => `Jump: ${metres} m` },
+  dared: { pass: many('close pass', 'close passes'), slide: many('slide', 'slides'), jump: many('jump', 'jumps') },
   bill: 'Bill for the damage',
   broken: { lamp: many('lamp post', 'lamp posts'), sign: many('sign', 'signs'), table: many('table', 'tables'), chair: many('chair', 'chairs'), parasol: many('parasol', 'parasols'), cart: many('cart', 'carts') },
   stopHere: 'Stop inside the ring',

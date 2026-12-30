@@ -6,7 +6,7 @@ Game axes: x = east, z = south. h is the height above the ground, y the height a
 import heapq, json, math, os, zlib
 from collections import defaultdict
 import numpy as np
-import car_park, limits, more_buildings, motorways, street_lines, street_room, terraces
+import car_park, ledges, limits, more_buildings, motorways, street_lines, street_room, terraces
 from street_widths import fitting
 from terrain import ROUND, STEEPEST
 
@@ -110,7 +110,7 @@ class Edge:
 class Network:
     def __init__(self, origin, bounds, terrain=None, houses=None, buses=()):
         self.terrain, self.bounds, self.buses = terrain or Level(), bounds, buses   # buses: ways that bus lines use
-        self.pos, self.h, self.added, self.edges, self.ways, self.names, self.tags = [], [], [], [], [], [], []
+        self.pos, self.h, self.added, self.edges, self.ways, self.names, self.tags, self.ledges = [], [], [], [], [], [], [], []
         self.load(origin, bounds, houses)
         self.index()
         self.find_crossings()
@@ -129,6 +129,8 @@ class Network:
             for a in (self.edges[i].a, self.edges[i].b):
                 if math.dist(self.pos[a], terraces.FOOT) > 3:
                     self.h[a] = round(float(terraces.height(self.pos[a][1])) - self.floor[a], 3)
+        self.y = [a + b for a, b in zip(self.floor, self.h)]
+        self.ends = ledges.settle_ends(self)
         self.y = [a + b for a, b in zip(self.floor, self.h)]
         # how level the road is at each point: 0 leans with the ground, 1 is as level as a bridge
         high = self.h.copy()
@@ -260,6 +262,7 @@ class Network:
             line = sorted({self.pos[a] for i in ramp for a in (self.edges[i].a, self.edges[i].b)}, key=lambda p: p[1])
             self.terrain.terrace = terraces.Terrace(line, self.edges[min(ramp)].half)
             self.terrain.terrace.shape(self.terrain)
+        self.ledges = ledges.mend(self, self.terrain)
         self.terrain.simplify([(self.pos[e.a], self.pos[e.b], e.full + 7) for e in self.edges if e.kind != 'service'])
 
     def ramp(self):
@@ -1370,6 +1373,9 @@ class Network:
             deck = [self.y[a] for w, n in enumerate(self.names) if n == name and self.ways[w][1][5] for a in self.ways[w][0]]
             if deck:
                 print(f'{name}: {min(deck):.1f} to {max(deck):.1f} m above the river')
+        print('ledges mended', len(self.ledges), 'dead ends no longer raised', self.ends[0], 'and that end before a raised road', self.ends[1])
+        for (x, z), before, after, what in self.ledges:
+            print(f'   {x:.0f},{z:.0f} from {before:.0%} to {after:.0%}: {what}')
         print('smallest gaps', [round(g[0], 1) for g in gaps[:8]])
         high = sorted(range(len(self.h)), key=lambda i: -self.h[i])[:1]
         print('highest at', [[round(v) for v in self.pos[i]] + [self.names[self.edges[self.links[i][0]].way]] for i in high])

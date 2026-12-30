@@ -18,6 +18,8 @@ interface Boss {
   splash: string[];
   /** The first thing that is knocked over on a day: a lamp post or a sign, or what belongs to a café or a cart. */
   broke: string[]; cafe: string[];
+  /** The first time on a day that daring driving earns a tip. */
+  daring: string[];
   /** After the first meeting with a regular customer, and when all the stories have been told. */
   regulars: string; everyone: string;
   /** On the day after something was bought. The first line is for the first time, and the others for the same thing again, better or in another car. */
@@ -89,6 +91,7 @@ export const en: Talk = {
     splash: ['A car is not a boat. I’ve checked the papers.', 'If you see my umbrella down there, bring it back.'],
     broke: ['The city council has just phoned. They count their lamp posts, you know. Every single one.', 'Something fell over, I heard it from here. The city sends the bill, and I pass it on.', 'Streets are for driving on. The furniture stays where it is.'],
     cafe: ['A café owner has just phoned. They asked whether the car would like a coffee too.', 'A table is for putting a cup on. It is not for putting a car on.', 'Chairs are flying through the streets, says the radio. I do hope it’s the wind.'],
+    daring: ['A customer says that you fly. I told them it was the wind. They paid extra, so let it be the wind.', 'You got a tip for going round a corner sideways? In my day we got tips for arriving.', 'I don’t want to know how you earned that tip. The cat does. The cat wants every detail.'],
     regulars: 'That was one of our regulars. Treat them well: they tip better every time, and they’ll tell you things that they never tell me.',
     everyone: 'All our regulars now ask for you by name. The cat and I have talked about it. You can stay.',
     upgrades: {

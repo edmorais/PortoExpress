@@ -22,6 +22,7 @@ import { Tracks, type TrackData } from './city/tracks.ts';
 import { TunnelLamps, type TunnelData } from './city/tunnelLamps.ts';
 import { WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
+import { Daring } from './game/daring.ts';
 import { Ink } from './ink.ts';
 import { RULES, Shift, seeded, type ShiftEvent, type World } from './game/shift.ts';
 import { Streets, type Stop, type StreetData } from './game/streets.ts';
@@ -56,7 +57,7 @@ import { Funicular } from './city/funicular.ts';
 import { address, money, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap, type Goal } from './ui/cityMap.ts';
 import { Garage } from './ui/garage.ts';
-import { announce, onBoard, fillWords, notice, showGarage, showResults, showSettings, showShift, showSpeed, showStreet, showCustomers, showTime, type Setting } from './ui/hud.ts';
+import { announce, showMove, onBoard, fillWords, notice, showGarage, showResults, showSettings, showShift, showSpeed, showStreet, showCustomers, showTime, type Setting } from './ui/hud.ts';
 import { Marker } from './ui/marker.ts';
 import { next } from './ui/steps.ts';
 import { lettering } from './ui/lettering.ts';
@@ -72,7 +73,7 @@ for (const id of ['lettering', 'loading-name']) $(id).innerHTML = lettering(id);
 const STEP = 1 / 120;
 const VIEW_DISTANCE = LEVELS[0].view;
 /** The few notes that go with what happens in a shift. */
-const SIGNALS: Partial<Record<ShiftEvent['type'], SoundName>> = { collected: 'collected', delivered: 'delivered', ruined: 'ruined', late: 'late', lastMinute: 'hurry', overtime: 'hurry' };
+const SIGNALS: Partial<Record<ShiftEvent['type'], SoundName>> = { collected: 'collected', delivered: 'delivered', ruined: 'ruined', late: 'late', lastMinute: 'hurry', overtime: 'hurry', tipLost: 'tipLost' };
 
 function recall(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* private browsing */ } }
@@ -184,6 +185,9 @@ async function start() {
   const funicular = manifest.funicular && new Funicular(manifest.funicular);
   /** The player's car, as the other drivers see it. */
   const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false };
+  const daring = new Daring();
+  /** Everything on the road that moves by itself, and what it belongs to. */
+  function* moving() { for (const c of traffic.cars) yield [c, c] as const; for (const t of trams.near) for (const p of t.parts) if (!p.hidden) yield [p, t] as const; }
   const lamps = new Lamps(scene, roads, terrain, city.walls, manifest.classes), signPosts = new SignPosts(signData), signs = new Signs(scene, signPosts), lampPosts = city.walls.posts!;
   const cafes = new Cafes(cafeData), furniture = new Furniture(scene, cafes);
   city.walls.posts = (x, z, reach, visit) => { lampPosts(x, z, reach, visit); signPosts.near(x, z, reach, visit); cafes.near(x, z, reach, visit); };
@@ -262,6 +266,7 @@ async function start() {
     const run = e * 2 + back, right = lanes.offset(run, lanes.lanes(run) - 1) * (back ? -1 : 1);
     car.place(p.x - p.dz * right, p.z + p.dx * right, ahead + back * Math.PI, p.y);
     traffic.clear(car.x, car.z, 9);
+    daring.clear();
     Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
     rig.snap(car.yaw);
   }
@@ -791,13 +796,15 @@ async function start() {
           shift?.broke(thing.make);
         }
         if (car.impact > 0) { heard.touching = true; if (car.impact > heard.impact) { heard.impact = car.impact; heard.struck = car.struck; } }
-        if (car.impact > 2) { input.rumble(car.impact / 15); shift?.hit(car.impact); }
+        if (car.impact > 2) { input.rumble(car.impact / 15); shift?.hit(car.impact, car.struck === 'ground'); }
+        daring.move(STEP, car);
         shift?.update(STEP, car);
         left -= STEP;
       }
       car.suspend(dt, surfaces);
       moveTrams(dt);
       traffic.step(dt, Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz, turn: car.yawRate, horn: input.horn }), seen);
+      daring.pass(me, moving());
       if (built()) { welcome(dt); people.step(dt, me, traffic.cars, parked.cars, seen); }
       birds.step(dt, me, traffic.cars, people.all, seen);
       wrecks.step(dt, car.x, car.z, seen);
@@ -807,8 +814,10 @@ async function start() {
     talking.update(dt);
 
     const ground = terrain.at(car.x, car.z);
-    if ((water.at(car.x, car.z) ? car.y < WATER + 1.2 : water.pond(car.x, car.z) && car.y < ground + 0.5) && !roads.onRoad(car.x, car.z, 3)) { notice(text().splash); if (shift && !talking.busy) talking.say(splash(shift.day)); toRoad(car.x, car.z); }
+    if ((water.at(car.x, car.z) ? car.y < WATER + 1.2 : water.pond(car.x, car.z) && car.y < ground + 0.5) && !roads.onRoad(car.x, car.z, 3)) { notice(text().splash); shift?.loseTip(); if (shift && !talking.busy) talking.say(splash(shift.day)); toRoad(car.x, car.z); }
     else if (limit.passed(car.x, car.z)) { notice(text().edge); toRoad(car.x, car.z); }
+    for (const m of daring.done.splice(0)) { const worth = shift?.dare(m) ?? 0; showMove(m, worth); if (worth) speaker.jingle('dared'); }
+    if (daring.sliding) showMove({ kind: 'slide', size: daring.sliding }, 0, true);
     if (shift) {
       for (const e of announce(shift)) {
         const name = SIGNALS[e.type], lines = comments(e, shift, progress.regulars);
@@ -863,7 +872,7 @@ async function start() {
   else if (auto) await startShift();
   else await toTitle();
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, birds, wrecks, cafes, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, daring, birds, wrecks, cafes, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

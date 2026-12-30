@@ -1,4 +1,5 @@
 import type { Make } from '../city/breakable.ts';
+import type { Move, MoveKind } from '../game/daring.ts';
 import { RULES, type Job, type Shift, type ShiftEvent } from '../game/shift.ts';
 import { address, clock, distance, money, price, percent, talk, text, type Language } from '../text/index.ts';
 import type { Text } from '../text/en.ts';
@@ -66,6 +67,22 @@ export function notice(words: string, bad = false, seconds = 3) {
   noticeUntil = performance.now() + seconds * 1000;
 }
 
+let moveUntil = 0;
+/** Something daring that the player has just done, or is still doing. worth: what it adds to the tip. */
+export function showMove({ kind, size }: Pick<Move, 'kind' | 'size'>, worth: number, going = false) {
+  if (going && performance.now() < moveUntil - 900) return; // the last one can still be read
+  put('move-what', text().moves[kind](String(kind === 'pass' ? Math.max(5, Math.round(size * 20) * 5) : Math.round(size))));
+  put('move-money', worth ? `+${money(worth)}` : '');
+  pop(going ? 0.4 : 2.2, false, !going);
+}
+function pop(seconds: number, bad: boolean, again: boolean) {
+  const e = $('move');
+  e.classList.toggle('bad', bad);
+  e.hidden = false;
+  moveUntil = performance.now() + seconds * 1000;
+  if (again) for (const a of e.getAnimations()) { a.cancel(); a.play(); }
+}
+
 /** What has just come into the car. */
 export const onBoard = (jobs: Job[]) => (jobs.length > 1 ? text().several(jobs.length) : text().collected(text().items[jobs[0].item.id]));
 
@@ -76,10 +93,12 @@ export function announce(shift: Shift): ShiftEvent[] {
     if (e.type === 'collected') notice(onBoard(e.jobs), false, 4);
     else if (e.type === 'ruined') notice(t.ruined(t.items[e.result.job.item.id]), true, 4);
     else if (e.type === 'knock') { if (e.loss > 0.01) notice(t.knock(percent(e.loss)), true, 1.6); }
+    else if (e.type === 'tipLost') { put('move-what', t.daringLost(money(e.lost))); put('move-money', ''); pop(2.6, true, true); }
     else if (e.type === 'broke') notice(`${t.broke[e.make]}: −${money(e.cost)}`, true, 1.8);
     else if (e.type === 'delivered') {
-      const { job, pay, tip, gift } = e.result;
-      notice((job.left < 0 ? t.deliveredLate : job.condition < 0.7 ? t.deliveredBroken : t.delivered)(money(pay + tip + gift) + (gift ? `, ${t.present}` : '')), false, 4);
+      const { job, pay, tip, gift, daring } = e.result;
+      notice((job.left < 0 ? t.deliveredLate : job.condition < 0.7 ? t.deliveredBroken : t.delivered)(money(pay + tip + gift + daring) + (gift ? `, ${t.present}` : '')), false, 4);
+      if (daring) { put('move-what', t.daring); put('move-money', `+${money(daring)}`); pop(4, false, true); }
     } else if (e.type === 'late') notice(shift.jobs.length > 1 ? t.lateOne(t.items[e.job.item.id]) : t.late, true, 4);
     else if (e.type === 'overtime') notice(e.packages > 1 ? t.overtimeSeveral : t.overtime, false, 4);
     else if (e.type === 'lastMinute') notice(t.lastMinute, false, 4);
@@ -95,6 +114,7 @@ export function showTime(hour: number) {
 
 export function showShift(shift: Shift | null, car: { x: number; z: number; yaw: number; speed: number }, now: number) {
   if (now > noticeUntil) put('notice', '');
+  if (now > moveUntil) $('move').hidden = true;
   $('job').hidden = !shift;
   $('request').hidden = !shift?.request;
   for (const e of document.querySelectorAll<HTMLElement>('#day .at-work')) e.hidden = !shift;
@@ -119,6 +139,8 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
     const bar = $('condition-bar').firstElementChild as HTMLElement;
     bar.style.scale = `${job.condition.toFixed(3)} 1`;
     bar.classList.toggle('low', job.condition < 0.5);
+    $('daring').hidden = !shift.pot;
+    put('daring-money', `+${money(shift.pot)}`);
   }
   $('others').hidden = !carrying || !several;
   if (carrying && several) {
@@ -248,6 +270,8 @@ export function showResults(shift: Shift, newBest: boolean, after: Progress | nu
   for (const { job, ruined, pay, tip, gift } of shift.results) {
     row(body, 'td', [t.items[job.item.id], address(job.to), ruined ? '–' : job.left >= 0 ? t.onTime : t.wasLate(clock(job.left)), percent(job.condition), money(pay + tip + gift)]);
   }
+  const dared = shift.results.reduce((sum, r) => sum + r.daring, 0);
+  if (dared) row(body, 'td', [t.daring, (Object.keys(shift.dared) as MoveKind[]).filter((k) => shift.dared[k]).map((k) => t.dared[k](shift.dared[k])).join(', '), '', '', money(dared)]);
   if (shift.requested) row(body, 'td', [t.request, talk().boss.name, '', '', money(shift.request!.bonus)]);
   if (shift.bill) row(body, 'td', [t.bill, (Object.keys(RULES.bill) as Make[]).filter((m) => RULES.bill[m] && shift.broken[m]).map((m) => t.broken[m](shift.broken[m])).join(', '), '', '', `−${money(shift.bill)}`]);
   $('results').replaceChildren(table);

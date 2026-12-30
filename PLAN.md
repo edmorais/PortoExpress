@@ -573,15 +573,34 @@ Asked for by Eduardo on 29 December 2026.
 - **Quiet landmarks:** few people come to the Harmonia mill, the Military Museum, the planetarium, the Burgo tower, the Palace of Justice and the barracks.
 - **Checked by a test:** `tests/bustle.test.ts` for where and when, for the room to draw everybody, and that nobody vanishes before the eyes of the player. The older tests of people, crossings and pedestrian streets run with these crowds too.
 
-**Gameplay proposed by Claude (none chosen yet)**
+**Tips for daring driving: built (first version, `src/game/daring.ts`)**
 
-1. **Tips for daring driving:** close passes, long slides and jumps build up a tip that counts when the package arrives. A crash loses it.
-2. **Special packages with a rule of their own:** a hot francesinha that cools down, a wedding cake that hates corners, a parcel that must not stop, a piano that needs a van.
-3. **A different day every day:** rain, river fog, a match at the stadium, roadworks, and the night of São João with crowds and paper balloons.
-4. **A rival courier** who wants the same package, and drives there through the same streets.
-5. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
-6. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
-7. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
+- **What earns a tip:** with packages on board, passing a moving car or a tram with less than 70 cm between them, sliding for more than 10 m, and jumping more than 5 m. Close passes pay €0.30 to €0.90, slides €0.30 to €1, and jumps €0.60 to €2.
+- **When it is paid:** the tip grows on the card of the package, up to €5, and the next customer pays it. A crash, something knocked over or a bath in the river loses all of it. A gentle touch does not, and neither does the landing after a jump, unless it is very hard.
+- **No tricks:** cars that keep to their lanes pass each other at 90 cm or more, so ordinary driving earns nothing. The same car counts again only after 15 seconds, and slides and jumps in the same place only after 45. Being close to people never earns anything.
+- **Jumps are new:** cars used to stick to the road over every hilltop. Now they take off when they are fast enough, over hilltops and down stairs. In the air they can hardly be steered. The packages feel a hard landing.
+- **Jumps are rare:** the roads are smooth, so there are only a few dozen places for them on the main roads. At about 100 km/h, a test driver found a jump every 20 km. Ramps could make them a bigger part of the game.
+- **On the screen:** what was done and what it earned, in yellow under the messages, with a sound of its own. The day ends with a line for these tips. Dona Odete comments on the first one of each day. While just driving around, slides and jumps are measured too, but nobody pays.
+- **Checked by a test:** `tests/daring.test.ts`.
+- **Still open:** the amounts are first guesses, to be tuned after Eduardo has played.
+- **Ledges in the roads: mended (`tools/ledges.py`).** There were 12 places in 931 km of street where the road rose or fell 0.5 to 1.2 m within a car's length, so the car bumped or hopped. Most were at the end of a street below a cliff, because the ground has one height every ten metres and the cliff's slope reached into the street.
+  - Dead ends now stop 0.5 to 3 m sooner, before the slope begins.
+  - Elsewhere, only the few points of the ground around the place move, so that the street keeps an even slope. Other streets keep their height: only 53 of 306,000 road points changed by more than 30 cm, all of them at the mended places.
+  - Where that is not enough, the street moves up to half a metre away from the cliff beside it (Calçada da Serra). Junctions never move.
+  - One corner of Rua de Cabo Simão is placed by hand (`CORNERS`), because only one place there is clear of both the cliff and a house.
+  - At the mouth of the tunnel at Goelas de Pau the ground rises evenly, and so does the floor of the tunnel below it.
+  - Old streets that really are steep, such as Calçada da Serra, stay steep, but evenly so.
+  - Light lines across the road where a ramp ends, a rounding error in `tools/road_sheets.py`: 46 of 104 are gone, among them the seven largest. The other 58 have another cause, and are still open.
+  - `tests/ledges.test.ts` looks along every street of the city.
+
+**Gameplay proposed by Claude (not chosen yet)**
+
+1. **Special packages with a rule of their own:** a hot francesinha that cools down, a wedding cake that hates corners, a parcel that must not stop, a piano that needs a van.
+2. **A different day every day:** rain, river fog, a match at the stadium, roadworks, and the night of São João with crowds and paper balloons.
+3. **A rival courier** who wants the same package, and drives there through the same streets.
+4. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
+5. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
+6. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
 
 ### 7. Release
 Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.

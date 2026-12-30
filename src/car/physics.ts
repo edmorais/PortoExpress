@@ -28,6 +28,10 @@ export const TUNING = {
   bounce: 0.15,
   stepUp: 0.5, // highest edge the car can climb
   gravity: 16,
+  hop: 9, // the least speed for jumping off the top of a hill
+  spring: 1.25, // its springs throw it up a little faster than the road goes up
+  float: 9.8, // gravity after that: less, so that jumps are worth it
+  clear: [0.1, 0.035], // it jumps if after this time, and after twice as long, the road is this far below its way through the air
   hillPull: 6,
   bodyLow: 0.45, // walls between these heights above the road stop a car; for the taller ones, see `roof` in vehicles.ts
   bodyHigh: 1.3,
@@ -45,6 +49,8 @@ export class Car {
   /** What the suspension does with all that: body height above the wheels, slope and bank. Only for show. */
   lift = 0; bodySlope = 0; bodyBank = 0;
   vy = 0;
+  /** It has jumped off the top of a hill or down some stairs, and is still in the air. */
+  jumping = false;
   vx = 0; vz = 0; yawRate = 0;
   steer = 0; // front wheel angle, positive to the right
   /** 0 is empty, 1 is fully loaded: slower to pull away, stop and turn. */
@@ -65,7 +71,7 @@ export class Car {
   get speed() { return -this.vx * Math.sin(this.yaw) - this.vz * Math.cos(this.yaw); }
 
   place(x: number, z: number, yaw: number, y = 0) {
-    Object.assign(this, { x, y, z, yaw, vy: 0, slope: 0, bank: 0, lift: 0, bodySlope: 0, bodyBank: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, impact: 0 });
+    Object.assign(this, { x, y, z, yaw, vy: 0, jumping: false, slope: 0, bank: 0, lift: 0, bodySlope: 0, bodyBank: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, impact: 0 });
   }
 
   step(dt: number, input: Controls, walls: WallMap, road: Surface = FLAT) {
@@ -73,33 +79,34 @@ export class Car {
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
     let forward = this.vx * fx + this.vz * fz;
     let side = this.vx * rx + this.vz * rz;
-    const speed = Math.abs(forward), before = forward;
+    const speed = Math.abs(forward), before = forward, flying = this.jumping;
 
     // engine, brakes and drag
-    if (input.throttle > 0) {
+    if (flying) { /* the wheels turn, but there is nothing under them */ } else if (input.throttle > 0) {
       if (forward < -0.3) forward = Math.min(0, forward + brakes * input.throttle * dt);
       else forward += T.acceleration * tune.power * heavy * input.throttle * Math.max(0, 1 - (forward / top) ** 2) * dt;
     }
-    if (input.brake > 0) {
+    if (flying) { /* the same */ } else if (input.brake > 0) {
       if (forward > 0.3) forward = Math.max(0, forward - brakes * input.brake * dt);
       else forward = Math.max(-T.reverseSpeed, forward - T.reverseAcceleration * heavy * input.brake * dt);
     }
     const idle = input.throttle === 0 && input.brake === 0;
-    forward = approach(forward, 0, (T.rolling + (idle ? T.coasting : 0) + (input.handbrake ? T.handbrakeDrag : 0)) * dt);
-
-    if (speed > 0.3 || !idle) forward -= T.hillPull * this.slope * dt;
+    if (!flying) {
+      forward = approach(forward, 0, (T.rolling + (idle ? T.coasting : 0) + (input.handbrake ? T.handbrakeDrag : 0)) * dt);
+      if (speed > 0.3 || !idle) forward -= T.hillPull * this.slope * dt;
+    }
 
     // steering: the faster you go, the less the wheels turn
     const grip = (input.handbrake ? T.handbrakeGrip : T.grip) * tune.grip;
     const limit = Math.min(vehicle.maxSteer, Math.atan((vehicle.wheelbase * T.grip * tune.grip * 1.15) / Math.max(1, speed * speed)));
     this.steer = approach(this.steer, input.steer * limit, T.steerSpeed * limit * dt);
     const wanted = (-forward / vehicle.wheelbase) * Math.tan(this.steer) * (input.handbrake ? 1.5 : 1);
-    this.yawRate += (wanted - this.yawRate) * Math.min(1, T.yawResponse * heavy * dt);
+    this.yawRate += (wanted * (flying ? 0.35 : 1) - this.yawRate) * Math.min(1, (flying ? 2 : T.yawResponse) * heavy * dt); // in the air it hardly listens
 
     // tyres resist sliding sideways, up to their grip
     const slip = Math.abs(side);
-    side = approach(side, 0, grip * dt);
-    this.sliding = slip > 1.5;
+    if (!flying) side = approach(side, 0, grip * dt);
+    this.sliding = slip > 1.5 && !flying;
     this.forwardAcceleration = (forward - before) / dt;
     this.sideAcceleration = -this.yawRate * forward;
 
@@ -112,24 +119,45 @@ export class Car {
     this.follow(dt, road);
   }
 
-  /** Keeps the car on the road surface, or lets it fall. */
+  /** Whether the road falls away from under the car faster than the car falls: at the top of a hill, or at the first of some stairs. rise: how fast it goes up. */
+  private leaves(road: Surface, rise: number) {
+    const { clear: [soon, room], float } = TUNING;
+    return [soon, 2 * soon].every((t) => {
+      const y = this.y + rise * t - (float / 2) * t * t - room;
+      return road.surface(this.x + this.vx * t, this.z + this.vz * t, Math.max(this.y, y) + TUNING.stepUp) < y;
+    });
+  }
+
+  /** Keeps the car on the road surface, or lets it fall or jump. */
   private follow(dt: number, road: Surface) {
-    const T = TUNING, reach = this.y + T.stepUp;
-    const ground = road.surface(this.x, this.z, reach);
-    const grounded = this.vy === 0 && this.y - ground < 0.2;
-    if (!grounded) this.vy -= T.gravity * dt;
+    const T = TUNING, reach = this.y + T.stepUp, forward = this.speed;
+    const ground = road.surface(this.x, this.z, reach), rise = this.slope * forward * (this.slope > 0 ? T.spring : 1);
+    let grounded = this.vy === 0 && this.y - ground < 0.2;
+    if (this.vy === 0 && forward > T.hop && ground < this.y + rise * dt && this.leaves(road, rise)) { grounded = false; this.jumping = true; this.vy = rise; }
+    if (!grounded) this.vy -= (this.jumping ? T.float : T.gravity) * dt;
     if (grounded || this.y + this.vy * dt <= ground) {
-      if (this.vy < -3 && -this.vy * 0.6 > this.impact) { this.impact = -this.vy * 0.6; this.struck = 'ground'; }
+      // a hill that goes down with the car lets it land softly
+      const down = this.jumping ? this.vy - forward * this.tilt(road, reach) : this.vy;
+      if (!grounded && down < -3 && -down * 0.6 > this.impact) { this.impact = -down * 0.6; this.struck = 'ground'; }
+      if (this.jumping) this.lift = Math.max(-0.1, this.lift + down * 0.025);
       this.y = ground;
       this.vy = 0;
+      this.jumping = false;
     } else this.y += this.vy * dt;
     const axle = this.vehicle.wheelbase / 2 + 0.1, ax = -Math.sin(this.yaw), az = -Math.cos(this.yaw), fx = ax * axle, fz = az * axle;
     const front = road.surface(this.x + fx, this.z + fz, reach), back = road.surface(this.x - fx, this.z - fz, reach);
-    const slope = this.vy === 0 && Math.abs(front - back) < 1.2 ? (front - back) / (2 * axle) : 0;
-    this.slope += (slope - this.slope) * Math.min(1, 12 * dt);
+    // in the air the nose follows the way of the car: first up, then down
+    const slope = this.jumping ? Math.max(-0.25, Math.min(0.25, this.vy / Math.max(8, forward))) : this.vy === 0 && Math.abs(front - back) < 1.2 ? (front - back) / (2 * axle) : 0;
+    this.slope += (slope - this.slope) * Math.min(1, (this.jumping ? 4 : 12) * dt);
     const right = road.surface(this.x - az * 0.715, this.z + ax * 0.715, reach), left = road.surface(this.x + az * 0.715, this.z - ax * 0.715, reach);
     const bank = this.vy === 0 && Math.abs(right - left) < 0.7 ? (right - left) / 1.43 : 0;
     this.bank += (bank - this.bank) * Math.min(1, 12 * dt);
+  }
+
+  /** How steep the road is under the car, along it. */
+  private tilt(road: Surface, reach: number) {
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), change = road.surface(this.x + fx, this.z + fz, reach) - road.surface(this.x - fx, this.z - fz, reach);
+    return Math.abs(change) < 1.2 ? change / 2 : 0;
   }
 
   /**

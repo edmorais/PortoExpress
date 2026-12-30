@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { clear, follow, ground, limit, manifest, point, roads, terrain, walls } from './city.ts';
 import { VEHICLES } from '../src/car/vehicles.ts';
 import { Car } from '../src/car/physics.ts';
+import { RULES } from '../src/game/shift.ts';
 import { Autopilot } from '../src/car/autopilot.ts';
 
 const { nodes, edges, kinds } = roads, DT = 1 / 120, count = kinds.length;
@@ -24,7 +25,8 @@ function through(e: number, x: number, z: number, h: number) {
     let t = 0, near = 99, height = 0, hit = 0, where = '';
     while (!pilot.done && t < 60) {
       car.step(DT, pilot.drive(car, DT), walls, ground);
-      if (car.impact > 2 && car.impact > hit) { hit = car.impact; where = `${car.x.toFixed(0)},${car.z.toFixed(0)},${car.y.toFixed(1)}`; }
+      // a soft landing after a hop is no hit: packages do not feel it either
+      if (car.impact > (car.struck === 'ground' ? RULES.softest : 2) && car.impact > hit) { hit = car.impact; where = `${car.x.toFixed(0)},${car.z.toFixed(0)},${car.y.toFixed(1)}`; }
       const d = Math.hypot(car.x - x, car.z - z);
       if (d < near) { near = d; height = car.y; }
       t += DT;

@@ -38,6 +38,7 @@ html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--i
 #condition-bar i.low { background: #ff9d85; }
 .number { display: inline-grid; place-content: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: #35d0c5; color: var(--ink); font-size: .85em; line-height: 1; font-weight: 600; font-style: normal; font-family: var(--text); }
 #job-number { margin-right: .45rem; vertical-align: .08em; }
+#daring { grid-column: 1 / -1; display: flex; justify-content: space-between; color: var(--fetch); }
 #others { grid-column: 1 / -1; padding-top: .5rem; border-top: 1px solid rgb(255 246 233 / .25); font-size: 1.1rem; }
 #others ul { list-style: none; padding: 0; display: grid; gap: .35rem; }
 #others li { display: grid; grid-template-columns: auto 1fr auto; gap: .55rem; align-items: center; }
@@ -55,6 +56,10 @@ html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--i
 #speed-value { font-weight: 900; font-size: 4.75rem; letter-spacing: -.02em; text-shadow: 0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink), 5px 7px 0 var(--deep); }
 #notice { position: absolute; left: 50%; top: 24%; translate: -50%; width: max-content; max-width: 90vw; padding: .3rem 1.3rem; background: var(--accent); box-shadow: var(--sign); color: #fff; font: italic 700 1.45rem/1.35 var(--display); text-align: center; text-shadow: none; transform: skewX(-8deg); }
 #notice:empty { display: none; }
+/* close passes, slides and jumps */
+#move { position: absolute; left: 50%; top: calc(24% + 3.6rem); translate: -50%; width: max-content; max-width: 90vw; color: var(--fetch); font: italic 700 1.7rem/1.2 var(--display); text-shadow: var(--outline); transform: skewX(-8deg); }
+#move-money { margin-left: .6rem; color: #fff; font-weight: 900; }
+#move-money:empty { display: none; }
 #around { position: absolute; left: 1.1rem; bottom: 1.2rem; width: 13rem; display: grid; gap: .65rem; justify-items: start; }
 #minimap { width: 13rem; height: 13rem; border-radius: 50%; border: 4px solid var(--paper); box-shadow: 0 0 0 3px var(--ink), 3px 4px 0 3px var(--deep); order: 1; }
 #street { padding: .2rem .7rem .25rem; border: 2px solid #fff; border-radius: .2rem; background: var(--plate); box-shadow: 0 0 0 3px var(--ink); color: #fff; text-shadow: none; font-size: 1.15rem; line-height: 1.2; }
@@ -213,6 +218,7 @@ button:is(:focus-visible, .pad :focus):not(.buy, [aria-pressed], :disabled) { bo
   #title.arriving .porto { animation: land .55s cubic-bezier(.2, 1.4, .4, 1) .15s backwards; }
   #title.arriving .ace { animation: drive-in .5s cubic-bezier(.15, 1.25, .4, 1) .55s backwards; }
   #title.arriving :is(nav, #so-far) { animation: drive-in .4s ease-out .8s backwards; }
+  #move { animation: land .3s cubic-bezier(.2, 1.4, .4, 1) backwards; }
   @starting-style {
     dialog[open] { opacity: 0; }
     dialog[open]:not(.whole) { translate: 0 .6rem; }

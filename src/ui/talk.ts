@@ -79,7 +79,10 @@ export function comments(e: ShiftEvent, shift: Shift, before: Friends): Line[] {
   if (e.type === 'request') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.requestDone[line](price(e.bonus)))]; }
   if (e.type === 'ruined') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.ruined[line])]; }
   if (e.type === 'broke' && e.first) { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss[e.cafe ? 'cafe' : 'broke'][line])]; }
-  if (e.type !== 'delivered' || !e.result.job.to.regular) return [];
+  if (e.type !== 'delivered') return [];
+  const bold: Line[] = [];
+  if (e.result.daring && shift.results.filter((r) => r.daring).length === 1) { const line = some([0, 1, 2], shift.day); bold.push(boss(() => talk().boss.daring[line])); }
+  if (!e.result.job.to.regular) return bold;
   const { job } = e.result, id = job.to.regular!, visits = job.visits ?? 0, happy = pleases(job);
   const lines: Line[] = [{ who: id, words: () => {
     const c = talk().regulars[id];
@@ -88,6 +91,6 @@ export function comments(e: ShiftEvent, shift: Shift, before: Friends): Line[] {
   const today = shift.results.filter((r) => r.job.to.regular && pleases(r.job) && !r.ruined).map((r) => r.job.to.regular!), now = (r: { id: typeof id }) => (before[r.id] ?? 0) + (today.includes(r.id) ? 1 : 0);
   if (!Object.keys(before).length && shift.results.filter((r) => r.job.to.regular).length === 1) lines.push(boss(() => talk().boss.regulars));
   else if (happy && visits === PARTS - 1 && REGULARS.every((r) => now(r) >= PARTS)) lines.push(boss(() => talk().boss.everyone));
-  return lines;
+  return lines.length > 1 ? lines : [...lines, ...bold];
 }
 export const splash = (day: number): Line => { const line = some([0, 1], day); return boss(() => talk().boss.splash[line]); };
