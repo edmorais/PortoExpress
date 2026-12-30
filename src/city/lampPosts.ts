@@ -1,14 +1,15 @@
 /** Where street lamps stand: along the pavements, on alternate sides, and never on or between the lanes of a road. */
+import { MAKES, type Breakable } from './breakable.ts';
 import type { Roads } from './roads.ts';
 import type { Terrain } from './terrain.ts';
 import type { PostFinder, WallMap } from './walls.ts';
 
 /** dx, dz points from the lamp to its road. behind: a wall this close behind it carries the lamp. */
-export interface Lamp { x: number; y: number; z: number; dx: number; dz: number; behind: number; onWall: boolean; checked: boolean; gone?: boolean }
+export interface Lamp extends Breakable { behind: number; onWall: boolean; checked: boolean; gone?: boolean }
 
 export const SIZE = 500;
 /** Height of a post in metres. */
-export const POST = 4.4;
+export const POST = MAKES.lamp.tall;
 const APART = 26, KERB = 0.45, CLEAR = 1.6;
 /** Metres from the middle of a track, so that trams get past. */
 const RAILS = 1.9;
@@ -50,7 +51,7 @@ export class LampPosts {
           const x = mx - dz * side * off, z = mz + dx * side * off;
           if (!this.free(x, z, e, dx, dz) || this.between(x, z, e, -dz * side, dx * side)) continue;
           const raised = n[a + 2] || n[b + 2], y = raised ? r.y[a / 3] + ((r.y[b / 3] - r.y[a / 3]) * s) / long : terrain.at(x, z);
-          out.push({ x, y, z, dx: dz * side, dz: -dx * side, behind: BEHIND[r.half[e] / 10 < NARROW ? 1 : 0], onWall: false, checked: false });
+          out.push({ make: 'lamp', down: false, x, y, z, dx: dz * side, dz: -dx * side, behind: BEHIND[r.half[e] / 10 < NARROW ? 1 : 0], onWall: false, checked: false });
           break;
         }
       }
@@ -67,7 +68,7 @@ export class LampPosts {
         for (const l of this.tile(ix, iz)) {
           if (Math.abs(l.x - x) > reach || Math.abs(l.z - z) > reach) continue;
           this.check(l);
-          if (!l.onWall && !l.gone) visit(l.x, l.z, l.y, l.y + POST);
+          if (!l.onWall && !l.gone && !l.down) visit(l.x, l.z, l.y, l.y + POST, l);
         }
       }
     }

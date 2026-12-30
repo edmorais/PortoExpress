@@ -78,14 +78,27 @@ export class Signs {
 
   setLowDetail(low: boolean) { this.mesh.castShadow = !low; this.reach = low ? 150 : 260; this.at.x = Infinity; }
 
+  /** Looks again which of them stand. */
+  refresh() { this.at.x = Infinity; }
+
+  /** A sign that lies in the street, as if it stood at 0, 0 and looked towards -z. */
+  fallen(s: Sign): { shape: BufferGeometry; paint: MeshLambertMaterial } { return { shape: this.shape([{ ...s, x: 0, y: 0, z: 0, dx: 0, dz: -1 }], 0), paint: this.mesh.material }; }
+
   update(x: number, z: number) {
     if (Math.hypot(x - this.at.x, z - this.at.z) < 35) return;
     this.at = { x, z };
+    const all = this.posts.within(x, z, this.reach + 35).filter((s) => !s.down);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = this.shape(all, -0.3);
+    this.mesh.visible = all.length > 0;
+  }
+
+  /** foot: how high the poles begin. */
+  private shape(all: Sign[], foot: number): BufferGeometry {
     const p: number[] = [], uv: number[] = [], c: number[] = [];
     const corner = (s: Sign, side: number, up: number, front: number, u: number, v: number, tint: readonly number[]) => {
       p.push(s.x - s.dz * side - s.dx * front, s.y + up, s.z + s.dx * side - s.dz * front); uv.push(u, v); c.push(...tint);
     };
-    const all = this.posts.within(x, z, this.reach + 35);
     for (const s of all) {
       const cell = cellOf(s), cu = (cell % ACROSS + 0.5) / ACROSS, cv = 1 - (Math.floor(cell / ACROSS) + 0.5) / DOWN, shape = OUTLINE[s.kind];
       const blank = [0.5 / ACROSS, 1 - 0.5 / DOWN] as const;
@@ -97,14 +110,12 @@ export class Signs {
       const r = 0.035;
       for (let i = 0; i < 4; i++) {
         const [a0, b0] = [[-r, -r], [r, -r], [r, r], [-r, r]][i], [a1, b1] = [[r, -r], [r, r], [-r, r], [-r, -r]][i];
-        for (const [a, b, h] of [[a0, b0, -0.3], [a1, b1, POLE], [a1, b1, -0.3], [a0, b0, -0.3], [a0, b0, POLE], [a1, b1, POLE]]) corner(s, a, h, -b, ...blank, METAL);
+        for (const [a, b, h] of [[a0, b0, foot], [a1, b1, POLE], [a1, b1, foot], [a0, b0, foot], [a0, b0, POLE], [a1, b1, POLE]]) corner(s, a, h, -b, ...blank, METAL);
       }
     }
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
     g.computeVertexNormals();
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = g;
-    this.mesh.visible = all.length > 0;
+    return g;
   }
 }

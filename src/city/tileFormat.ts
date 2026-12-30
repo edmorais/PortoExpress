@@ -11,8 +11,8 @@ export const FENCE = 204;
 export const RAILING = 203;
 /** The walls of a tunnel. They can only be seen from its own side, because another tunnel can be right behind them. */
 export const TUNNEL_WALL = 132;
-/** Kerbs and bars that keep cars off the tracks: solid, but neither ground nor pavement. From tools/track-kerbs.ts. */
-export const TRACK_KERB = 240;
+/** The ceiling of a tunnel, after tools/tunnels.ts has painted it. */
+export const TUNNEL_CEILING = 129;
 /** Landmarks: windows from 205, then iron, stone and roofs. The numbers in FINE are small details. See tools/model_kit.py. */
 export const isLandmark = (code: number) => code >= 205 && code <= 235;
 export const FINE = [221, 226, 231];

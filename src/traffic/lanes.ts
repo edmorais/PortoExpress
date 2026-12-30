@@ -8,6 +8,8 @@ import type { WallMap } from '../city/walls.ts';
 
 /** Width of a row of parked cars, and how much of that may be on the pavement. Cars keep this far from walls. */
 const PARKED = 1.95, PARKED_OUT = 0.45, WALL = 0.3;
+/** Who makes room on the right drives this far over the kerb, where no lamp posts stand yet, and keeps this far from parked cars. */
+const ONTO = 0.2, BESIDE = 0.25;
 /** Junctions this close together are one: cars do not stop between them. */
 const CLOSE = 14, LARGEST = 42;
 /** Traffic turns off this far before the barriers at the edge of the map. */
@@ -127,6 +129,11 @@ export class Lanes {
     return { left: left + edge, wide: (right - left - 2 * edge) / n };
   }
   lanes(run: number) { return this.roads.lanes(run >> 1); }
+  /** Free metres from the middle of a lane to the right: up to the kerb and a little over it, or to the parked cars. */
+  verge(run: number, lane: number): number {
+    const e = run >> 1, half = this.roads.half[e] / 10, k = run & 1 ? 0 : 1, row = this.rows(e)[k], free = this.room(e)[k] - WALL;
+    return (row ? row - PARKED - BESIDE : Math.min(half + ONTO, free)) - this.offset(run, lane);
+  }
 
   /** Who goes first where roads meet: the higher number. */
   rank(run: number): number {

@@ -104,7 +104,7 @@ test('they differ where a driver feels it', () => {
   const marks = IDS.map((id) => Object.values(ratings(VEHICLES[id])).join(' '));
   assert.ok(marks.every((m) => m.split(' ').every((n) => +n >= 1 && +n <= 5)), marks.join(', '));
   assert.equal(new Set(marks).size, IDS.length, marks.join(', '));
-  assert.deepEqual(IDS.filter((id) => !VEHICLES[id].price), ['city', 'hatch', 'estate']);
+  assert.deepEqual(IDS.filter((id) => !VEHICLES[id].price), ['city', 'hatch']);
 });
 
 test('at low quality only the soft patch is under the car', () => {

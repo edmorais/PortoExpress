@@ -1,3 +1,4 @@
+import { enough, MAKES, type Breakable } from '../city/breakable.ts';
 import type { WallMap } from '../city/walls.ts';
 import { FIRST, VEHICLES } from './vehicles.ts';
 
@@ -11,6 +12,7 @@ export interface Controls { throttle: number; brake: number; steer: number; hand
 export const TUNING = {
   corner: 0.3, // how round its corners are
   post: 0.1, // half the width of a lamp post
+  smash: 0.35, // knocking something over takes this share of the speed that is needed for it
   topSpeed: 42,
   acceleration: 7.5,
   braking: 13,
@@ -54,6 +56,8 @@ export class Car {
   /** Change in speed from the hardest hit in the last step, in m/s, and what it was. */
   impact = 0;
   struck: 'wall' | 'post' | 'car' | 'ground' = 'wall';
+  /** What it has knocked over, and how fast it was. Whoever looks at this takes things away from it. */
+  readonly broke: { thing: Breakable; vx: number; vz: number; hard: number }[] = [];
   forwardAcceleration = 0;
   sideAcceleration = 0;
   sliding = false;
@@ -164,25 +168,36 @@ export class Car {
         this.push('wall', nx / d, nz / d, radius - d, ox, oz);
       });
     }
-    walls.poles?.(this.x, this.z, body[1] + 0.55, (x, z, bottom, top) => {
+    walls.poles?.(this.x, this.z, body[1] + 0.95, (x, z, bottom, top, thing) => {
       const y = this.y - this.slope * ((x - this.x) * Math.sin(this.yaw) + (z - this.z) * Math.cos(this.yaw));
-      if (top > y + bodyLow && bottom < y + bodyHigh) this.hitPost(x, z);
+      if (top > y + bodyLow && bottom < y + bodyHigh) this.hitPost(x, z, thing);
     });
   }
 
-  /** A post against the outline of the car, a box with round corners. The circles would let it sink into the doors. */
-  private hitPost(x: number, z: number) {
+  /** A post, or something else that is as good as round, against the outline of the car, a box with round corners. The circles would let it sink into the doors. */
+  private hitPost(x: number, z: number, thing?: Breakable) {
     const { corner, post } = TUNING, { body: [wide, long] } = this.vehicle, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), ox = x - this.x, oz = z - this.z;
     // where it is, seen from the car: to the right and to the back
     const right = ox * cos - oz * sin, back = ox * sin + oz * cos, w = wide - corner, l = long - corner;
     let nr = Math.max(-w, Math.min(w, right)) - right, nb = Math.max(-l, Math.min(l, back)) - back;
     const d = Math.hypot(nr, nb);
-    let deep = corner + post - d;
+    let deep = corner + (thing ? MAKES[thing.make].thick : post) - d;
     if (deep <= 0) return;
     if (d > 1e-4) { nr /= d; nb /= d; } else if (w - Math.abs(right) < l - Math.abs(back)) { // well inside: out through the nearest side
       nr = -Math.sign(right) || 1; nb = 0; deep += w - Math.abs(right);
     } else { nr = 0; nb = -Math.sign(back) || 1; deep += l - Math.abs(back); }
-    this.push('post', nr * cos + nb * sin, nb * cos - nr * sin, deep, ox, oz);
+    const nx = nr * cos + nb * sin, nz = nb * cos - nr * sin, into = -(this.vx + this.yawRate * oz) * nx - (this.vz - this.yawRate * ox) * nz;
+    if (thing && into >= enough(thing.make, this.vehicle.weight)) this.smash(thing, nx, nz, into, ox, oz); else this.push('post', nx, nz, deep, ox, oz);
+  }
+
+  /** Drives through something, and loses a little speed. */
+  private smash(thing: Breakable, nx: number, nz: number, into: number, ox: number, oz: number) {
+    const { inertia, weight } = this.vehicle, slower = TUNING.smash * enough(thing.make, weight);
+    thing.down = true;
+    this.broke.push({ thing, vx: this.vx, vz: this.vz, hard: into });
+    this.vx += nx * slower; this.vz += nz * slower;
+    this.yawRate += (0.5 * (oz * nx - ox * nz) * slower) / inertia;
+    if (slower > this.impact) { this.impact = slower; this.struck = 'post'; }
   }
 
   /** Something solid touches the car at ox, oz from its middle. Moves the car out of it, along nx, nz, and turns it. */

@@ -2,7 +2,7 @@ import { COLOUR_IDS, FACTORY, type ColourId } from '../car/colours.ts';
 import { FIRST, IDS, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import type { Result } from './shift.ts';
 import { friends, pleases, type Friends } from './regulars.ts';
-import { owned, type Owned } from './upgrades.ts';
+import { only, readUpgrades, type Upgrades } from './upgrades.ts';
 
 /** What the game remembers between visits. */
 export interface Progress {
@@ -14,17 +14,18 @@ export interface Progress {
   packages: number;
   /** Packages that arrived in time and in good condition. */
   good: number;
-  upgrades: Owned;
+  upgrades: Upgrades;
   regulars: Friends;
-  /** What the player drives, and the vans they have bought. */
+  /** What the player drives, and the cars and vans they have bought. */
   vehicle: VehicleId;
-  vans: VehicleId[];
+  fleet: VehicleId[];
   /** What each of them was painted in, if it is not the colour from the factory. */
   paint: Paint;
 }
 export type Paint = Partial<Record<VehicleId, ColourId>>;
-export const NOTHING: Progress = { days: 0, savings: 0, best: 0, packages: 0, good: 0, upgrades: {}, regulars: {}, vehicle: FIRST, vans: [], paint: {} };
-const VERSION = 1;
+export const NOTHING: Progress = { days: 0, savings: 0, best: 0, packages: 0, good: 0, upgrades: {}, regulars: {}, vehicle: FIRST, fleet: [], paint: {} };
+/** In the first one, all cars shared their upgrades, and the estate was free. */
+const VERSION = 2;
 
 export const isGood = (r: Result) => !r.ruined && pleases(r.job);
 export const cents = (euros: number) => Math.round(euros * 100) / 100;
@@ -43,10 +44,15 @@ function painted(saved: unknown): Paint {
 export function readProgress(words: string | null, best: string | null = null): Progress {
   try {
     const saved = JSON.parse(words ?? '') as Record<string, unknown>;
-    if (saved.version === VERSION) {
+    if (saved.version === VERSION || saved.version === 1) {
       const number = (key: keyof Progress) => { const v = Number(saved[key]); return Number.isFinite(v) && v > 0 ? v : 0; };
-      const vans = IDS.filter((id) => VEHICLES[id].price && Array.isArray(saved.vans) && saved.vans.includes(id)), vehicle = IDS.find((id) => id === saved.vehicle && (!VEHICLES[id].price || vans.includes(id))) ?? FIRST;
-      return { days: Math.floor(number('days')), savings: cents(number('savings')), best: cents(number('best')), packages: Math.floor(number('packages')), good: Math.floor(number('good')), upgrades: owned(saved.upgrades), regulars: friends(saved.regulars), vehicle, vans, paint: painted(saved.paint) };
+      const old = saved.version === 1, list = old ? saved.vans : saved.fleet;
+      // whoever drove the estate when it was free keeps it
+      const fleet = IDS.filter((id) => VEHICLES[id].price && ((Array.isArray(list) && list.includes(id)) || (old && id === 'estate' && saved.vehicle === id)));
+      const vehicle = IDS.find((id) => id === saved.vehicle && (!VEHICLES[id].price || fleet.includes(id))) ?? FIRST;
+      // and what was in all cars is now in the one that the player drove
+      const upgrades = old ? only(vehicle, saved.upgrades) : readUpgrades(saved.upgrades);
+      return { days: Math.floor(number('days')), savings: cents(number('savings')), best: cents(number('best')), packages: Math.floor(number('packages')), good: Math.floor(number('good')), upgrades, regulars: friends(saved.regulars), vehicle, fleet, paint: painted(saved.paint) };
     }
   } catch { /* nothing saved yet, or not by this game */ }
   const earned = Number(best);

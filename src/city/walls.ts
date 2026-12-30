@@ -1,16 +1,20 @@
+import type { Breakable } from './breakable.ts';
 import { CELL, UNIT, type TileData } from './tileFormat.ts';
 import { POST } from './treeForms.ts';
 
 export type WallVisitor = (x0: number, z0: number, x1: number, z1: number, bottom: number, top: number) => void;
 
-/** Calls visit for every post within reach: where it stands, and its foot and top. */
-export type PostFinder = (x: number, z: number, reach: number, visit: (x: number, z: number, bottom: number, top: number) => void) => void;
+/** Calls visit for every post within reach: where it stands, and its foot and top. thing: if it can be knocked over. */
+export type PostFinder = (x: number, z: number, reach: number, visit: (x: number, z: number, bottom: number, top: number, thing?: Breakable) => void) => void;
 
 /** Height of the solid part of a tree. */
 const TRUNK = 2.5;
 const cellAt = (x: number, z: number) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
 
 /** Building walls near a point, looked up from the tiles that are loaded. */
+/** Metres that firstHit looks at in one go. */
+const PIECE = 14;
+
 export class WallMap {
   /** Lamp posts. */
   posts?: PostFinder;
@@ -76,7 +80,9 @@ export class WallMap {
   firstHit(ax: number, az: number, bx: number, bz: number, y: number, end = y): number {
     let best = 1;
     const dx = bx - ax, dz = bz - az, low = Math.min(y, end), high = Math.max(y, end);
-    this.near((ax + bx) / 2, (az + bz) / 2, Math.hypot(dx, dz) / 2, (x0, z0, x1, z1, bottom, top) => {
+    const long = Math.hypot(dx, dz), pieces = Math.max(1, Math.round(long / PIECE)), half = long / pieces / 2;
+    // A long line goes piece by piece, so that it need not look at every house around it, and stops at the first hit
+    for (let i = 0; i < pieces && best > i / pieces; i++) this.near(ax + (dx * (i + 0.5)) / pieces, az + (dz * (i + 0.5)) / pieces, half, (x0, z0, x1, z1, bottom, top) => {
       if (high < bottom || low > top) return;
       const ex = x1 - x0, ez = z1 - z0, det = dx * ez - dz * ex;
       if (Math.abs(det) < 1e-9) return;

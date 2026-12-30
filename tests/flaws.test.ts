@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { edges, ground, kinds, limit, links, manifest, nodes, point, roads, terrain, tiles, tracks, water } from './city.ts';
-import { UNIT, WATER } from '../src/city/tileFormat.ts';
+import { TUNNEL_CEILING, TUNNEL_WALL, UNIT, WATER } from '../src/city/tileFormat.ts';
 import { RAILS } from '../tools/tile-parts.ts';
 
-const size = manifest.tileSize, WALL = 204, TUNNEL_WALL = 132, INSIDE = 128;
+const size = manifest.tileSize, WALL = 204, INSIDE = 128;
 
 test('no scraps of pavement lie in the streets, and none of asphalt outside them', () => {
   // the tool that mends them looks at every fifth square again
@@ -154,7 +154,7 @@ test('the walls of tunnels reach above the ceiling', () => {
     // the highest point of the ceiling and of the walls, wherever both have a corner
     const ceilings = new Map<string, number>(), sides = new Map<string, number>();
     for (const i of index) {
-      const code = color[i * 4 + 3], list = code === TUNNEL_WALL ? sides : code === INSIDE ? ceilings : null, key = `${p[i * 4]},${p[i * 4 + 2]}`;
+      const code = color[i * 4 + 3], list = code === TUNNEL_WALL ? sides : code === INSIDE || code === TUNNEL_CEILING ? ceilings : null, key = `${p[i * 4]},${p[i * 4 + 2]}`;
       list?.set(key, Math.max(list.get(key) ?? -Infinity, p[i * 4 + 1]));
     }
     for (const [key, top] of sides) {

@@ -26,7 +26,7 @@ interface Slot { key: string; ix: number; iz: number; x: number; z: number; stat
 
 /** Sorts triangles: level and sloping ones first, then upright ones, fences, painted lines, tunnel walls, landmarks, their details, and railings. Returns how many index values each part has. */
 function flatFirst({ position: p, color, index }: MeshData) {
-  const flat: number[] = [], upright: number[] = [], fences: number[] = [], lines: number[] = [], tunnels: number[] = [], landmarks: number[] = [], details: number[] = [], railings: number[] = [];
+  const level = new Uint8Array(p.length / 4), slivers: number[] = [], flat: number[] = [], upright: number[] = [], fences: number[] = [], lines: number[] = [], tunnels: number[] = [], landmarks: number[] = [], details: number[] = [], railings: number[] = [];
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i] * 4, b = index[i + 1] * 4, c = index[i + 2] * 4;
     const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
@@ -36,8 +36,11 @@ function flatFirst({ position: p, color, index }: MeshData) {
     else if (isLandmark(color[a + 3])) (FINE.includes(color[a + 3]) ? details : landmarks).push(index[i], index[i + 1], index[i + 2]);
     else if (isMarking(color[a + 3])) lines.push(index[i], index[i + 1], index[i + 2]);
     else if (color[a + 3] === TUNNEL_WALL) tunnels.push(index[i], index[i + 1], index[i + 2]);
-    else (Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz) ? flat : upright).push(index[i], index[i + 1], index[i + 2]);
+    else if (Math.abs(ny) > 0.5 * Math.hypot(nx, ny, nz)) { flat.push(index[i], index[i + 1], index[i + 2]); level[index[i]] = level[index[i + 1]] = level[index[i + 2]] = 1; }
+    else slivers.push(index[i], index[i + 1], index[i + 2]);
   }
+  // very thin pieces of a road or ceiling can seem to stand upright. All their corners belong to level ones, and they have to stay together: see materials.ts
+  for (let i = 0; i < slivers.length; i += 3) (level[slivers[i]] && level[slivers[i + 1]] && level[slivers[i + 2]] ? flat : upright).push(slivers[i], slivers[i + 1], slivers[i + 2]);
   let at = 0;
   return [flat, upright, fences, lines, tunnels, landmarks, details, railings].map((part) => { index.set(part, at); at += part.length; return part.length; });
 }
@@ -200,7 +203,7 @@ export class City {
     for (const [data, sphere, material] of [[buildings, buildingSphere, [buildingMaterial]], [structures, structureSphere, structureMaterials]] as const) {
       if (!data.index.length) continue;
       const parts = data === structures ? flatFirst(data) : [];
-      const shape = geometry(data, sphere, data === buildings ? 'along' : undefined);
+      const shape = geometry(data, sphere, 'along');
       if (data === buildings) {
         for (const name of ['grid', 'door', 'lines'] as const) shape.setAttribute(name, new BufferAttribute(buildings[name], 4));
       }

@@ -2,8 +2,8 @@
 import { CELL, UNIT, parseTile } from '../src/city/tileFormat.ts';
 
 export type Point = [x: number, y: number, z: number];
-/** light: the fourth colour value, such as FENCE. */
-export interface Triangle { corners: [Point, Point, Point]; colour: string | number[]; light: number }
+/** light: the fourth colour value, such as FENCE. fourth: what the points carry besides their place, and colours: one for each of them (see tunnels.ts). */
+export interface Triangle { corners: [Point, Point, Point]; colour: string | number[]; light: number; fourth?: [number, number, number]; colours?: number[][] }
 /** What stops the car: from x0, z0 to x1, z1, and from bottom to top. */
 export type Wall = [x0: number, z0: number, x1: number, z1: number, bottom: number, top: number];
 export interface Extra { triangles: Triangle[]; walls: Wall[]; trees: [x: number, y: number, z: number, code: number][] }
@@ -30,8 +30,8 @@ export function extend(file: ArrayBuffer, tileSize: number, ix: number, iz: numb
 
   // shapes: corners that are the same are stored once
   const position: number[] = [], color: number[] = [], index: number[] = [], known = new Map<string, number>(), first = u[7];
-  for (const { corners, colour, light } of triangles) for (const [x, y, z] of corners) {
-    const p = [near(x - ox), near(y), near(z - oz), 0], c = [...(typeof colour === 'string' ? linear(colour) : colour), light], id = `${p} ${c}`;
+  for (const { corners, colour, light, fourth, colours } of triangles) for (const [k, [x, y, z]] of corners.entries()) {
+    const p = [near(x - ox), near(y), near(z - oz), fourth?.[k] ?? 0], c = [...(colours?.[k] ?? (typeof colour === 'string' ? linear(colour) : colour)), light], id = `${p} ${c}`;
     if (!known.has(id)) { known.set(id, first + known.size); position.push(...p); color.push(...c); }
     index.push(known.get(id)!);
   }

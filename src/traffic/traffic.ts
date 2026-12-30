@@ -46,6 +46,12 @@ const SPACING = 2, SAMPLES = 72;
 const PATIENCE = 4.5;
 /** Seconds before one of several cars that wait for each other goes first. */
 const RING = 7;
+/** The player's horn: how far ahead drivers hear it, how many of them make room, and how many of the others answer. */
+const HEARD = 34, HEEDS = 0.7, ANSWERS = 0.4;
+/** Seconds that they make room for, that they listen to nothing else after they have decided, and between two calls while the horn is held. */
+const HEED = 9, DEAF = 5, CALL = 1.6;
+/** Moving over by less than this is not worth it. They slow down to the first speed on their way, and to the second one on the right. */
+const LEAST = 0.45, EASY = [6.5, 2.2];
 /** After this long, others have to let a driver go. */
 const ENOUGH = 8;
 /** After this long, a driver enters a junction even if there is no room behind it. */
@@ -86,6 +92,10 @@ export class Vehicle implements Body {
   tried = 0; turns = 0;
   /** Seconds that it still blows its horn, how long the player has been in its way, and how long it puts up with that. */
   honk = 0; cross = 0; patience = 2.5;
+  /** The player has blown the horn: seconds that it still makes room, or hurries because there is no room, and does not listen again. */
+  heed = 0; hurry = 0; deaf = 0;
+  /** How far it has moved over to the right, and where it wants to be. */
+  aside = 0; wish = 0;
   /** Seconds before it drives on after a crash, and how far that pushed it off its path. */
   stunned = 0;
   readonly shove = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, spin: 0 };
@@ -108,6 +118,7 @@ export class Vehicle implements Body {
 
   /** The front wheels follow the path, and the back wheels follow the front. */
   private follow(front: Spot) {
+    if (this.aside) { const a = this.path.spot(Math.max(0, this.at - 0.6)), b = this.path.spot(this.at + 0.6); this.over(front, b.x - a.x, b.z - a.z); }
     let dx = front.x - this.rx, dz = front.z - this.rz;
     const l = Math.hypot(dx, dz) || 1, s = this.shove;
     dx /= l; dz /= l;
@@ -137,10 +148,19 @@ export class Vehicle implements Body {
     this.follow(this.path.spot(this.at));
   }
 
+  /** Moves a point of the path to the right, by as much as the car has moved over. */
+  private over(p: { x: number; z: number }, dx: number, dz: number) { const l = Math.hypot(dx, dz) || 1; p.x -= (dz / l) * this.aside; p.z += (dx / l) * this.aside; }
+
   look(far: number) {
     this.known = Math.min(SAMPLES, Math.ceil(far / SPACING) + 1);
     const p: Spot = { x: 0, z: 0, y: 0 };
     for (let i = 0; i < this.known; i++) { this.path.spot(this.at + i * SPACING, p); this.ahead[i * 2] = p.x; this.ahead[i * 2 + 1] = p.z; }
+    if (!this.aside) return;
+    for (let i = 0; i + 1 < this.known; i++) {
+      p.x = this.ahead[i * 2]; p.z = this.ahead[i * 2 + 1];
+      this.over(p, this.ahead[i * 2 + 2] - p.x, this.ahead[i * 2 + 3] - p.z);
+      this.ahead[i * 2] = p.x; this.ahead[i * 2 + 1] = p.z;
+    }
   }
 }
 
@@ -170,13 +190,15 @@ export class Traffic {
   /** Streets around the player with the sum of the cars that belong there: for all cars, and for buses. */
   private pools: { runs: number[]; sums: number[] }[] = [{ runs: [], sums: [] }, { runs: [], sums: [] }];
   private poolAt = { x: Infinity, z: 0, far: 0 };
+  /** Seconds until a horn that is held counts as another call. */
+  private called = 0;
 
   private get wanted() { return Math.round(this.most * this.busy); }
 
   constructor(lanes: Lanes, surface: Surface, random: () => number) { this.lanes = lanes; this.surface = surface; this.random = random; }
 
   /** seen: whether the player can see a place, so that nothing appears there. */
-  step(dt: number, player: Body, seen: (x: number, y: number, z: number) => boolean) {
+  step(dt: number, player: Body & { horn?: boolean }, seen: (x: number, y: number, z: number) => boolean) {
     if (dt <= 0) return;
     const { cars, lanes } = this, wish = NEAR + Math.hypot(player.vx, player.vz) * 5;
     if (Math.abs(wish - this.far) > 25) this.far = wish;
@@ -189,8 +211,57 @@ export class Traffic {
     for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.kind === BUS && !c.path.corners.some((k) => lanes.roads.buses(k.run >> 1)) && !seen(c.x, c.y, c.z)) cars.splice(i, 1); }
     for (const c of cars) this.plan(c);
     this.rings(dt);
+    this.listen(player, dt);
+    for (const c of cars) if (c.heed || c.aside || c.deaf || c.hurry) this.moveOver(c, player, dt);
     const pulls = cars.map((c) => this.drive(c, player, dt));
     cars.forEach((c, i) => { c.move(dt, pulls[i]); this.stand(c, player, dt); this.grumble(c, player, dt); });
+  }
+
+  // ---------------------------------------------------------------- the player's horn
+  /** Those who drive in front of a player with the horn on make room, most of the time. */
+  private listen(player: Body & { horn?: boolean }, dt: number) {
+    this.called = player.horn ? this.called - dt : 0;
+    if (!player.horn || this.called > 0) return;
+    this.called = CALL;
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    for (const c of this.cars) {
+      const dx = c.x - player.x, dz = c.z - player.z, along = dx * fx + dz * fz;
+      if (c.kind === BUS || c.heed || c.deaf || c.stunned > 0 || along < 2 || along > HEARD || Math.abs(dx * fz - dz * fx) > 3.5 || Math.cos(c.yaw - player.yaw) < 0.8 || Math.abs(c.y - player.y) > 3) continue;
+      c.deaf = DEAF;
+      if (this.random() < HEEDS) c.heed = HEED; else if (this.random() < ANSWERS) c.honk = 0.3 + 0.5 * this.random();
+    }
+  }
+
+  /** Moves a car over to the right and back again, where the street is straight and there is room. */
+  private moveOver(c: Vehicle, player: Body, dt: number) {
+    c.heed = Math.max(0, c.heed - dt); c.deaf = Math.max(0, c.deaf - dt); c.hurry = Math.max(0, c.hurry - dt);
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), past = (player.x - c.x) * fx + (player.z - c.z) * fz;
+    if (past > c.long + player.long + 1) c.heed = 0; // the player has passed
+    c.wish = 0;
+    if (c.heed) {
+      const { corners } = c.path, here = c.path.index(c.at);
+      let room = Infinity, straight = c.holds.size === 0;
+      for (let i = here; i < corners.length && (i === here || corners[i].at < c.at + 16); i++) {
+        if (i > here ? corners[i].junction >= 0 || corners[i].top < 14 : c.at - corners[i].at < corners[i].round && corners[i].top < 14) straight = false;
+        room = Math.min(room, this.lanes.verge(corners[i].run, corners[i].lane) - c.wide);
+      }
+      if (straight && room > LEAST) c.wish = Math.min(room, 3.2); else if (straight) { c.hurry = HEED / 2; c.heed = 0; }
+    }
+    const way = c.wish - c.aside, step = dt * Math.min(1.5, 0.3 * c.speed);
+    if (Math.abs(way) < 0.01 || !step || !this.vacant(c, Math.sign(way), player)) return;
+    c.aside = Math.abs(way) <= step ? c.wish : c.aside + Math.sign(way) * step;
+  }
+
+  /** Whether nobody is, or soon will be, right beside a car. side: 1 is right, -1 left. */
+  private vacant(c: Vehicle, side: number, player: Body): boolean {
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    const free = (o: Body) => {
+      const dx = o.x - c.x, dz = o.z - c.z;
+      if (Math.abs(dx) + Math.abs(dz) > 60 || Math.abs(o.y - c.y) > 3) return true;
+      const along = dx * fx + dz * fz, across = (dz * fx - dx * fz) * side, faster = (o.vx - c.vx) * fx + (o.vz - c.vz) * fz;
+      return across < 0.8 || across > c.wide + o.wide + 1 || along > c.long + o.long + Math.max(1, 1 - 1.5 * faster) || along < -(c.long + o.long + Math.max(1, 1 + 1.5 * faster));
+    };
+    return free(player) && this.cars.every((o) => o === c || free(o)) && this.people.every(free) && this.trams.every((t) => t.parts.every((p) => p.hidden || free(p)));
   }
 
   /** Blows the horn at a player who stands in the way for too long. */
@@ -265,6 +336,8 @@ export class Traffic {
     let top = lanes.roads.typicalSpeed(corners[here].run >> 1) * c.eager * (lanes.roads.slipRoad(corners[here].run >> 1) ? 0.7 : 1);
     if (c.at - corners[here].at < corners[here].round) top = Math.min(top, corners[here].top);
     for (let i = here + 1; i < corners.length && corners[i].at - corners[i].round < far; i++) top = Math.min(top, Math.sqrt(corners[i].top ** 2 + 2 * 1.8 * Math.max(0, corners[i].at - corners[i].round - c.at)));
+    if (c.hurry) top *= 1.3;
+    if (c.wish) top = Math.min(top, c.aside > c.wish - 0.25 ? EASY[1] : EASY[0]);
     const bus = c.kind === BUS, start = bus ? GENTLE : PULL;
     let pull = v < top ? start * (1 - (v / top) ** 4) : Math.max(-4, -1.5 * (v - top) - 0.5);
     c.behind = null; c.blocker = null;

@@ -1,10 +1,11 @@
+import type { Make } from '../city/breakable.ts';
 import { RULES, type Job, type Shift, type ShiftEvent } from '../game/shift.ts';
 import { address, clock, distance, money, price, percent, talk, text, type Language } from '../text/index.ts';
 import type { Text } from '../text/en.ts';
 import type { Device } from '../input.ts';
 import type { Progress } from '../game/progress.ts';
 import { colourOf } from '../game/progress.ts';
-import { canBuy, canBuyVan, fit, mayDrive, priceOf, UPGRADES } from '../game/upgrades.ts';
+import { canBuy, canBuyCar, fit, inside, mayDrive, priceOf, UPGRADES } from '../game/upgrades.ts';
 import { COLOUR_IDS, inks } from '../car/colours.ts';
 import { IDS, ratings, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import { verdict } from '../game/boss.ts';
@@ -75,6 +76,7 @@ export function announce(shift: Shift): ShiftEvent[] {
     if (e.type === 'collected') notice(onBoard(e.jobs), false, 4);
     else if (e.type === 'ruined') notice(t.ruined(t.items[e.result.job.item.id]), true, 4);
     else if (e.type === 'knock') { if (e.loss > 0.01) notice(t.knock(percent(e.loss)), true, 1.6); }
+    else if (e.type === 'broke') notice(`${t.broke[e.make]}: −${money(e.cost)}`, true, 1.8);
     else if (e.type === 'delivered') {
       const { job, pay, tip, gift } = e.result;
       notice((job.left < 0 ? t.deliveredLate : job.condition < 0.7 ? t.deliveredBroken : t.delivered)(money(pay + tip + gift) + (gift ? `, ${t.present}` : '')), false, 4);
@@ -143,7 +145,7 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), { textContent: words }, props);
 
-/** The menu of the garage: cars and vans, colours and upgrades. look: the one that is shown. The buttons say what they do in data-car, data-van
+/** The menu of the garage: cars and vans, colours and upgrades. look: the one that is shown. The buttons say what they do in data-car, data-own
  *  (buys it), data-colour and data-buy. */
 export function showGarage(p: Progress, look: VehicleId, from: DepotId) {
   const t = text(), tall = Math.max(...IDS.map((v) => VEHICLES[v].roof)) + 0.3;
@@ -151,7 +153,7 @@ export function showGarage(p: Progress, look: VehicleId, from: DepotId) {
   $('fleet').replaceChildren(...IDS.map((v) => {
     const b = make('button'), mine = mayDrive(p, v);
     b.dataset.car = v;
-    b.innerHTML = picture(v, tall, p.upgrades, colourOf(p, v));
+    b.innerHTML = picture(v, tall, inside(p, v), colourOf(p, v));
     b.append(make('b', t.vehicles[v].name));
     if (!mine) b.append(make('small', price(VEHICLES[v].price)));
     b.ariaPressed = String(v === look);
@@ -164,10 +166,11 @@ export function showGarage(p: Progress, look: VehicleId, from: DepotId) {
     for (let i = 0; i < 5; i++) bar.append(make('i', '', { className: i < scores[k] ? 'known' : '' }));
     marks.append(make('dt', t[k]), bar);
   }
-  $('about').replaceChildren(make('h2', t.vehicles[look].name), make('p', t.vehicles[look].what), make('p', t.takes(Math.max(...RULES.rounds.flat()) + fit(p.upgrades, look).room), { className: 'takes' }), marks);
-  if (!mayDrive(p, look)) {
-    const b = make('button', t.buy(price(VEHICLES[look].price)), { className: 'buy', disabled: !canBuyVan(p, look) });
-    b.dataset.van = look;
+  $('about').replaceChildren(make('h2', t.vehicles[look].name), make('p', t.vehicles[look].what), make('p', t.takes(Math.max(...RULES.rounds.flat()) + fit(inside(p, look), look).room), { className: 'takes' }), marks);
+  const bought = mayDrive(p, look), name = t.vehicles[look].name;
+  if (!bought) {
+    const b = make('button', t.buy(price(VEHICLES[look].price)), { className: 'buy', disabled: !canBuyCar(p, look) });
+    b.dataset.own = look;
     $('about').append(b);
   }
   const mine = colourOf(p, look);
@@ -178,22 +181,23 @@ export function showGarage(p: Progress, look: VehicleId, from: DepotId) {
     b.style.setProperty('--colour', inks(c).body);
     return b;
   }));
-  $('upgrades').replaceChildren(...UPGRADES.map(({ id, prices }) => {
-    const row = document.createElement('li'), { name, what } = t.upgrades[id], level = p.upgrades[id] ?? 0, cost = priceOf(p.upgrades, id);
-    const title = make('h3', name, { id: `upgrade-${id}` });
-    if (level && prices.length > 1) title.append(make('small', t.level(level, prices.length)));
+  $('upgrades-for').textContent = bought ? name : t.notYet(name);
+  $('upgrades').replaceChildren(...UPGRADES.map(({ id, prices, all }) => {
+    const row = document.createElement('li'), { name, what } = t.upgrades[id], level = inside(p, look)[id] ?? 0, cost = priceOf(p, id, look);
+    const title = make('h3', name, { id: `upgrade-${id}` }), more = [all ? t.forAll : '', level && prices.length > 1 ? t.level(level, prices.length) : ''].filter(Boolean).join(' · ');
+    if (more) title.append(make('small', more));
     row.append(title, make('p', what));
     if (cost === null) row.append(make('span', t.fitted, { className: 'fitted' }));
     else {
-      const b = make('button', price(cost), { className: 'buy', disabled: !canBuy(p, id), ariaLabel: t.buy(price(cost)) });
+      const b = make('button', price(cost), { className: 'buy', disabled: !canBuy(p, id, look), ariaLabel: t.buy(price(cost)) });
       b.dataset.buy = id;
       b.setAttribute('aria-describedby', title.id);
       row.append(b);
     }
     return row;
   }));
-  // with a van in sight that is not the player's, they still set off in their own car
-  $('start-day').textContent = t.startDay(p.days + 1, t.depots[from]) + (mayDrive(p, look) ? '' : ` · ${t.vehicles[p.vehicle].name}`);
+  // with one in sight that is not the player's, they still set off in their own car
+  $('start-day').textContent = t.startDay(p.days + 1, t.depots[from]) + (bought ? '' : ` · ${t.vehicles[p.vehicle].name}`);
 }
 
 /** The list of regular customers, with the last thing they said. Those the player has not met yet come last. */
@@ -245,5 +249,6 @@ export function showResults(shift: Shift, newBest: boolean, after: Progress | nu
     row(body, 'td', [t.items[job.item.id], address(job.to), ruined ? '–' : job.left >= 0 ? t.onTime : t.wasLate(clock(job.left)), percent(job.condition), money(pay + tip + gift)]);
   }
   if (shift.requested) row(body, 'td', [t.request, talk().boss.name, '', '', money(shift.request!.bonus)]);
+  if (shift.bill) row(body, 'td', [t.bill, (Object.keys(RULES.bill) as Make[]).filter((m) => RULES.bill[m] && shift.broken[m]).map((m) => t.broken[m](shift.broken[m])).join(', '), '', '', `−${money(shift.bill)}`]);
   $('results').replaceChildren(table);
 }

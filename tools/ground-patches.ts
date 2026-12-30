@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { RAILS, extend, linear, repaint, type Patch, type Point, type Triangle } from './tile-parts.ts';
-import { TRACK_KERB, UNIT, isMarking, parseTile, type Manifest, type TileData } from '../src/city/tileFormat.ts';
+import { UNIT, isMarking, parseTile, type Manifest, type TileData } from '../src/city/tileFormat.ts';
 import { Roads, Water } from '../src/city/roads.ts';
 import { Terrain } from '../src/city/terrain.ts';
 
@@ -115,7 +115,7 @@ if (isMainThread) {
         const [a, b, d] = [q[i] * 4, q[i + 1] * 4, q[i + 2] * 4], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2];
         const up = uz * vx - ux * vz;
         if (m === t.buildings) { if (up) fill(at, (o) => { what[o] = SOLID; }); continue; }
-        if (c[a + 3] === TRACK_KERB || Math.abs(up) < 0.5 * Math.hypot(uy * vz - uz * vy, up, ux * vy - uy * vx)) continue;
+        if (Math.abs(up) < 0.5 * Math.hypot(uy * vz - uz * vy, up, ux * vy - uy * vx)) continue;
         const mx = x0 + ((at[0] + at[2] + at[4]) / 3) * PIXEL, mz = z0 + ((at[1] + at[3] + at[5]) / 3) * PIXEL;
         if (((p[a + 1] + p[b + 1] + p[d + 1]) / 3) * UNIT > terrain.at(mx, mz) + ABOVE) continue;
         const kind = isMarking(c[a + 3]) || ROADS.has(`${c[a]},${c[a + 1]},${c[a + 2]}`) ? RAISED : SOLID;

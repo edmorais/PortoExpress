@@ -45,9 +45,9 @@ export const inLandmark = (x: number, z: number, name = '') => manifest.landmark
   return inside;
 });
 
-/** Street lamps. The car runs into their posts, as in the game. */
+/** Street lamps. The car runs into their posts. For these tests they never give way: see breaking.test.ts for those that do. */
 export const lamps = new LampPosts(roads, terrain, walls, manifest.classes);
-walls.posts = lamps.near;
+walls.posts = (x, z, reach, visit) => lamps.near(x, z, reach, (px, pz, bottom, top) => visit(px, pz, bottom, top));
 
 export const { nodes, edges, kinds } = roads;
 const count = kinds.length;

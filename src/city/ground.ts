@@ -1,6 +1,6 @@
 import type { Roads, Water } from './roads.ts';
 import type { Terrain } from './terrain.ts';
-import { TRACK_KERB, UNIT, WATER, isLandmark, isMarking, type TileData } from './tileFormat.ts';
+import { UNIT, WATER, isLandmark, isMarking, type TileData } from './tileFormat.ts';
 
 /** Surfaces that lean less than this can be driven on, others are walls. Also in tools/export_map.py. */
 export const LEVEL = 0.35;
@@ -80,7 +80,7 @@ export class Ground {
     };
     for (let i = 0; i < index.length; i += 3) {
       const code = color[index[i] * 4 + 3];
-      if (!isMarking(code) && !isLandmark(code) && code !== TRACK_KERB) take(p, index[i] * 4, index[i + 1] * 4, index[i + 2] * 4);
+      if (!isMarking(code) && !isLandmark(code)) take(p, index[i] * 4, index[i + 1] * 4, index[i + 2] * 4);
     }
     for (let i = 0; i < rim.length; i += 12) take(rim, i, i + 4, i + 8);
     const cell = (v: number) => Math.max(0, Math.min(side - 1, Math.floor((v + half) / CELL)));

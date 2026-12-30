@@ -136,7 +136,8 @@ export class CarModel {
     this.blob.visible = low;
   }
 
-  update(dt: number, s: { speed: number; slope: number; bank: number; lift: number; steer: number; forward: number; side: number; braking: boolean }) {
+  /** shine: how bright the lamps of a tunnel are here, see tunnelLamps.ts. */
+  update(dt: number, s: { speed: number; slope: number; bank: number; lift: number; steer: number; forward: number; side: number; braking: boolean; shine?: number }) {
     const ease = 1 - Math.exp(-9 * dt), tall = VEHICLES[this.id].roof / 1.44; // tall ones lean more
     this.roll += (Math.max(-0.075, Math.min(0.075, s.side * 0.007)) * tall - this.roll) * ease;
     this.pitch += (Math.max(-0.045, Math.min(0.045, s.forward * 0.004)) - this.pitch) * ease;
@@ -148,7 +149,8 @@ export class CarModel {
       w.spin.rotation.x -= (s.speed / DESIGNS[this.id].wheel.radius) * dt;
       if (w.front) w.steer.rotation.y = -s.steer;
     }
-    const night = lampsLit();
+    const night = lampsLit(), shine = 1 + 2.6 * (s.shine ?? 0);
+    for (const m of Object.values(this.paints)) m.emissiveIntensity = shine;
     this.paints.tail.emissiveIntensity = s.braking ? 2.5 : night ? 0.7 : 0.15;
     this.paints.lamp.emissiveIntensity = night ? 1.5 : 0.5;
     this.paints.reverse.emissiveIntensity = s.speed < -0.2 ? 1.2 : 0.1;

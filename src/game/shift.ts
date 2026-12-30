@@ -1,3 +1,4 @@
+import { MAKES, type Make } from '../city/breakable.ts';
 import type { Plan } from '../city/roads.ts';
 import { doneOf, requestOf, type Request } from './boss.ts';
 import { ITEMS, type Item, type ItemId } from './items.ts';
@@ -33,6 +34,8 @@ export const RULES = {
   late: 90, latePay: 0.3,
   /** Knocks softer than this do nothing, in m/s. Harder ones cost this much of the package for every m/s. */
   softest: 2.5, damage: 0.024,
+  /** What the city and the cafés want for the things that were knocked over, and for all of them together at most. They never take more than this share of the money. */
+  bill: { lamp: 1, sign: 0.5, table: 0.5, chair: 0, parasol: 0.5, cart: 3 } satisfies Record<Make, number>, billMost: 10, billShare: 0.25,
   /** After the shift, the last packages may be at most this late. */
   overtime: 60,
   landmarks: 0.25,
@@ -59,7 +62,7 @@ export interface Job {
 }
 /** gift: a present from a regular customer. */
 export interface Result { job: Job; ruined: boolean; pay: number; tip: number; gift: number }
-export type ShiftEvent = { type: 'collected'; jobs: Job[] } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late'; job: Job } | { type: 'overtime'; packages: number } | { type: 'lastMinute' | 'over' } | { type: 'request'; bonus: number } | { type: 'knock'; loss: number };
+export type ShiftEvent = { type: 'collected'; jobs: Job[] } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late'; job: Job } | { type: 'overtime'; packages: number } | { type: 'lastMinute' | 'over' } | { type: 'request'; bonus: number } | { type: 'knock'; loss: number } | { type: 'broke'; make: Make; cost: number; first: boolean; cafe: boolean };
 /** The quickest order for some stops, and when one arrives at each. */
 interface Tour { order: number[]; arrive: number[]; seconds: number; metres: number[] }
 
@@ -117,6 +120,10 @@ export class Shift {
   private friends: Friends;
   private met = new Set<RegularId>();
   readonly events: ShiftEvent[] = [];
+  /** How many things of each kind were knocked over. */
+  readonly broken: Record<Make, number> = { lamp: 0, sign: 0, table: 0, chair: 0, parasol: 0, cart: 0 };
+  /** What that costs at the end of the shift. */
+  bill = 0;
   private world: World;
   private knock = 0;
   private knockTime = 0;
@@ -202,6 +209,14 @@ export class Shift {
     for (const job of broken) this.finish(job, true);
   }
 
+  /** Something in the street was knocked over. Chairs come with their table. first: of the city's things on this day, or of what belongs to cafés and carts. */
+  broke(make: Make) {
+    if (this.phase === 'over') return;
+    this.broken[make]++;
+    const { lamp, sign, table, parasol, cart } = this.broken, cafe = make !== 'lamp' && make !== 'sign', cost = RULES.bill[make];
+    if (cost) this.events.push({ type: 'broke', make, cost, first: (cafe ? table + parasol + cart : lamp + sign) === 1, cafe });
+  }
+
   /** One route every tenth of a second, or more often when there are many to work out. */
   private prepare(dt: number) {
     const near = this.jobs[0].to, way = Math.hypot(near.x - this.car.x, near.z - this.car.z);
@@ -241,7 +256,16 @@ export class Shift {
 
   private end() {
     this.phase = 'over';
+    this.settle();
     this.events.push({ type: 'over' });
+  }
+
+  /** Pays for the damage, once. */
+  settle() {
+    if (this.bill) return;
+    const { bill, billMost, billShare } = RULES;
+    this.bill = cents(Math.min(billMost, this.money * billShare, (Object.keys(MAKES) as Make[]).reduce((sum, make) => sum + this.broken[make] * bill[make], 0)));
+    this.money = cents(this.money - this.bill);
   }
 
   /** Some packages from one place near here (or already in the car), each to another address, not too far from each other. */

@@ -1,6 +1,8 @@
-import { AlwaysStencilFunc, Color, DataTexture, DoubleSide, FrontSide, IncrementStencilOp, EqualStencilFunc, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, MeshLambertMaterial, RedFormat, RepeatWrapping, type WebGLProgramParametersWithUniforms } from 'three';
+import { AlwaysStencilFunc, Color, DataTexture, DoubleSide, FrontSide, IncrementStencilOp, EqualStencilFunc, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, MeshLambertMaterial, RedFormat, RepeatWrapping, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { buildingMaterial, setSimpleBuildings } from './facades.ts';
 import { cartoon, vivid } from './light.ts';
+import { TUNNEL_CEILING } from './tileFormat.ts';
+import { HIGH, TUNNEL_LIGHT, TUNNEL_POINTS, TUNNEL_WALLS } from './tunnelPaint.ts';
 
 /** Soft random spots, as a picture that repeats: looking it up is much faster than working it out for every pixel.
  *  It has 64 x 64 spots, and fades to an even grey in the distance by itself. */
@@ -119,25 +121,29 @@ farLandMaterial.customProgramCacheKey = () => 'far';
 
 /**
  * Concrete and asphalt of raised roads and tunnels. The fourth colour value says how a surface is lit:
- * 1 by the sun and sky, 0.5 by the lamps of a tunnel, 0 for a lamp itself. See tools/road_sheets.py.
+ * 1 by the sun and sky, 0.5 by the lamps of a tunnel (see tunnelPaint.ts), 0 for a lamp itself. See tools/road_sheets.py.
  * Roads lie a touch behind walls, or their edges would show through these as broken lines, but before terrainShape.
  */
 const structure = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 }), /* glsl */ `
   diffuseColor.rgb *= worn(spots(vLocal.xz + vLocal.y * 0.75, 32.0));
 `);
 const grain = structure.onBeforeCompile;
-structure.onBeforeCompile = (shader, renderer) => {
+/** up: how high above the road a surface is (GLSL). */
+const inTunnels = (up: string) => (shader: WebGLProgramParametersWithUniforms, renderer: WebGLRenderer) => {
   grain(shader, renderer);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${TUNNEL_POINTS.declare}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${TUNNEL_POINTS.set}`);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${TUNNEL_LIGHT}`).replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+  vec3 indoors = tunnelLight(${up});
   if (vColor.a < 0.75) {
     reflectedLight.directDiffuse = vec3(0.0);
-    reflectedLight.indirectDiffuse = diffuseColor.rgb * (vColor.a < 0.25 ? vec3(2.2) : vec3(0.62, 0.5, 0.34));
+    reflectedLight.indirectDiffuse = diffuseColor.rgb * (vColor.a < 0.25 ? vec3(2.2) : indoors);
   }`);
 };
+structure.onBeforeCompile = inTunnels(`abs(vColor.a * 255.0 - ${TUNNEL_CEILING}.0) < 0.5 || facing().y < -0.5 ? 4.5 : 0.0`); // a ceiling or the road
 const structured = structure.onBeforeCompile;
 /** The same for walls, posts and frames. */
 const upright = structure.clone();
-upright.onBeforeCompile = structured;
+upright.onBeforeCompile = inTunnels('2.2');
 upright.polygonOffsetFactor = 0;
 upright.polygonOffsetUnits = -4;
 /** Fences: upright bars with gaps between them, which blur into a thin veil further away. */
@@ -191,7 +197,14 @@ structure.onBeforeCompile = lines.onBeforeCompile = (shader, renderer) => {
 };
 /** The walls of tunnels. */
 const inside = upright.clone();
-inside.onBeforeCompile = structured;
+const lamplit = inTunnels(`vWall.x * ${HIGH}`);
+inside.onBeforeCompile = (shader, renderer) => {
+  lamplit(shader, renderer);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = color.rg;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${TUNNEL_WALLS}`)
+    .replace('#include <specularmap_fragment>', `#include <specularmap_fragment>\ndiffuseColor.rgb = tunnelWall(vAlong, vWall.x * ${HIGH});`);
+};
+inside.customProgramCacheKey = () => 'inside';
 inside.side = FrontSide;
 /**
  * Landmarks: stone that floodlights shine on at night, windows that light up one by one in the evening, and clocks. The

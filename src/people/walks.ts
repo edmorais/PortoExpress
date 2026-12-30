@@ -2,12 +2,14 @@
  * Where people walk: along both sides of the streets, between the kerb and the houses. Every few metres there is a place
  * to walk to. Places know the next ones around the corner and on the other side of the street. They are worked out when
  * somebody first comes by, because they depend on the houses, which load around the player.
+ * Café tables and carts are in the way of the ones that walk close to the houses, so people pass between them and the kerb.
  * Crossings with stripes have a place at both ends. Where there is one, nobody crosses the street anywhere else.
  *
  * Pedestrian streets, squares and paths (zones.ts) work the same way, with both sides beginning in the middle. Their numbers
  * follow on those of the roads.
  */
 import type { Surface } from '../car/physics.ts';
+import { HALF as SET, type Cafes, type CafeSet } from '../city/cafes.ts';
 import { across, kerb, type Crossing, type Crossings } from '../city/crossings.ts';
 import type { Limit } from '../city/limit.ts';
 import type { Roads, Water } from '../city/roads.ts';
@@ -23,7 +25,7 @@ export interface Link { to: Place; long: number; cross: number; stripes?: Crossi
 
 const STEP = 3, BODY = 0.28;
 /** Free room between people and the asphalt, walls and the outer edge of the pavement. */
-const KERB = 0.22, WALL = 0.36, EDGE = 0.2;
+const KERB = 0.22, WALL = 0.36, EDGE = 0.2, TABLE = 0.3;
 /** Parked cars and the middle of a lane with traffic are at least this far away. */
 const PARKED = 0.36, LANE = 1.3;
 /** Nobody walks closer to the middle of a tram track than this. */
@@ -50,10 +52,12 @@ export class Walks {
   private surface: Surface;
   private sides = new Map<number, (Place | null)[]>();
   private crossings?: Crossings;
+  private cafes?: Cafes;
   /** Crossings that have been looked at, and whether people can use them. */
   private striped = new Map<Crossing, boolean>();
 
-  constructor(lanes: Lanes, surface: Surface, walls: WallMap, water: Water, limit: Limit, zones?: Zones, crossings?: Crossings) {
+  constructor(lanes: Lanes, surface: Surface, walls: WallMap, water: Water, limit: Limit, zones?: Zones, crossings?: Crossings, cafes?: Cafes) {
+    this.cafes = cafes;
     this.crossings = crossings;
     this.zones = zones; this.first = lanes.roads.kinds.length;
     this.roads = lanes.roads; this.lanes = lanes; this.surface = surface; this.walls = walls; this.water = water; this.limit = limit;
@@ -92,9 +96,10 @@ export class Walks {
     // the middle of a roundabout, which lies to the left of the traffic
     const island = e < this.first && r.roundabout(e) && (side < 0) === r.allows(e, r.edges[e * 2]);
     const others = island ? [] : r.within(Math.min(x0, x1) - 14, Math.min(z0, z1) - 14, Math.max(x0, x1) + 14, Math.max(z0, z1) + 14).filter((o) => o !== e && !r.covered[o]);
+    const sets = this.cafes?.within((x0 + x1) / 2, (z0 + z1) / 2, long / 2 + 9) ?? [];
     for (let i = 0; i < count; i++) {
       const s = ((i + 0.5) * long) / count;
-      out.push(island ? null : this.place(e, side, i, x0 + dx * s, y0 + ((y1 - y0) * s) / long, z0 + dz * s, nx, nz, others));
+      out.push(island ? null : this.place(e, side, i, x0 + dx * s, y0 + ((y1 - y0) * s) / long, z0 + dz * s, nx, nz, others, sets, long / count / 2 + 0.2));
     }
     if (this.sides.size > MOST) this.forget();
     this.sides.set(e * 2 + (side > 0 ? 1 : 0), out);
@@ -102,7 +107,7 @@ export class Walks {
   }
 
   /** One place, beside a point in the middle of the road. */
-  private place(e: number, side: number, at: number, mx: number, my: number, mz: number, nx: number, nz: number, others: number[]): Place | null {
+  private place(e: number, side: number, at: number, mx: number, my: number, mz: number, nx: number, nz: number, others: number[], sets: CafeSet[], beside: number): Place | null {
     const r = this.roads, zone = this.zone(e), half = zone < 0 ? r.half[e] / 10 : 0, full = zone < 0 ? r.full[e] / 10 : WIDE[zone], reach = full + WALL, parked = zone < 0 ? this.lanes.rows(e)[side > 0 ? 1 : 0] : 0;
     let free = reach;
     for (const up of [0.35, 1.1]) free = Math.min(free, reach * this.walls.firstHit(mx, mz, mx + nx * reach, mz + nz * reach, my + up));
@@ -116,6 +121,14 @@ export class Walks {
       const run = e * 2 + back;
       if (r.allows(e, r.edges[run])) for (let k = 0; k < this.lanes.lanes(run); k++) if (Math.abs(near * side - this.lanes.offset(run, k) * (back ? -1 : 1)) < LANE) return null;
     }
+    // up to the first set that stands beside this place or on the way to the next one
+    for (const c of sets) {
+      const ox = c.x - mx, oz = c.z - mz, [wide, deep] = SET[c.kind], over = Math.abs(c.dx * nx + c.dz * nz), along = Math.abs(c.dx * nz - c.dz * nx);
+      if (Math.abs(ox * nz - oz * nx) > beside + wide * over + deep * along) continue;
+      const from = ox * nx + oz * nz - wide * along - deep * over - TABLE, to = from + 2 * (wide * along + deep * over + TABLE);
+      if (to > near && from < far) far = from;
+    }
+    if (far < near) return null;
     const y = this.stands(mx + nx * near, my, mz + nz * near);
     if (y === null || !(zone < 0 ? this.clear(mx + nx * near, y, mz + nz * near, others, nx, nz) : this.clear(mx + nx * near, y, mz + nz * near, others))) return null;
     if (r.tracks) { // beside the tracks, not on them
@@ -167,6 +180,7 @@ export class Walks {
   /** wide: with room for the shoulder on the side of the houses. */
   private walkable(a: Place, b: Place, wide = false) {
     const y = Math.max(a.y, b.y) + 0.5, w = BODY * 0.8;
+    if (this.cafes?.between(a.x, a.z, b.x, b.z, BODY * 0.5)) return false;
     return Math.abs(a.y - b.y) < 1.6 && this.walls.firstHit(a.x, a.z, b.x, b.z, y) === 1 && (!wide || this.walls.firstHit(a.x + a.nx * w, a.z + a.nz * w, b.x + b.nx * w, b.z + b.nz * w, y) === 1);
   }
 

@@ -48,7 +48,7 @@ html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--i
 #day dd { margin: 0; font: italic 700 1.55rem/1.15 var(--display); }
 #request { top: 6.5rem; right: 1.3rem; padding: .3rem .9rem; font-size: 1.05rem; }
 #request.done { background: var(--go); }
-#talk { position: absolute; top: 1rem; left: 29rem; right: 20rem; margin-inline: auto; max-width: 33rem; display: grid; grid-template-columns: 4.25rem 1fr; gap: .85rem; align-items: center; padding: .7rem 1rem .7rem .7rem; border: 3px solid #fff; border-radius: .4rem; background: var(--paper); box-shadow: 0 0 0 3px var(--ink), 3px 4px 0 3px var(--deep); color: var(--ink); text-shadow: none; font-size: 1.2rem; line-height: 1.25; }
+#talk { position: absolute; top: 1rem; left: 29rem; right: 22rem; margin-inline: auto; max-width: 33rem; display: grid; grid-template-columns: 4.25rem 1fr; gap: .85rem; align-items: center; padding: .7rem 1rem .7rem .7rem; border: 3px solid #fff; border-radius: .4rem; background: var(--paper); box-shadow: 0 0 0 3px var(--ink), 3px 4px 0 3px var(--deep); color: var(--ink); text-shadow: none; font-size: 1.2rem; line-height: 1.25; }
 #talk-name { font: italic 700 1.1rem/1.2 var(--display); color: var(--accent); }
 .face { display: block; width: 100%; border-radius: 50%; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #speed { position: absolute; right: 1.75rem; bottom: 1.75rem; font: italic 700 1.3rem/1 var(--display); text-shadow: var(--outline); }

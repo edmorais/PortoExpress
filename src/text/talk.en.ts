@@ -16,10 +16,12 @@ interface Boss {
   requestDone: ((bonus: string) => string)[];
   ruined: string[];
   splash: string[];
+  /** The first thing that is knocked over on a day: a lamp post or a sign, or what belongs to a café or a cart. */
+  broke: string[]; cafe: string[];
   /** After the first meeting with a regular customer, and when all the stories have been told. */
   regulars: string; everyone: string;
-  /** On the day after something was bought. */
-  upgrades: Record<UpgradeId | Extract<VehicleId, 'van' | 'bigVan'>, string>;
+  /** On the day after something was bought. The first line is for the first time, and the others for the same thing again, better or in another car. */
+  upgrades: Record<UpgradeId | Extract<VehicleId, 'estate' | 'van' | 'bigVan'>, string[]>;
   /** At the end of a day, from poor to excellent. */
   verdicts: string[][];
 }
@@ -85,16 +87,38 @@ export const en: Talk = {
       'I told them it was the seagulls. They didn’t believe me.',
     ],
     splash: ['A car is not a boat. I’ve checked the papers.', 'If you see my umbrella down there, bring it back.'],
+    broke: ['The city council has just phoned. They count their lamp posts, you know. Every single one.', 'Something fell over, I heard it from here. The city sends the bill, and I pass it on.', 'Streets are for driving on. The furniture stays where it is.'],
+    cafe: ['A café owner has just phoned. They asked whether the car would like a coffee too.', 'A table is for putting a cup on. It is not for putting a car on.', 'Chairs are flying through the streets, says the radio. I do hope it’s the wind.'],
     regulars: 'That was one of our regulars. Treat them well: they tip better every time, and they’ll tell you things that they never tell me.',
     everyone: 'All our regulars now ask for you by name. The cat and I have talked about it. You can stay.',
     upgrades: {
-      gps: 'A GPS? In my day we opened the window and asked somebody’s granny. The granny was never wrong.',
-      boxes: 'Padded boxes! I tested one with an egg, from the second floor. We still had an omelette, but a smaller one.',
-      tyres: 'New tyres, at last. The old ones were balder than my accountant.',
-      engine: 'I heard the new engine from the office. So did the cat. It’s still under the cupboard.',
-      rack: 'A roof rack! One more package every round. Mind the low branches and the ambitious seagulls.',
-      van: 'A van of our own! Now we look like a serious company. Just don’t let anybody see the office.',
-      bigVan: 'That isn’t a van, it’s a flat on wheels. The cat has already chosen a room. Mind the narrow streets!',
+      boxes: [
+        'Padded boxes! I tested one with an egg, from the second floor. We still had an omelette, but a smaller one.',
+        'More padding! Now the egg lands, looks around and asks to go again.',
+      ],
+      gps: [
+        'A GPS? In my day we opened the window and asked somebody’s granny. The granny was never wrong.',
+        'Another GPS? Park the cars side by side and let them argue. The garage was too quiet anyway.',
+        'One more GPS! The grannies’ union called. They want to know what they did wrong.',
+      ],
+      tyres: [
+        'New tyres, at last. The old ones were balder than my accountant.',
+        'More new tyres! The old ones went to my cousin’s farm. Now nobody can overtake his goats.',
+        'Tyres again? You change shoes more often than I do. And I go dancing on Saturdays.',
+      ],
+      engine: [
+        'I heard the new engine from the office. So did the cat. It’s still under the cupboard.',
+        'More horses under the bonnet! The neighbour already says good morning to you. From very far away.',
+        'Another tuned engine! The windows here all shake in the same key. The cat prefers the radio.',
+      ],
+      rack: [
+        'A roof rack! One more package every round. Mind the low branches and the ambitious seagulls.',
+        'Another roof rack! The seagulls have asked me for the timetable.',
+        'A rack again! You carry more on the roof than my aunt did when she came home for the holidays.',
+      ],
+      estate: ['The estate is ours! My cousin made a good price. Don’t ask what was in the back. The cat already did.'],
+      van: ['A van of our own! Now we look like a serious company. Just don’t let anybody see the office.'],
+      bigVan: ['That isn’t a van, it’s a flat on wheels. The cat has already chosen a room. Mind the narrow streets!'],
     },
     verdicts: [
       ['Everybody has a bad day. Preferably not two in a row.', 'I’ve had better days too. In 1987, for instance.', 'Let’s call it a warm-up.'],

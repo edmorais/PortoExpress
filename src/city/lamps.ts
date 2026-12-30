@@ -24,6 +24,8 @@ export class Lamps {
   private target = new WebGLRenderTarget(1024, 1024, { depthBuffer: false, format: RGFormat });
   private at = { x: Infinity, z: Infinity, tiles: 0 };
   private near: Lamp[] = [];
+  /** What a post looks like that lies in the street: its light is out. */
+  readonly fallen: { shape: BufferGeometry; paint: MeshLambertMaterial };
   /** How far away lamps have a post, and light that shows at all. */
   private reach = 420;
   private far = 2200;
@@ -57,6 +59,9 @@ export class Lamps {
     const dress = material.onBeforeCompile;
     material.onBeforeCompile = (shader, r) => { dress.call(material, shader, r); shader.fragmentShader = shader.fragmentShader.replace('LANTERN', shader.fragmentShader.startsWith('#define NIGHT') ? 'min(1.0, lamp.r * 2.0)' : '0.0'); };
     this.posts = new InstancedMesh(post, material, MOST);
+    const broken = post.clone(), tints = broken.getAttribute('color') as BufferAttribute;
+    for (let i = 0; i < tints.count; i++) if (!tints.getW(i)) tints.setXYZW(i, 0.62, 0.6, 0.52, 1);
+    this.fallen = { shape: broken, paint: material };
     this.brackets = new InstancedMesh(mergeGeometries(head()), material, MOST);
     for (const m of [this.posts, this.brackets]) { m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; scene.add(m); }
 
@@ -120,7 +125,7 @@ export class Lamps {
         for (const l of this.places.tile(ix, iz)) {
           const d = Math.hypot(l.x - x, l.z - z);
           if (d < this.reach) this.places.check(l);
-          if (l.gone) continue;
+          if (l.gone || l.down) continue;
           if (d < this.reach) near.push([d, l]);
           if (d < this.far) all.push(l.x + l.dx * ARM, l.y + POST - 0.3, l.z + l.dz * ARM);
         }
@@ -138,6 +143,9 @@ export class Lamps {
     this.glints.geometry.dispose();
     this.glints.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(all), 3));
   }
+
+  /** Looks again which of them stand. */
+  refresh() { this.at.x = Infinity; }
 
   setLowDetail(low: boolean) {
     this.low = low;

@@ -3,6 +3,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, 
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hull } from '../car/model.ts';
 import { cartoon, vivid } from '../city/light.ts';
+import type { TunnelLamps } from '../city/tunnelLamps.ts';
 import type { Body } from './traffic.ts';
 
 /** How many of every kind there is room for: cars, then buses, the pieces of the metro, old trams, and what brings them the current. */
@@ -18,6 +19,8 @@ const PAINTS = [0xd8d5cc, 0xa3a9b0, 0x4a4f57, 0x23252b, 0x2c3e66, 0x3f7cab, 0x3d
 const LIVERIES = { taxi: [0x23252b, 0x7fc9a2], city: [0xe9e4d6, 0x2f6f9f], country: [0xe9e4d6, 0x5f8f4a], metro: [0xeceae4, 0xe0a92e], old: [0x8a4a2b, 0xf0dfb4] };
 type Livery = keyof typeof LIVERIES;
 export const BUS = 4, PANTOGRAPH = 9, POLE = 10;
+/** Instead of the lights: only the shadow is drawn. */
+export const HIDDEN = -1;
 /** Height of the roofs of the metro and the old trams. */
 export const ROOFS = { metro: 3.2, old: 3.22 };
 
@@ -122,9 +125,10 @@ export class Cars {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.parts = { value: colours };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-attribute float part; attribute vec4 paint; attribute vec3 roof; uniform vec3 parts[${PARTS.length}]; uniform float dark; varying vec3 vTint, vGlow;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+attribute float part; attribute vec4 paint, roof; uniform vec3 parts[${PARTS.length}]; uniform float dark; varying vec3 vTint, vGlow;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+if (paint.a < 0.0) transformed = vec3(0.0); // HIDDEN: nothing is left of it. Shadows are drawn without this
 int which = int(part + 0.5);
-vTint = which == ${PAINT} ? paint.rgb : which == ${ROOF} ? roof : parts[which];
+vTint = which == ${PAINT} ? paint.rgb : which == ${ROOF} ? roof.rgb : parts[which];
 vGlow = vTint * 0.16;
 #ifdef NIGHT
   vGlow = vTint * mix(0.16, 0.03, dark);
@@ -133,13 +137,14 @@ vGlow = vTint * 0.16;
   if (which == ${TAIL}) vGlow = mix(vGlow, vec3(0.75, 0.05, 0.03), on);
   if (which == ${PANE}) vGlow = mix(vGlow, vec3(1.0, 0.8, 0.46) * 0.75, on);
 #endif
+vGlow += vTint * roof.a * 0.42; // the lamps of a tunnel
 if (paint.a > 1.5 && which == ${TAIL}) vGlow = vec3(2.2, 0.12, 0.05);`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint, vGlow;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');
     };
     cartoon(material);
     this.kinds = shapes().map((g, kind) => {
       g.setAttribute('paint', new InstancedBufferAttribute(new Float32Array(MOST[kind] * 4), 4));
-      g.setAttribute('roof', new InstancedBufferAttribute(new Float32Array(MOST[kind] * 3), 3));
+      g.setAttribute('roof', new InstancedBufferAttribute(new Float32Array(MOST[kind] * 4), 4));
       const m = new InstancedMesh(g, material, MOST[kind]);
       m.receiveShadow = true;
       return m;
@@ -159,11 +164,13 @@ if (paint.a > 1.5 && which == ${TAIL}) vGlow = vec3(2.2, 0.12, 0.05);`);
     this.blobs.visible = low;
   }
 
+  /** Set once: the lamps in tunnels, which shine on the cars below them. */
+  tunnels?: TunnelLamps;
   private count = MOST.map(() => 0);
   private under = 0;
   begin(camera: PerspectiveCamera) { camera.updateMatrixWorld(); this.count.fill(0); this.under = 0; }
 
-  /** Adds a car to the picture, if the camera can see it or its shadow. lights: 0 parked, 1 driving, 2 braking. lift, tall: what reaches from a roof to the wire. */
+  /** Adds a car to the picture, if the camera can see it or its shadow. lights: 0 parked, 1 driving, 2 braking, or HIDDEN. lift, tall: what reaches from a roof to the wire. */
   add(c: Body & { kind: number; paint?: number; slope: number }, lights: number, camera: PerspectiveCamera, kind = c.kind, lift = 0, tall = 1) {
     const e = camera.matrixWorld.elements, dx = c.x - e[12], dz = c.z - e[14], i = this.count[kind];
     if (dx * -e[8] + dz * -e[10] < -14 || i >= MOST[kind]) return;
@@ -178,7 +185,7 @@ if (paint.a > 1.5 && which == ${TAIL}) vGlow = vec3(2.2, 0.12, 0.05);`);
     const body = livery ? livery[0] : this.paints[c.paint!], roof = livery ? livery[1] : body;
     const paint = m.geometry.getAttribute('paint').array, top = m.geometry.getAttribute('roof').array;
     paint[i * 4] = body.r; paint[i * 4 + 1] = body.g; paint[i * 4 + 2] = body.b; paint[i * 4 + 3] = lights;
-    top[i * 3] = roof.r; top[i * 3 + 1] = roof.g; top[i * 3 + 2] = roof.b;
+    top[i * 4] = roof.r; top[i * 4 + 1] = roof.g; top[i * 4 + 2] = roof.b; top[i * 4 + 3] = this.tunnels?.shine(c.x, c.z, c.y) ?? 0;
     if (this.blobs.visible && !lift && this.under < BLOBS && Math.hypot(dx, dz) < 120) {
       const b = this.blobs.instanceMatrix.array, q = this.under++ * 16, w = c.wide * 3, l = c.long * 2.5;
       for (let j = 0; j < 16; j++) b[q + j] = a[o + j] * (j < 3 ? w : j > 7 && j < 11 ? l : 1);

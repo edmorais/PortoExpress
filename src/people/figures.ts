@@ -5,11 +5,11 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, RGBADepthPacking, ShaderMaterial, type PerspectiveCamera, type Scene, type WebGLProgramParametersWithUniforms } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cartoon, vivid } from '../city/light.ts';
-import { ANKLE, HIP, KNEE, pose } from './gait.ts';
+import { ANKLE, HIP, KNEE, pose, seated } from './gait.ts';
 import { BOTTOMS, dress, HAIRS, SKINS, TOPS } from './looks.ts';
 import { FADE, type Person } from './people.ts';
 
-const MOST = 140;
+const MOST = 190;
 /** Numbers for each person: place and size, body, pose, four colours, the two legs, and how high they jump. */
 const EACH = 33;
 /** What a triangle belongs to. */
@@ -59,6 +59,7 @@ const MOVE = /* glsl */ `
   float shown = what == ${LONG_HAIR} ? float(has & 1) : what == ${SKIRT} ? float((has >> 1) & 1) : what == ${BAG} ? float((has >> 2) & 1) : what == ${HAT} ? float((has >> 3) & 1) : what == ${PACK} ? float((has >> 4) & 1) : 1.0;
   float turn = pose.x * 6.2832, quick = pose.y, fear = pose.z, lean = min(0.32, 0.03 * quick);
   bool leg = limb == ${LEG_L} || limb == ${LEG_R}, arm = limb == ${ARM_L} || limb == ${ARM_R};
+  float sits = smoothstep(0.8, 1.4, min(legLeft.x, legRight.x)); // both thighs forward
   float hand = limb == ${LEG_L} || limb == ${ARM_L} ? -1.0 : 1.0;
   if (leg) { // gait.ts has worked out how the hip, the knee and the ankle turn
     vec3 bend = hand < 0.0 ? legLeft.xyz : legRight.xyz;
@@ -67,11 +68,12 @@ const MOVE = /* glsl */ `
     p.yz = swung(p.yz, ${HIP.toFixed(3)}, bend.x);
   } else if (arm) {
     float a = -hand * legRight.w + fear * (2.5 + 0.35 * sin(turn * 3.0 + hand));
+    a += sits * (0.75 - 0.5 * pose.w * step(0.0, hand)); // hands on the table
     if (hand > 0.0) a += pose.w * (0.55 + 0.4 * sin(turn)); // talking with one hand
     p.yz = swung(p.yz, 1.33, a);
     if (fear > 0.0) p.x += hand * fear * max(0.0, p.y - 1.33) * 0.35;
   }
-  if (what == ${SKIRT}) p.z *= 1.0 + 0.6 * abs(legLeft.x - legRight.x) * (0.87 - p.y);
+  if (what == ${SKIRT}) { p.z *= 1.0 + 0.6 * abs(legLeft.x - legRight.x) * (0.87 - p.y); p.yz = swung(p.yz, ${HIP.toFixed(3)}, sits * 1.35); }
   p.y += legLeft.w;
   // leaning forward in a hurry
   p.z -= lean * max(0.0, p.y - 0.8) * 0.6;
@@ -155,6 +157,7 @@ export class Figures {
       out[o + 8] = talks ? (performance.now() / 2600 + p.look * 0.37) % 1 : p.stride; out[o + 9] = v < 0.15 ? 0 : v; out[o + 10] = p.fear; out[o + 11] = talks ? 1 : 0;
       skins[d.skin].toArray(out, o + 12); tops[d.top].toArray(out, o + 15); bottoms[d.bottom].toArray(out, o + 18); hairs[d.hair].toArray(out, o + 21);
       pose(p.stride, p.going / d.wide, out, o + 24);
+      if (p.sit > 0.01) seated(p.sit, out, o + 24);
     }
     this.count = n;
     this.mesh.geometry.instanceCount = this.blobs.geometry.instanceCount = n;

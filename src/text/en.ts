@@ -4,6 +4,8 @@ import type { UpgradeId } from '../game/upgrades.ts';
 import type { ColourId } from '../car/colours.ts';
 import type { VehicleId } from '../car/vehicles.ts';
 
+const many = (one: string, more: string) => (count: number) => `${count} ${count === 1 ? one : more}`;
+
 /** All the words in the game. pt.ts has the same ones in Portuguese. */
 export const en = {
   locale: 'en-GB',
@@ -68,6 +70,9 @@ export const en = {
   lastMinute: 'One minute left in the shift',
   overtime: 'Time is up. Deliver this last one!', overtimeSeveral: 'Time is up. Deliver what is still on board!',
   knock: (percent: string) => `Careful! Package −${percent}`,
+  broke: { lamp: 'Lamp post down', sign: 'Sign down', table: 'Table knocked over', chair: 'Chair knocked over', parasol: 'Parasol down', cart: 'Cart knocked over' },
+  bill: 'Bill for the damage',
+  broken: { lamp: many('lamp post', 'lamp posts'), sign: many('sign', 'signs'), table: many('table', 'tables'), chair: many('chair', 'chairs'), parasol: many('parasol', 'parasols'), cart: many('cart', 'carts') },
   stopHere: 'Stop inside the ring',
   splash: 'Splash! Back to the road',
   edge: 'That is the edge of the map',
@@ -84,7 +89,7 @@ export const en = {
   // after the first day and after the second
   tomorrow: ['From tomorrow you carry two packages at once.', 'From tomorrow you carry up to three packages at once.'],
   startsAt: (where: string) => `Tomorrow you start ${where}.`,
-  reset: 'Start again from day 1', resetSure: 'This deletes your savings, vans, upgrades and customers. Press again to confirm',
+  reset: 'Start again from day 1', resetSure: 'This deletes your savings, cars, upgrades and customers. Press again to confirm',
   // the boss's request, and the regular customers
   request: 'Today’s request', requestDone: (bonus: string) => `done! +${bonus}`,
   requests: { onTime: (done: string, many: string) => `${done} of ${many} on time`, packages: (done: string, many: string) => `${done} of ${many} packages`, perfect: (done: string, many: string) => `${done} of ${many} without a scratch`, money: (done: string, many: string) => `${done} of ${many}` },
@@ -105,12 +110,12 @@ export const en = {
     red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', turquoise: 'Turquoise', blue: 'Blue', wine: 'Port wine', pink: 'Pink', white: 'White', graphite: 'Graphite',
   } satisfies Record<ColourId, string> as Record<ColourId, string>,
   // the workshop
-  upgradesTitle: 'Upgrades',
+  upgradesTitle: 'Upgrades', forAll: 'for every car', notYet: (car: string) => `${car} · once you own it`,
   back: 'Back',
   buy: (price: string) => `Buy for ${price}`, fitted: 'Fitted', level: (level: number, of: number) => `level ${level} of ${of}`,
   upgrades: {
-    gps: { name: 'GPS', what: 'Shows a good route to the package you choose, on both maps.' },
     boxes: { name: 'Padded boxes', what: 'Packages suffer much less when you hit something.' },
+    gps: { name: 'GPS', what: 'Shows a good route to the package you choose, on both maps.' },
     tyres: { name: 'Better tyres and brakes', what: 'The car holds on in corners and stops sooner.' },
     engine: { name: 'Tuned engine', what: 'The car pulls away faster, even when it is full.' },
     rack: { name: 'Roof rack', what: 'Room for one more package in every round, close to the others.' },

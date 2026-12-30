@@ -134,6 +134,18 @@ function clang(): Float32Array {
   for (const [hz, d, g] of [[196, 0.5, 0.42], [203, 0.42, 0.3], [548, 0.4, 0.4], [1071, 0.28, 0.32], [1085, 0.24, 0.2], [1768, 0.17, 0.22], [2640, 0.1, 0.14], [3690, 0.06, 0.09]]) ring(out, 0, hz, d, g);
   return fade(peak(out, 0.9), 0.2);
 }
+/** Chairs and a table that tumble over each other, with a few cups. */
+function clatter(): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 1.1)), r = seeded(77);
+  blow(out, 0, 190, 95, 0.03, 0.4);
+  for (let k = 0; k < 15; k++) { // wood and thin metal legs
+    const at = 0.62 * r() ** 1.5, loud = 0.95 * (1 - at) * (0.55 + 0.45 * r()), hz = 330 * 2 ** (r() * 1.7);
+    burst(out, at, 0.007 + 0.008 * r(), loud, 200 + k, filter('band', hz * 1.5, 1.1));
+    ring(out, at, hz, 0.022 + 0.02 * r(), loud * 0.38); ring(out, at, hz * 2.76, 0.012 + 0.014 * r(), loud * 0.22);
+  }
+  for (let k = 0; k < 8; k++) { const at = 0.07 + 0.6 * r(), hz = 2700 + 2600 * r(); ring(out, at, hz, 0.035 + 0.03 * r(), 0.12 + 0.08 * r()); ring(out, at, hz * 1.52, 0.02, 0.07); } // cups
+  return fade(peak(out.map((v) => Math.tanh(1.2 * v)), 0.88), 0.12);
+}
 /** Two notes at once, as most cars have. Loops for as long as somebody presses it. */
 function horn(low: number, high: number): Float32Array {
   const n = RATE, a = Math.round(low), b = Math.round(high), warm = filter('low', 2600), nose = filter('band', 1250, 1.2);
@@ -353,7 +365,7 @@ export const RECIPES = {
   squeal: () => mono(squeal()), rough: () => mono(rough()), scrape: () => mono(scrape()), rails: () => mono(rails()),
   tyres: () => mono(hum(2.5, 3, 0.2, [filter('band', 260, 0.5), filter('low', 1500)], waver(0.1, 3, 7))),
   wind: () => mono(hum(3.5, 4, 0.2, [filter('high', 350, 0.6), filter('low', 1500, 0.6)], waver(0.22, 1, 3, 5))),
-  thud: () => mono(thud()), bump: () => mono(crunch(0.3, 121)), crash: () => mono(crunch(1, 122)), clang: () => mono(clang()),
+  thud: () => mono(thud()), bump: () => mono(crunch(0.3, 121)), crash: () => mono(crunch(1, 122)), clang: () => mono(clang()), clatter: () => mono(clatter()),
   horn: () => mono(horn(405, 508)), hornHigh: () => mono(horn(468, 556)), hornLow: () => mono(horn(318, 392)),
   sea, river, city, crickets,
   gull0: () => mono(gull(1)), gull1: () => mono(gull(2)), gull2: () => mono(gull(6)),

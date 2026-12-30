@@ -8,37 +8,65 @@ import { NOTHING, readProgress, writeProgress } from '../src/game/progress.ts';
 import { seeded } from '../src/game/shift.ts';
 import { Streets } from '../src/game/streets.ts';
 import { IDS, VEHICLES, type VehicleId } from '../src/car/vehicles.ts';
-import { buy, buyVan, canBuy, canBuyAny, canBuyVan, drive, fit, mayDrive, priceOf, readOwned, STANDARD, UPGRADES, type Owned } from '../src/game/upgrades.ts';
+import { buy, buyCar, canBuy, canBuyAny, canBuyCar, drive, fit, inside, mayDrive, only, priceOf, readOwned, STANDARD, timesBought, UPGRADES, type Owned } from '../src/game/upgrades.ts';
 import { manifest, roads } from './city.ts';
 
 test('an upgrade costs its price, once for each level', () => {
   let p = { ...NOTHING, savings: 205 };
-  assert.equal(canBuy(p, 'rack'), false);
-  assert.equal(buy(p, 'rack'), p, 'nothing happens without the money');
+  assert.equal(canBuy({ ...p, savings: 149 }, 'rack'), false);
+  p = { ...p, savings: 59 };
+  assert.equal(buy(p, 'boxes'), p, 'nothing happens without the money');
+  p = buy({ ...p, savings: 205 }, 'boxes');
+  assert.deepEqual([p.savings, p.upgrades, priceOf(p, 'boxes')], [145, { all: { boxes: 1 } }, 140]);
   p = buy(p, 'boxes');
-  assert.deepEqual([p.savings, p.upgrades, priceOf(p.upgrades, 'boxes')], [145, { boxes: 1 }, 140]);
-  p = buy(p, 'boxes');
-  assert.deepEqual([p.savings, p.upgrades, priceOf(p.upgrades, 'boxes')], [5, { boxes: 2 }, null]);
+  assert.deepEqual([p.savings, p.upgrades, priceOf(p, 'boxes')], [5, { all: { boxes: 2 } }, null]);
   assert.equal(buy({ ...p, savings: 9999 }, 'boxes').savings, 9999, 'there is no third level');
   assert.deepEqual(NOTHING.upgrades, {});
 });
 
-test('the cars are free to choose, and a van has to be bought once', () => {
+test('every car has its own upgrades, and only the boxes are in all of them', () => {
+  assert.equal(UPGRADES[0].id, 'boxes', 'the first on the list');
+  assert.deepEqual(UPGRADES.filter((u) => u.all).map((u) => u.id), ['boxes']);
+  let p = buy(buy(buy({ ...NOTHING, savings: 400 }, 'boxes'), 'gps'), 'tyres');
+  assert.deepEqual([p.savings, p.upgrades], [400 - 60 - 50 - 70, { all: { boxes: 1 }, hatch: { gps: 1, tyres: 1 } }]);
+  assert.deepEqual([inside(p, 'hatch'), inside(p, 'city')], [{ boxes: 1, gps: 1, tyres: 1 }, { boxes: 1 }]);
+  p = buy(buy(drive(p, 'city'), 'gps'), 'boxes');
+  assert.deepEqual([p.savings, p.upgrades], [220 - 40 - 140, { all: { boxes: 2 }, hatch: { gps: 1, tyres: 1 }, city: { gps: 1 } }], 'the parts of a small car cost less');
+  assert.deepEqual([timesBought(p, 'gps'), timesBought(p, 'boxes'), timesBought(p, 'rack')], [2, 2, 0]);
+  // one that is still for sale: only what works in all of them
+  const rich = { ...NOTHING, savings: 9999 };
+  assert.deepEqual(UPGRADES.filter((u) => canBuy(rich, u.id, 'van')).map((u) => u.id), ['boxes']);
+  assert.equal(buy(rich, 'gps', 'van'), rich);
+  assert.deepEqual(buy(rich, 'boxes', 'van').upgrades, { all: { boxes: 1 } });
+  assert.ok(canBuy({ ...rich, fleet: ['van'] }, 'gps', 'van'));
+  // prices end in 0 or 5, and the larger the car, the more they are
+  const cost = (id: VehicleId) => UPGRADES.filter((u) => !u.all).map((u) => u.prices.map((_, i) => priceOf({ ...NOTHING, upgrades: only(id, { [u.id]: i }) }, u.id, id)!)).flat();
+  const sums = IDS.map((id) => cost(id).reduce((a, b) => a + b));
+  console.log(IDS.map((id, i) => `${id}: ${cost(id).join(', ')} = €${sums[i]}`).join('\n'));
+  for (const id of IDS) for (const c of cost(id)) assert.ok(c > 0 && c % 5 === 0);
+  assert.deepEqual(sums, [...sums].sort((a, b) => a - b));
+});
+
+test('two cars are free to choose, and the others have to be bought once', () => {
   let p = { ...NOTHING, savings: 300 };
-  assert.deepEqual(IDS.filter((id) => mayDrive(p, id)), ['city', 'hatch', 'estate']);
-  assert.equal(drive(p, 'estate').vehicle, 'estate');
+  assert.deepEqual(IDS.filter((id) => mayDrive(p, id)), ['city', 'hatch']);
+  assert.equal(drive(p, 'estate'), p);
+  assert.equal(drive(buyCar(drive(buyCar(p, 'estate'), 'hatch'), 'van'), 'estate').vehicle, 'estate', 'and it stays');
+  assert.ok(VEHICLES.estate.price < VEHICLES.van.price && VEHICLES.van.price < VEHICLES.bigVan.price);
   assert.equal(drive(p, 'van'), p, 'not without buying it');
-  assert.equal(buyVan(p, 'bigVan'), p, 'nothing happens without the money');
-  assert.equal(buyVan(p, 'city'), p);
-  p = buyVan(p, 'van');
-  assert.deepEqual([p.savings, p.vehicle, p.vans], [300 - VEHICLES.van.price, 'van', ['van']]);
-  assert.equal(canBuyVan({ ...p, savings: 9999 }, 'van'), false, 'one is enough');
+  assert.equal(buyCar(p, 'bigVan'), p, 'nothing happens without the money');
+  assert.equal(buyCar(p, 'city'), p);
+  p = buyCar(p, 'van');
+  assert.deepEqual([p.savings, p.vehicle, p.fleet], [300 - VEHICLES.van.price, 'van', ['van']]);
+  assert.equal(canBuyCar({ ...p, savings: 9999 }, 'van'), false, 'one is enough');
   p = drive(p, 'city');
   assert.equal(drive(p, 'van').vehicle, 'van', 'it stays in the garage');
-  assert.deepEqual([NOTHING.vehicle, NOTHING.vans], ['hatch', []]);
-  assert.equal(canBuyAny({ ...NOTHING, savings: 59 }), false);
-  assert.equal(canBuyAny({ ...NOTHING, upgrades: readOwned('all'), savings: 280 }), true);
-  assert.equal(canBuyAny({ ...NOTHING, upgrades: readOwned('all'), vans: ['van', 'bigVan'], savings: 9999 }), false);
+  assert.deepEqual([NOTHING.vehicle, NOTHING.fleet], ['hatch', []]);
+  assert.deepEqual([49, 50].map((savings) => canBuyAny({ ...NOTHING, savings })), [false, true]);
+  const upgrades = only('hatch', readOwned('all')), fleet: VehicleId[] = ['estate', 'van', 'bigVan'];
+  assert.deepEqual([179, 180].map((savings) => canBuyAny({ ...NOTHING, upgrades, savings })), [false, true]);
+  assert.equal(canBuyAny({ ...NOTHING, upgrades, fleet, savings: 9999 }), false, 'the menu says nothing about cars that stand still');
+  assert.equal(canBuyAny({ ...NOTHING, upgrades, fleet, vehicle: 'van', savings: 9999 }), true);
 });
 
 test('what was bought works in every car and van', () => {
@@ -50,10 +78,13 @@ test('what was bought works in every car and van', () => {
 });
 
 test('upgrades are saved, and levels that do not exist are not read', () => {
-  const p = { ...NOTHING, days: 4, savings: 12.5, upgrades: { gps: 1, tyres: 2 } };
+  const p = { ...NOTHING, days: 4, savings: 12.5, upgrades: { all: { boxes: 1 }, hatch: { gps: 1, tyres: 2 }, van: { rack: 1 } } };
   assert.deepEqual(readProgress(writeProgress(p)), p);
   assert.deepEqual(readProgress('{"version":1,"days":2}').upgrades, {}, 'saved before there was a workshop');
-  assert.deepEqual(readProgress('{"version":1,"upgrades":{"gps":7,"boxes":-1,"tyres":"x","engine":1.5,"wings":1}}').upgrades, { gps: 1, engine: 1 });
+  const read = (upgrades: string) => readProgress(`{"version":2,"upgrades":${upgrades}}`).upgrades;
+  assert.deepEqual(read('{"hatch":{"gps":7,"tyres":"x","engine":1.5,"wings":1},"all":{"boxes":-1},"rocket":{"gps":1}}'), { hatch: { gps: 1, engine: 1 } });
+  assert.deepEqual(read('{"hatch":{"boxes":2},"all":{"gps":1,"boxes":1},"city":null,"van":7}'), { all: { boxes: 1 } }, 'each only where it belongs');
+  for (const odd of ['null', '7', '"gps"', '[1]', '{"gps":1}']) assert.deepEqual(read(odd), {}, odd);
   assert.deepEqual(readOwned('all'), Object.fromEntries(UPGRADES.map((u) => [u.id, u.prices.length])));
   assert.deepEqual(readOwned('gps,tyres1,engine'), { gps: 1, tyres: 1, engine: 2 });
   assert.deepEqual(readOwned('none'), {});
@@ -86,6 +117,17 @@ test('the car gets better, but stays the same small car', () => {
   assert.ok(all.top > now.top + 5 && all.top < now.top * 1.1);
   assert.deepEqual(measure({ gps: 1, boxes: 2, rack: 1 }), now, 'the others do not change how it drives');
   assert.deepEqual([STANDARD.care, STANDARD.room, STANDARD.gps], [1, 0, false]);
+});
+
+test('a game from the time when all cars shared their upgrades goes on', () => {
+  const old = (rest: object) => readProgress(JSON.stringify({ version: 1, days: 9, savings: 40, best: 90, upgrades: { gps: 1, boxes: 2, engine: 1 }, regulars: {}, vehicle: 'hatch', vans: [], paint: { van: 'blue' }, ...rest }));
+  const pick = ({ upgrades, vehicle, fleet }: ReturnType<typeof old>) => [upgrades, vehicle, fleet];
+  assert.deepEqual(pick(old({})), [{ all: { boxes: 2 }, hatch: { gps: 1, engine: 1 } }, 'hatch', []]);
+  assert.deepEqual(pick(old({ vehicle: 'van', vans: ['van'] })), [{ all: { boxes: 2 }, van: { gps: 1, engine: 1 } }, 'van', ['van']], 'in the one that the player drove');
+  assert.deepEqual(pick(old({ vehicle: 'estate', vans: ['bigVan'] })), [{ all: { boxes: 2 }, estate: { gps: 1, engine: 1 } }, 'estate', ['estate', 'bigVan']], 'nobody has to get out of the estate');
+  const p = old({ vehicle: 'estate' });
+  assert.deepEqual([p.days, p.savings, p.best, p.paint], [9, 40, 90, { van: 'blue' }]);
+  assert.deepEqual(readProgress(writeProgress(p)), p, 'and is saved in the new way');
 });
 
 test('each car and van drives in its own way', () => {

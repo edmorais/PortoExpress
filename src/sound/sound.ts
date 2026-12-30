@@ -2,6 +2,7 @@
 import { easyRpm, Gearbox } from './gearbox.ts';
 import type { TuneName } from './music.ts';
 import { BANDS, type Sample, type SoundName } from './recipes.ts';
+import type { Make } from '../city/breakable.ts';
 import type { Time } from '../city/day.ts';
 import type { Bell, Surroundings } from './surroundings.ts';
 
@@ -18,6 +19,8 @@ export interface Moment {
   throttle: number; brake: number; handbrake: boolean; horn: boolean;
   /** The hardest hit since the last time, in m/s, what it was, and whether the car touches something. */
   impact: number; struck: Struck; touching: boolean;
+  /** What has just been knocked over. */
+  broke: readonly Make[];
   others: readonly Other[];
   /** Trams nearby, and the bells that ring now. */
   trams: readonly { x: number; z: number; speed: number }[];
@@ -185,6 +188,23 @@ export class Sound {
     // crashes, and rubbing along a wall
     this.rub += ((m.touching && v > 1 ? clamp(v / 9) : 0) - this.rub) * (1 - Math.exp(-dt / 0.06));
     L.scrape.gain.turn(LOUD.scrape * this.rub, now); L.scrape.rate.turn(0.75 + 0.5 * clamp(v / 20), now);
+    const heavy = (make: Make) => make === 'lamp' || make === 'sign', light = m.broke.filter((make) => !heavy(make));
+    if (light.length) { // all the furniture at once: the more of it, the louder
+      const cart = light.includes('cart'), loud = LOUD.hit * (cart ? 0.85 : Math.min(0.8, 0.34 + 0.12 * light.length));
+      this.once('clatter', this.road, loud, 0, 0.88 + 0.28 * this.random());
+      if (cart) this.once('crash', this.road, loud * 0.75, 0, 1.2);
+      else if (light.includes('table')) this.once('thud', this.road, loud * 0.6, 0, 1.25);
+      this.once('clatter', this.road, loud * 0.45, 0, 1.15 + 0.3 * this.random(), 0.4 + 0.25 * this.random()); // it comes down again
+      this.lastHit = { at: now, hard: Math.max(m.impact, 4) };
+    }
+    for (const make of m.broke) {
+      if (!heavy(make)) continue;
+      const small = make === 'sign', rate = (small ? 1.55 : 0.95) + 0.12 * this.random(), loud = LOUD.hit * (small ? 0.55 : 0.85);
+      this.once('clang', this.road, loud, 0, rate);
+      this.once(small ? 'bump' : 'crash', this.road, loud * 0.7, 0, small ? 1.3 : 1.12);
+      this.once('clang', this.road, loud * 0.4, 0, rate * 1.2, 0.55 + 0.3 * this.random()); // it comes down again
+      this.lastHit = { at: now, hard: Math.max(m.impact, 5) };
+    }
     if (m.impact > 1.2 && (now - this.lastHit.at > 0.3 || m.impact > this.lastHit.hard * 1.5)) {
       this.lastHit = { at: now, hard: m.impact };
       const loud = LOUD.hit * clamp(0.18 + m.impact / 13), rate = 0.92 + 0.16 * this.random();

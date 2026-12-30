@@ -7,6 +7,8 @@
 /** Heights of the joints, and the length of the thigh and of the shin. */
 export const HIP = 0.84, KNEE = 0.46, ANKLE = 0.08;
 const BONE = HIP - KNEE;
+/** How high the hips are on a chair. */
+const SEAT = 0.53;
 /** Where a shoe ends, before and behind the ankle. Forward is -z. */
 export const TOE = -0.18, HEEL = 0.09;
 /** Below this speed people take smaller steps instead of slower ones. The longest way a foot stays behind on the ground. */
@@ -75,4 +77,10 @@ export function pose(stride: number, speed: number, out: { [i: number]: number }
   }
   out[at + 3] = hips - HIP;
   out[at + 7] = -Math.min(0.85, 0.3 * v) * Math.cos(stride * 2 * Math.PI);
+}
+
+/** Bends the legs of a pose for somebody who has sat down this far, 0 to 1: thighs forward, shins straight down, and hips as low as a chair. */
+export function seated(share: number, out: { [i: number]: number }, at = 0) {
+  for (const o of [at, at + 4]) { out[o] = mix(out[o], 1.5, share); out[o + 1] = mix(out[o + 1], 1.5, share); out[o + 2] *= 1 - share; }
+  out[at + 3] = mix(out[at + 3], SEAT - HIP, share);
 }

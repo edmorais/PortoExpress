@@ -1,6 +1,6 @@
 # Porto Delivery Ace: game plan
 
-Status, 29 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. The bridges over the Douro are approved too. The final hatchback is built. After seeing it, Eduardo asked for two more cars to choose from and for vans to buy. Those are built too, and Eduardo moved on after seeing them. They were the last part of stage 6. Stage 7, the release, is stopped for now at Eduardo's request. Eduardo chose the final title, Porto Delivery Ace, and asked for a title screen, a garage and a credits page. All of them are built, with the lettering that Eduardo chose. Since then the map gets finer: streets fit between the houses, wide ones have all their lanes, and the trees of Porto stand where they really do. The last rounds opened the streets up to Serra do Pilar, added six landmarks, closed the tracks of the metro to cars, and gave wide streets one width from junction to junction. These are for Eduardo to judge. The title screen and the garage have music, made from a theme by Eduardo, who approved both pieces.
+Status, 30 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. The bridges over the Douro are approved too. The final hatchback is built. After seeing it, Eduardo asked for two more cars to choose from and for vans to buy. Those are built too, and Eduardo moved on after seeing them. They were the last part of stage 6. Stage 7, the release, is stopped for now at Eduardo's request. Eduardo chose the final title, Porto Delivery Ace, and asked for a title screen, a garage and a credits page. All of them are built, with the lettering that Eduardo chose. Since then the map gets finer: streets fit between the houses, wide ones have all their lanes, and the trees of Porto stand where they really do. The last rounds opened the streets up to Serra do Pilar, added six landmarks, and gave wide streets one width from junction to junction. Barriers along the metro were tried and taken away again, because they made driving annoying. What comes next is under “Next: a livelier game”. These are for Eduardo to judge. The title screen and the garage have music, made from a theme by Eduardo, who approved both pieces.
 
 ## The game
 
@@ -21,7 +21,7 @@ You drive a small 1990s-style car, and later perhaps a van, around the real stre
 | Branding | None anywhere: no clubs, wine houses, shops or car makers |
 | Streets | Real names and one-way directions from OpenStreetMap |
 | Driving | Arcade, with weight. The car handles more heavily when loaded |
-| Vehicles | Three original cars in a 1990s style to choose from at the start, and two vans to buy. None copies a real model |
+| Vehicles | Two original cars in a 1990s style to choose from at the start, and an estate and two vans to buy. None copies a real model |
 | Camera | Four views on one button: behind the car, further back, from above the houses, and from the bonnet |
 | Street life | Moving traffic and pedestrians. Pedestrians always dodge the car |
 | Traffic rules | None enforced. Oncoming traffic is the only risk |
@@ -128,7 +128,7 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 - **Night:** some windows and shops light up. Street lamps and headlights are pools of light painted on the ground, not real lights. Lamps stand on the sidewalk or hang on a wall, never on the asphalt or on the strip between the two directions of a road (`src/city/lampPosts.ts`).
 - **Ink lines:** drawn along the edges of everything within about 170 m (`src/ink.ts`). In the narrow streets of the centre they add very little flicker. Roads and pavements get lines at real steps only, not at the seams of a few centimetres between their pieces. Cracks of one pixel, for example on the river, get none. Weak computers do without them, because there they cost 3 to 6 ms.
 - **Speed:** weak computers redraw the picture of the lamplight only every second frame.
-- **Lamp posts are solid:** about 27,100 of them stop the car like a wall does, and damage the package. The narrowest street beside a post is 3.2 m wide, and none stands in the way of traffic or a delivery stop. The 1,250 lamps that hang on walls are in nobody's way. Bumping into a post does not bend it or put it out.
+- **Lamp posts are solid:** about 27,100 of them stop the car like a wall does, and damage the package. The narrowest street beside a post is 3.2 m wide, and none stands in the way of traffic or a delivery stop. The 1,250 lamps that hang on walls are in nobody's way. Bumping into a post does not bend it or put it out. Since 29 December 2026 a car that is fast enough knocks it over, see "Things that break".
 
 **The moving day (made, `src/city/day.ts`; Eduardo finds it great)**
 
@@ -205,15 +205,19 @@ Several packages at once, upgrades including the GPS, saved progress, free roam,
 
 | Upgrade | Price | What it does |
 |---|---|---|
-| GPS | €90 | Draws a route to the chosen package on both maps, and a new one after a wrong turn |
-| Padded boxes | €60, then €140 | A crash does 35% less damage, then 60% less |
-| Better tyres and brakes | €110, then €220 | At the second level the car stops from 50 km/h in 5.8 m, not 7.1, and turns tighter |
-| Tuned engine | €130, then €260 | At the second level it reaches 50 km/h in 1.5 s, not 2.1. The top speed goes from 146 to 156 km/h |
-| Roof rack | €240 | One more package in every round, 75 to 240 m from another one. The boxes can be seen on the roof |
+| Padded boxes, for every car | €60, then €140 | A crash does 35% less damage, then 60% less |
+| GPS | €50 | Draws a route to the chosen package on both maps, and a new one after a wrong turn |
+| Better tyres and brakes | €70, then €140 | At the second level the car stops from 50 km/h in 5.8 m, not 7.1, and turns tighter |
+| Tuned engine | €80, then €160 | At the second level it reaches 50 km/h in 1.5 s, not 2.1. The top speed goes from 146 to 156 km/h |
+| Roof rack | €150 | One more package in every round, 75 to 240 m from another one. The boxes can be seen on the roof |
 
-The figures are for the hatchback. Upgrades fit every car and van, and stay when the player changes.
+The figures are for the hatchback.
 
-- **How long it takes:** all upgrades together cost €1,250, without the vans. With the boss's bonuses and the regular customers, that is about 15 days of work at typical speeds, and 22 for a slow driver. The first upgrade is possible after one or two days.
+- **Every car and van has its own upgrades,** as Eduardo asked. Only the padded boxes work in all of them, and they come first on the list. The larger the car, the more its parts cost: €520 for everything in the city car, €650 in the hatchback, €715 in the estate, €780 in the small van and €910 in the large one.
+- **In the garage** the list belongs to the car on the turntable. For one that is still for sale the prices can be seen, but only the boxes can be bought. “Upgrade ready” in the menu counts what the player's current car can get, and cars that the savings are enough for.
+- **Games saved before this change go on:** what was bought stays in the car that the player drove last, and the boxes work everywhere. Whoever drove the estate when it was free keeps it.
+
+- **How long it takes (estimate):** everything for the hatchback costs €850 with the boxes. At the €84 a day of an earlier model, with the boss's bonuses and the regular customers, that is about 10 days of work. A large van with everything in it is another €1,470. All five cars with everything cost €4,795, which is nearly two months of work, for those who want it all. The first upgrade is possible after one or two days.
 - **What the rack is worth:** in the model of the third day, at typical speeds, the best order earns about €91 with it and €69 without. With a package as far away as the others it was worth almost nothing, because the drive took too long.
 - **The GPS chooses streets, not the order.** Which package comes next is still up to the player.
 - **Checks:** buying, saving and old saves, how the car drives, the GPS on 35 trips with wrong turns, and that the fastest car cannot break out at any of the 162 road ends. The computer also played whole days with everything fitted, with and without traffic. On built-in Intel graphics the route costs less than 1 ms per frame.
@@ -321,13 +325,13 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 **The cars and vans (`src/car/vehicles.ts`, `shapes.ts` and `shell.ts`)**
 
-- **Three cars to choose from,** all free. The player chooses in the garage and can change between shifts. The two vans are sold there too.
+- **Two cars to choose from,** both free. The player chooses in the garage and can change between shifts. The estate and the two vans are sold there too.
 
 | | Price | Packages per round | 0 to 50 km/h | Top speed | Turning circle | What it is like |
 |---|---|---|---|---|---|---|
 | City car | free | up to 3 | 2.0 s | 129 km/h | 5.2 m | Short and nimble. Packages feel every bump |
 | Hatchback | free | up to 3 | 2.1 s | 146 km/h | 6.7 m | A bit of everything. The game starts with it |
-| Estate | free | up to 3 | 2.3 s | 150 km/h | 7.4 m | Long and calm. Packages suffer less |
+| Estate | €180 | up to 3 | 2.3 s | 150 km/h | 7.4 m | Long and calm. Packages suffer less |
 | Small van | €280 | up to 4 | 2.5 s | 134 km/h | 7.0 m | One more package, and weight matters less |
 | Large van | €560 | up to 5 | 2.8 s | 124 km/h | 7.9 m | Two more packages. Wide in the old streets |
 
@@ -356,7 +360,7 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 - **The way through:** title screen, garage, then a shift or a free drive. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
 - **Title screen (`src/ui/titleView.ts`):** the player's own car stands on the riverside of Gaia at dusk, with the Dom Luís I bridge and Ribeira behind it. It is the real city of the game, with people walking by. The credit for the map and the heights is here.
-- **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours, buys vans and upgrades, and starts the day.
+- **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours, buys cars, vans and upgrades, and starts the day.
 - **Credits:** a page of its own, with the full notice for the map and the heights.
 - **Settings:** from the title screen and the pause menu. The difficulty, which is how much traffic there is, the volume, the player's own engine, and the graphics: automatic, or one of four levels that then stays. The picture behind the panel shows the change at once. The graphics do not change the traffic, only how many people walk around.
 - **Keys and gamepad:** all menus work without a mouse. The arrows go to the nearest button in that direction (`src/ui/steps.ts`), and going back returns to the button you came from.
@@ -409,7 +413,7 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **Where trams run:** the metro wherever it is above the ground, and the three lines of old trams: 1 by the river to Foz, 18 up to Carmo and 22 around the centre to Batalha. That is about 43 km of track, counted in both directions, from OpenStreetMap (`data/porto-rails.json`).
 - **What was built (`tools/tram_tracks.py`):** rails in grass, stone, gravel or cobbles, platforms with shelters, masts and wires. The metro has its own bridge over the ring road, an underpass, and cuttings where its long tunnels begin. Tracks move along with the streets that were straightened before. Two station halls and a kiosk of the map stood right across the tracks. They are gone, and the stations have platforms with shelters instead.
 - **Left out:** the metro below the ground. North of the upper deck of Luís I the trams turn back, because the street above their tunnel has to stay open for cars. Short tunnels below a single street are left out too, so there the trams cross the street.
-- **No cars on the metro (`tools/track-kerbs.ts`):** where the metro has a strip of its own, a low kerb on both sides stops the car, with red and white bars between the rails wherever a street crosses. People have gaps to walk through at the crossings. The player may drive on all tracks of the old trams, also where they have a strip of their own beside the river. Eduardo asked for this after a round in which kerbs closed them. The upper deck of Luís I is closed to cars, as it is in reality, with bollards and no-entry signs at both ends (`closed` in `data/map-limit.json`).
+- **Open to the car:** the player may drive on all tracks, of the metro and of the old trams, also where they have a strip of their own. For a while kerbs and bars kept cars off the metro, but Eduardo found them annoying, so they are gone. The other cars still keep off the metro: they follow the streets, and only cross its rails where a street does. Only the upper deck of Luís I is closed to cars, as it is in reality, with bollards and no-entry signs at both ends (`closed` in `data/map-limit.json`).
 - **How trams drive (`src/traffic/trams.ts`):** 39 of them are always on their way, also where nobody looks. They stop at every stop, change cabs at the end of a line, and wait for each other where there is only one track. In an hour the longest of these waits is about three minutes, on line 1.
 - **Who goes first:** trams do. Cars wait in front of the tracks, and only cross when there is room behind them. A tram brakes and rings its bell for a car on the rails. If it is stuck for some seconds, it lets the cars out first. If it stands nose to nose with a car that cannot get out, it backs up 2.5 m, as long as nobody is behind it. If that was not enough, it backs up further the next time, up to 10 m. Trams cannot be pushed away, so hitting one hurts the package.
 - **Buses:** one in about 14 vehicles on the streets that have bus lines in reality (`data/porto-buses.json`). They stay on those streets, stop at the 1,624 bus stops in the game, and wait for people to get on. They are also the longest thing in the traffic, so they need wide bends.
@@ -420,13 +424,13 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **What that changed:** in 16 fresh trials of four minutes in Massarelos, 1.5% of the cars stood still for 25 seconds or more, instead of 6.2%, and 5.5% in the worst trial, instead of 19.4%. No tram waited for a minute. Brito Capelo flows better too. On the avenue in Gaia a few more cars wait at junctions: 59% move, instead of 63%. By the river in Massarelos, heavy traffic is still slow, and now and then a tram waits longer than a minute.
 - **Checked by a test:** `tests/traffic.test.ts` puts cars in rings of 5 and 18, and looks whether somebody gets out.
 - **Left as it is:** in a few places a tram climbs more steeply than a real one could, because its track lies on the ground beside a steep street.
-- **Checked by a test:** `tests/trams.test.ts` looks at every metre of the tracks, lets all trams run for an hour, mixes them with heavy traffic at seven places, and drives the player's car into them from all sides. `tests/trackKerbs.test.ts` drives the car at the kerbs along the metro, and onto the tracks of the old trams.
+- **Checked by a test:** `tests/trams.test.ts` looks at every metre of the tracks, lets all trams run for an hour, mixes them with heavy traffic at seven places, and drives the player's car into them from all sides. `tests/openTracks.test.ts` drives the car onto the tracks everywhere, tries to get onto the upper deck of Luís I from all streets and tracks near its ends, and watches the other cars all along the metro.
 
 **Traffic signs**
 
 - **Which ones (`tools/signs.ts`):** stop, give way, no entry, one-way street, pedestrian crossing, roundabout and speed limit, drawn like the Portuguese ones. Stop and give-way signs come from OpenStreetMap (`data/porto-signs.json`), and those of crossings stand beside the stripes. The others follow from the one-way streets, roundabouts and speed limits.
 - **Not too many:** about 2,300 in the whole city. Signs of the same kind keep far apart, and never more than a few stand in one place.
-- **Where they stand:** on the pavement at the right-hand side, facing the drivers, away from doors, lamp posts, bus stops and tracks. They are solid, like the lamp posts.
+- **Where they stand:** on the pavement at the right-hand side, facing the drivers, away from doors, lamp posts, bus stops and tracks. They are solid, like the lamp posts, and fall over at a lower speed.
 - **Checked by a test:** `tests/signs.test.ts` looks at every sign: on the ground, beside its street, turned the right way, and saying what is true for that street.
 - **Left out:** signs with words or numbers of roads.
 
@@ -483,6 +487,85 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 - **Below a roof:** in tunnels and under bridges the two higher views come down behind the car in time, and go up again when the whole way is open.
 - **Between houses:** the view from above moves further over the car when a house is in the way, and the others come closer.
 - **Checked by a test:** `tests/camera.test.ts` drives six routes with each view and looks at about 1,200 places in the old town. A wall or a ceiling never hides the car on the routes, and in 4 places at most in the old town.
+
+### Next: a livelier game
+Asked for by Eduardo on 29 December 2026.
+
+**Things that break: built**
+
+- **How it works** (`src/city/breakable.ts`): lamp posts, traffic signs, café tables and carts give way when the car is fast enough. Below that speed they stop it. Trees and walls never give way. Each kind of thing has one number for how sturdy it is.
+- **Speeds needed,** in km/h. The same energy breaks a thing, so a heavier car needs less speed:
+
+| | City car | Hatchback | Estate | Small van | Large van |
+|---|---|---|---|---|---|
+| Lamp post | 40 | 36 | 33 | 31 | 26 |
+| Cart | 26 | 23 | 21 | 20 | 17 |
+| Traffic sign | 22 | 20 | 18 | 17 | 14 |
+| Café table, parasol | 11 | 10 | 9 | 9 | 7 |
+| Chair | 5 | 5 | 4 | 4 | 3 |
+
+- **How they fall** (`src/city/wrecks.ts`): below about 47 km/h they topple forwards. Above it they are torn off and fly over the car. They roll down slopes, bounce off walls, and then lie in the street without being in the way. A broken lamp gives no light. Tables and chairs are light and fly earlier, carts only topple. At most 70 things lie around.
+- **Standing again:** after 45 seconds, when the player is 60 m away and does not see it. It happens at once beyond 430 m.
+- **Look and sound** (`src/city/debris.ts`): a yellow star like in a comic book, some sparks, and the clang of a hollow post, or the clatter of chairs and cups.
+- **What it costs:** the car loses a third of the speed that was needed. A lamp post also costs the packages up to 3% of their condition, and nearly nothing in the large van. A sign does them no harm. At the end of the shift there is a bill for the damage: €1 for a lamp post, €0.50 for a sign, a table or a parasol, and €3 for a cart. Chairs come free with the table. It is never more than €10 or a quarter of the day's money. Claude chose these numbers. Dona Odete has something to say about the first post or sign of the day, and about the first table or cart.
+- **Checked by a test:** `tests/breaking.test.ts` hits about 1,400 lamp posts and signs all over the city, from both sides, at 60 and at 13.5 km/h, and follows 812 of them until they lie still. None goes through a wall or ends up more than 24 m away. It also drives into 228 tables and carts at 45 km/h: all fall, and all 64 carts that it tries at 8 km/h stop the car.
+
+**Carts and café tables: built**
+
+- **Real cafés:** `data/porto-cafes.json` has 3,056 cafés, restaurants, bars and kiosks from OpenStreetMap, 380 of them with tables outside and 65 terraces. 1,650 tables stand at 710 of them: at the terraces, at the ones with tables outside, and at some of those where nobody has said. 319 got none, because there is no room. The names are not in the game.
+- **Carts are invented,** because the data has none: 93 with chestnuts, ice cream or flowers, on squares, in streets without cars and in parks near well-known places, and along the sea. They are at least 260 m apart.
+- **Enough space** (`tools/cafes.ts`): everything stands on nearly level ground, clear of doors, trees, posts, crossings and bus stops. At least 1.3 m of pavement stays free beside the asphalt, and nobody has to walk through a table.
+- **Guests:** somebody sits at more than half of the tables around the player, fewer at night. Each cart has somebody who sells, and often customers. Up to 50 guests come on top of the people who walk, fewer at the lighter graphics levels.
+- **They run away:** when the car comes for a table, everybody there gets up, half a second earlier than people on foot. The car never touches them. They come back if their table still stands. Otherwise they walk away.
+- **Checked by a test:** `tests/cafes.test.ts` checks the room around every table and cart, watches people walk among them, and drives at 121 of them at 7 to 120 km/h. 581 guests got up, and none was touched.
+
+**The horn: built**
+
+- **Cars in front** hear it up to 34 m away. About seven in ten make room: they move to the right as far as the kerb or the parked cars allow, slow down until the player has passed, and move back. Where a street has no room they drive faster instead. At bends and junctions they stay in their lane. Some of the others blow their horn back. Buses take no notice.
+- **Checked by a test:** `tests/horn.test.ts` follows cars at busy places all over the city. More than half moved over, by 1.8 m on average, without touching posts, walls or parked cars.
+
+**Nicer tunnels: built**
+
+- **Paint:** the walls of all 46 tunnels have pale tiles with a design in two colours: stripes, waves, zigzags, or blue and white azulejos. There are five pairs of colours, so tunnels near each other look different, and both tubes of one tunnel look the same. The Ribeira tunnel has the azulejos, Almadas blue waves, Antas blue and yellow zigzags, and Goelas de Pau teal waves. A beam in the colour of the tunnel lies over all 86 entrances.
+- **Lines:** a white line at both edges of the road, which goes on up the ramps, and one in the middle where traffic goes both ways. Motorways had their lines already.
+- **Lamps:** long lamps every 14 m, 438 in total, in two rows where the road is wide. Each throws a warm cone on the walls, the ceiling and the road. The player's car and the traffic get brighter as they pass below one.
+- **How it works:** `tools/tunnels.ts` runs last of all when the map is built and takes 5 seconds. It gives every point of a tunnel two numbers, how far along and how high above the road it is, and the game paints the designs from those (`src/city/tunnelPaint.ts`). So it needs no pictures, makes the map only 1.2 MB larger, and a view inside a tunnel takes less than 5 ms to draw.
+- **Metro tunnels** stay plain.
+- **Checked by a test:** `tests/tunnelPaint.test.ts` checks the 16,416 pieces of wall, the light at 1,369 places, the lines at both sides of the road, and the beam over every entrance.
+
+**Upgrades for each car, and the estate for sale: built**
+
+- The rules and prices are under “Upgrades” above. The estate costs €180. The boss has something to say about it, and new lines for the second and third car that gets the same upgrade.
+- **To judge while playing:** the prices, and whether the estate is worth its own. The computer earns about as much with it as with the hatchback. What the player pays for is that packages suffer a quarter less, and that weight matters less.
+- **A fault seen on the way:** a bus that stopped right behind the player hid the car, because the camera was then inside the bus or behind its roof. Fixed, see below.
+
+**Nothing hides the player's car: built**
+
+- **The rule (`src/traffic/inTheWay.ts`):** a bus, tram or van between the camera and the player's car is not drawn, and only its shadow stays on the road. It is still there: the car can hit it, and looking to the side shows it. It comes back when it is well out of the way, so that it does not flicker. This does not apply to the driver's view and the title screen.
+- **Ordinary cars** always stay, because the camera looks over them.
+- **Checked by a test:** `tests/inTheWay.test.ts` puts every kind of vehicle around each of the five cars, in three views, and measures on the real shapes how much of the player's car can be seen. It was also tried with real buses in the traffic.
+
+**Decided by Eduardo, still to build**
+
+- **More people in some places,** for example in Ribeira and around the Pólo Universitário.
+- **More landmarks:** the first one that Eduardo chose is the Silo Auto, the round car park on Rua das Carvalheiras. The map has its round shape, but painted like a block of flats. Claude proposes to make its ramp drivable, so that a package can go to the roof. More landmarks are proposed below.
+
+**Other landmarks, proposed by Claude (none chosen yet)**
+
+- **Downtown:** the Lello bookshop, the old prison (Cadeia da Relação), the rectorate with its square, Cinema Batalha, Rivoli, and Casa do Infante.
+- **On the slope to the river:** the Fernandina wall with the Guindais funicular beside it.
+- **Further out:** the church on Praça do Marquês, the church of Cedofeita, the Palace of Justice, the São João hospital, the Burgo tower, the planetarium, and in the east the Harmonia mill and the Military Museum.
+- **Out of reach today:** the cranes at Leixões and the wine quarter above Gaia lie behind the edge of the map, so they could only be seen from afar.
+
+**Gameplay proposed by Claude (none chosen yet)**
+
+1. **Tips for daring driving:** close passes, long slides and jumps build up a tip that counts when the package arrives. A crash loses it.
+2. **Special packages with a rule of their own:** a hot francesinha that cools down, a wedding cake that hates corners, a parcel that must not stop, a piano that needs a van.
+3. **A different day every day:** rain, river fog, a match at the stadium, roadworks, and the night of São João with crowds and paper balloons.
+4. **A rival courier** who wants the same package, and drives there through the same streets.
+5. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
+6. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
+7. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
 
 ### 7. Release
 Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.

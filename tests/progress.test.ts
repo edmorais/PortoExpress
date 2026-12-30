@@ -10,7 +10,7 @@ const shift = { left: -4, money: 42.5, results: [result(10, 1), result(-5, 1), r
 
 test('a finished shift adds a day, its money and its packages', () => {
   const one = afterShift(NOTHING, shift);
-  assert.deepEqual(one, { days: 1, savings: 42.5, best: 42.5, packages: 3, good: 1, upgrades: {}, regulars: {}, vehicle: 'hatch', vans: [], paint: {} });
+  assert.deepEqual(one, { days: 1, savings: 42.5, best: 42.5, packages: 3, good: 1, upgrades: {}, regulars: {}, vehicle: 'hatch', fleet: [], paint: {} });
   const two = afterShift(one, { ...shift, money: 20.1 });
   assert.deepEqual([two.days, two.savings, two.best, two.packages], [2, 62.6, 42.5, 6]);
   assert.deepEqual(NOTHING.days, 0, 'nothing is changed in place');
@@ -30,15 +30,19 @@ test('what is saved can be read again, and rubbish counts as nothing', () => {
   assert.deepEqual(readProgress('{"version":1,"days":-2,"savings":"x","best":1e999,"packages":2.7}'), { ...NOTHING, packages: 2 });
 });
 
-test('the chosen car and the vans are saved, and nobody gets a van for nothing', () => {
-  const p = { ...NOTHING, days: 3, vehicle: 'van' as const, vans: ['van' as const] };
+test('the chosen car and those that were bought are saved, and nobody gets one for nothing', () => {
+  const p = { ...NOTHING, days: 3, vehicle: 'van' as const, fleet: ['van' as const] };
   assert.deepEqual(readProgress(writeProgress(p)), p);
   assert.deepEqual(readProgress(writeProgress({ ...NOTHING, vehicle: 'city' })).vehicle, 'city');
-  const read = (words: string) => { const { vehicle, vans } = readProgress(`{"version":1,"days":2,${words}}`); return [vehicle, vans]; };
+  const read = (words: string, version = 2) => { const { vehicle, fleet } = readProgress(`{"version":${version},"days":2,${words}}`); return [vehicle, fleet]; };
   assert.deepEqual(read('"savings":5'), ['hatch', []], 'saved before there was a choice');
-  assert.deepEqual(read('"vehicle":"bigVan","vans":["van"]'), ['hatch', ['van']]);
-  assert.deepEqual(read('"vehicle":"rocket","vans":["rocket","city","bigVan","bigVan"]'), ['hatch', ['bigVan']]);
-  assert.deepEqual(read('"vehicle":"estate","vans":"van"'), ['estate', []]);
+  assert.deepEqual(read('"vehicle":"bigVan","fleet":["van"]'), ['hatch', ['van']]);
+  assert.deepEqual(read('"vehicle":"rocket","fleet":["rocket","city","bigVan","bigVan"]'), ['hatch', ['bigVan']]);
+  assert.deepEqual(read('"vehicle":"city","fleet":"van"'), ['city', []]);
+  assert.deepEqual(read('"vehicle":"estate","fleet":[]'), ['hatch', []], 'the estate has a price');
+  // before that, there was only a list of vans, and the estate was free
+  assert.deepEqual(read('"vehicle":"bigVan","vans":["van"]', 1), ['hatch', ['van']]);
+  assert.deepEqual(read('"vehicle":"estate","vans":"van"', 1), ['estate', ['estate']]);
 });
 
 test('every car and van keeps its own colour', () => {
@@ -48,7 +52,7 @@ test('every car and van keeps its own colour', () => {
   p = paint(p, 'hatch', 'red');
   assert.deepEqual(p.paint, { van: 'yellow' }, 'back to the colour from the factory');
   assert.deepEqual(NOTHING.paint, {}, 'nothing is changed in place');
-  for (const odd of ['"savings":5', '"paint":null', '"paint":"blue"', '"paint":["blue"]', '"paint":{"hatch":"plaid","rocket":"blue","city":7}']) assert.deepEqual(readProgress(`{"version":1,"days":2,${odd}}`).paint, {}, odd);
+  for (const odd of ['"savings":5', '"paint":null', '"paint":"blue"', '"paint":["blue"]', '"paint":{"hatch":"plaid","rocket":"blue","city":7}']) assert.deepEqual(readProgress(`{"version":2,"days":2,${odd}}`).paint, {}, odd);
   assert.equal(new Set(COLOUR_IDS.map((c) => inks(c).body)).size, COLOUR_IDS.length);
   for (const c of COLOUR_IDS) for (const hex of Object.values(inks(c))) assert.match(hex, /^#[0-9a-f]{6}$/);
 });

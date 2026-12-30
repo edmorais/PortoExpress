@@ -1,5 +1,7 @@
 import type { Text } from './en.ts';
 
+const many = (one: string, more: string) => (count: number) => `${count} ${count === 1 ? one : more}`;
+
 export const pt: Text = {
   locale: 'pt-PT',
   other: 'English',
@@ -58,6 +60,9 @@ export const pt: Text = {
   lastMinute: 'Falta um minuto para o fim do turno',
   overtime: 'Acabou o tempo. Entregue esta última!', overtimeSeveral: 'Acabou o tempo. Entregue o que ainda tem a bordo!',
   knock: (percent) => `Cuidado! Encomenda −${percent}`,
+  broke: { lamp: 'Candeeiro abaixo', sign: 'Sinal abaixo', table: 'Mesa virada', chair: 'Cadeira virada', parasol: 'Guarda-sol abaixo', cart: 'Carrinho virado' },
+  bill: 'Conta dos estragos',
+  broken: { lamp: many('candeeiro', 'candeeiros'), sign: many('sinal', 'sinais'), table: many('mesa', 'mesas'), chair: many('cadeira', 'cadeiras'), parasol: many('guarda-sol', 'guarda-sóis'), cart: many('carrinho', 'carrinhos') },
   stopHere: 'Pare dentro do anel',
   splash: 'Ao banho! De volta à estrada',
   edge: 'O mapa acaba aqui',
@@ -72,7 +77,7 @@ export const pt: Text = {
   savings: (money) => `Poupanças: ${money}`,
   tomorrow: ['A partir de amanhã leva duas encomendas de cada vez.', 'A partir de amanhã leva até três encomendas de cada vez.'],
   startsAt: (where) => `Amanhã começa ${where}.`,
-  reset: 'Recomeçar do dia 1', resetSure: 'Isto apaga as poupanças, as furgonetas, as melhorias e os clientes. Carregue outra vez para confirmar',
+  reset: 'Recomeçar do dia 1', resetSure: 'Isto apaga as poupanças, os carros, as melhorias e os clientes. Carregue outra vez para confirmar',
   request: 'Pedido do dia', requestDone: (bonus) => `cumprido! +${bonus}`,
   requests: { onTime: (done, many) => `${done} de ${many} a horas`, packages: (done, many) => `${done} de ${many} encomendas`, perfect: (done, many) => `${done} de ${many} sem um arranhão`, money: (done, many) => `${done} de ${many}` },
   customers: 'Clientes', customersHow: 'Se entregar a horas e em bom estado, contam mais e dão melhores gorjetas.',
@@ -90,12 +95,12 @@ export const pt: Text = {
   colours: {
     red: 'Vermelho', orange: 'Laranja', yellow: 'Amarelo', green: 'Verde', turquoise: 'Turquesa', blue: 'Azul', wine: 'Vinho do Porto', pink: 'Rosa', white: 'Branco', graphite: 'Grafite',
   },
-  upgradesTitle: 'Melhorias',
+  upgradesTitle: 'Melhorias', forAll: 'para todos os carros', notYet: (car) => `${car} · depois de comprar`,
   back: 'Voltar',
   buy: (price) => `Comprar por ${price}`, fitted: 'Instalado', level: (level, of) => `nível ${level} de ${of}`,
   upgrades: {
-    gps: { name: 'GPS', what: 'Mostra nos dois mapas um bom caminho até à encomenda escolhida.' },
     boxes: { name: 'Caixas almofadadas', what: 'As encomendas sofrem muito menos quando bate em alguma coisa.' },
+    gps: { name: 'GPS', what: 'Mostra nos dois mapas um bom caminho até à encomenda escolhida.' },
     tyres: { name: 'Pneus e travões melhores', what: 'O carro agarra-se melhor nas curvas e para mais depressa.' },
     engine: { name: 'Motor afinado', what: 'O carro arranca mais depressa, mesmo quando vai cheio.' },
     rack: { name: 'Barras de tejadilho', what: 'Espaço para mais uma encomenda em cada recolha, perto das outras.' },

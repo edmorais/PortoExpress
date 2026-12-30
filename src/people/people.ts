@@ -1,8 +1,11 @@
 /**
  * People on the pavements around the player. They walk along the streets, turn corners, wait at the kerb and cross, on the
  * stripes where there are some, stop for a chat, and always get out of the way of the player's car: they see where it is going, and jump aside in time.
+ * Others sit at the tables of cafés or stand at carts, and run when the car comes for them.
  */
 import type { Surface } from '../car/physics.ts';
+import { MAKES } from '../city/breakable.ts';
+import { isCart, type Cafes, type Seat } from '../city/cafes.ts';
 import type { Crossing } from '../city/crossings.ts';
 import type { WallMap } from '../city/walls.ts';
 import type { ParkedCar } from '../traffic/parked.ts';
@@ -13,8 +16,8 @@ import { dress, LOOKS } from './looks.ts';
 import type { Link, Place, Walks } from './walks.ts';
 
 /** walk: along the pavement. wait: at the kerb. cross: over the street. stand: looking around or chatting. flee: out of the
- *  way. shock: after that. home: back to the pavement. inside: jumped into a house. */
-export type State = 'walk' | 'wait' | 'cross' | 'stand' | 'flee' | 'shock' | 'home' | 'inside';
+ *  way. shock: after that. home: back to the pavement. inside: jumped into a house. guest: at a table or a cart. */
+export type State = 'guest' | 'walk' | 'wait' | 'cross' | 'stand' | 'flee' | 'shock' | 'home' | 'inside';
 /** The player's car. turn: how fast its direction changes. */
 export interface Driver extends Body { turn: number; horn: boolean }
 export interface Crowd { x: number; z: number; many: number }
@@ -35,6 +38,12 @@ const TRAM = 3.2;
 const LIVELY = [[5, 0.06], [1.8, 0.02], [0.35, 0.004]];
 /** How many of them come to the streets with cars at least, so that squares do not empty the pavements. */
 const PAVEMENTS = 0.4;
+/** How many tables somebody sits at, how many of the chairs there are taken, and how many people stand at a cart, as shares. */
+const TABLES = 0.68, CHAIRS = 0.72, CUSTOMERS = 0.55;
+/** Guests look this many seconds further ahead, and get up when the car will pass this close to the middle of their table. */
+const SOONER = 0.5, TABLE = 1.15;
+/** For those who have not walked anywhere yet. */
+const NOWHERE: Place = { edge: -1, side: 1, at: 0, x: 0, y: 0, z: 0, nx: 0, nz: 0, room: 0 };
 
 export class Person implements Body, Walker {
   x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0;
@@ -70,6 +79,8 @@ export class Person implements Body, Walker {
   fx = 0; fz = 0; safe = 0; rush = 0;
   /** A leap over the car: from how far away, and how much of it is left, 1 to 0. Only for the picture. */
   hx = 0; hz = 0; leap = 0;
+  /** Where they belong at a table or a cart, and how far they have sat down, 0 to 1. */
+  seat: Seat | null = null; sit = 0;
 
   constructor(from: Place, to: Place, way: number, share: number, pace: number, look: number) { this.from = from; this.to = to; this.way = way; this.share = share; this.pace = pace; this.look = look; this.size = dress(look).wide; }
   get speed() { return Math.hypot(this.vx, this.vz); }
@@ -94,6 +105,8 @@ export class People {
   /** How many at most, and how far away. */
   most = 80;
   reach = 110;
+  /** How many more sit at tables and stand at carts, at most. */
+  guests = 32;
   /** Less at night. */
   busy = 1;
   /** For the tests: how often the last resort was needed, and jumps into houses. */
@@ -107,22 +120,31 @@ export class People {
   private sums: number[] = [];
   private poolAt = { x: Infinity, z: 0, reach: 0 };
   private wanted = 0;
+  private cafes?: Cafes;
+  private wait = 0;
+  private turn = 0;
+  /** How much of the track those see who walk. */
+  private soon = 0;
   /** Where the car will be, every tenth of a second: x, z, and its direction. */
   private track: number[][] = [];
 
   /** crowds: places where more people are around. */
-  constructor(walks: Walks, surface: Surface, walls: WallMap, crowds: Crowd[], random: () => number) { this.walks = walks; this.surface = surface; this.walls = walls; this.crowds = crowds; this.random = random; }
+  constructor(walks: Walks, surface: Surface, walls: WallMap, crowds: Crowd[], random: () => number, cafes?: Cafes) { this.cafes = cafes; this.walks = walks; this.surface = surface; this.walls = walls; this.crowds = crowds; this.random = random; }
 
   /** seen: whether the player can see a place, so that nobody appears there. */
   step(dt: number, car: Driver, cars: readonly Vehicle[], parked: readonly ParkedCar[], seen: (x: number, y: number, z: number) => boolean) {
     if (dt <= 0) return;
     const { all } = this;
     this.gather(car);
+    let walkers = this.walkers;
     for (let i = all.length - 1; i >= 0; i--) {
-      const p = all[i], d = Math.hypot(p.x - car.x, p.z - car.z);
-      if (d > this.reach + 6 || (p.lost > 2 && (d > 45 || !seen(p.x, p.y, p.z))) || (i >= this.wanted + 6 && (d > this.reach - 2 || !seen(p.x, p.y, p.z)))) this.remove(i);
+      const p = all[i], d = Math.hypot(p.x - car.x, p.z - car.z), many = !p.seat && !p.waits && walkers > this.wanted + 6;
+      if (d <= this.reach + 6 && !(p.lost > 2 && (d > 45 || !seen(p.x, p.y, p.z))) && !(many && (d > this.reach - 2 || !seen(p.x, p.y, p.z)))) continue;
+      if (!p.seat) walkers--;
+      this.remove(i);
     }
-    for (let i = 0; i < 4 && all.length < this.wanted; i++) this.add(car, seen);
+    for (let i = 0; i < 4 && this.walkers < this.wanted; i++) this.add(car, seen);
+    if ((this.wait -= dt) <= 0) { this.wait = 0.25; this.invite(car, seen); }
     this.foresee(car);
     this.onRoad.length = this.atStripes.length = 0;
     for (const p of all) {
@@ -139,8 +161,46 @@ export class People {
     this.all.length = this.onRoad.length = this.atStripes.length = 0;
     this.poolAt.x = Infinity;
     this.gather(car);
-    for (let i = 0; i < this.wanted * 6 && this.all.length < this.wanted; i++) this.add(car, (x, _, z) => Math.hypot(x - car.x, z - car.z) < 5);
+    for (let i = 0; i < this.wanted * 6 && this.walkers < this.wanted; i++) this.add(car, (x, _, z) => Math.hypot(x - car.x, z - car.z) < 5);
+    for (const s of this.cafes?.all ?? []) for (const q of s.seats) q.taken = false;
+    this.invite(car, () => false, Infinity);
   }
+  private get walkers() { let n = 0; for (const p of this.all) if (!p.seat) n++; return n; }
+
+  /** Brings guests to the tables and carts around the player, the closest first. looks: how many places it may look at in one go, which takes time. */
+  private invite(car: Driver, seen: (x: number, y: number, z: number) => boolean, looks = 6) {
+    const { all, random, reach } = this, share = TABLES * Math.min(1, 0.3 + 0.7 * this.busy);
+    if (!this.cafes) return;
+    let here = all.length - this.walkers;
+    const near = this.cafes.within(car.x, car.z, reach).map((s) => ({ s, d: Math.hypot(s.x - car.x, s.z - car.z) })).filter(({ s, d }) => d < reach && Math.abs(s.y - car.y) < 25).sort((a, b) => a.d - b.d);
+    const open = near.map(({ s, d }) => {
+      const first = s.seats.reduce((a, b) => (b.luck < a.luck ? b : a)); // nobody lays a table for no one
+      const seats = s.luck > (isCart(s.kind) ? 0.35 + 0.65 * this.busy : share) ? [] : s.seats.filter((q) => !q.taken && (q.sells || (q.sits && q === first) || q.luck < (q.sits ? CHAIRS : CUSTOMERS)) && q.on.every((t) => !t.down));
+      return { s, d, seats, close: d < reach - FADE };
+    }).filter((o) => o.seats.length);
+    // nobody appears before the player's eyes. The places close by take turns
+    const every = Math.ceil(open.filter((o) => o.close).length / looks), turn = this.turn++;
+    let n = 0;
+    for (const { s, d, seats, close } of open) {
+      if (close && (n++ + turn) % every) continue;
+      if (here >= this.guests && !all.some((p) => p.state === 'guest' && Math.hypot(p.x - car.x, p.z - car.z) > d + 25)) return;
+      if (close && seen(s.x, s.y, s.z)) continue;
+      for (const q of seats) {
+        if (here >= this.guests) { // instead of the one who is furthest away
+          let i = -1, far = d + 25;
+          all.forEach((p, k) => { const away = Math.hypot(p.x - car.x, p.z - car.z); if (p.state === 'guest' && away > far) { far = away; i = k; } });
+          if (i < 0 || (far < reach - FADE && seen(all[i].x, all[i].y, all[i].z))) return;
+          this.remove(i); here--;
+        }
+        const p = new Person(NOWHERE, NOWHERE, 1, 0.3 + 0.6 * random(), 1.05 + 0.5 * random(), Math.floor(random() * LOOKS));
+        Object.assign(p, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, state: 'guest', seat: q, sit: q.sits ? 1 : 0, chatting: random() < 0.5, time: 5 * random(), stride: random() });
+        q.taken = true; here++;
+        all.push(p);
+      }
+    }
+  }
+  /** Somebody will not come back to their table. */
+  private leave(p: Person) { if (p.seat) { p.seat.taken = false; p.seat = null; } }
 
   /** Somebody who waits at this door for the player. Nobody if there is no pavement. */
   meet(look: number, x: number, y: number, z: number): Person | null {
@@ -164,6 +224,7 @@ export class People {
 
   private remove(i: number) {
     const [gone] = this.all.splice(i, 1);
+    this.leave(gone);
     for (const p of this.all) if (p.friend === gone) { p.friend = null; if (p.state === 'stand') p.time = 1 + 3 * this.random(); else this.settle(p); }
   }
 
@@ -216,7 +277,7 @@ export class People {
     p.yaw = Math.atan2(-(p.to.x - p.x), -(p.to.z - p.z));
     this.all.push(p);
     const kind = random();
-    if (kind < 0.3 && this.all.length < this.wanted) this.join(p, 1); // two who walk together
+    if (kind < 0.3 && this.walkers < this.wanted) this.join(p, 1); // two who walk together
     else if (kind < 0.42 && from.room > 0.4) { // a few who stand and talk
       p.state = 'stand'; p.time = 25 + 70 * random(); p.chatting = true; p.share = Math.max(p.share, 0.6);
       p.yaw = Math.atan2(-from.nz, from.nx);
@@ -296,6 +357,12 @@ export class People {
 
   /** Finds the way back after a jump. */
   private settle(p: Person) {
+    if (p.seat) { // back to the table, if it still stands
+      const { x, z, on } = p.seat;
+      if (p.lost < 2 && on.every((t) => !t.down) && this.free(p.x, p.z, x - p.x, z - p.z, p.y).far >= 1) { p.state = 'home'; p.best = Infinity; p.held = 0; p.lost++; return; }
+      this.leave(p);
+      p.lost = 0;
+    }
     const { walks } = this, at = { x: 0, z: 0 };
     let best: Place | null = null, least = 14;
     for (const e of walks.within(p.x - 12, p.z - 12, p.x + 12, p.z + 12)) for (const s of [-1, 1]) for (const q of walks.side(e, s)) {
@@ -328,10 +395,11 @@ export class People {
   // ---------------------------------------------------------------- getting out of the way
   private foresee(car: Driver) {
     const v = Math.hypot(car.vx, car.vz), long = car.horn ? WARNED : AHEAD, turn = Math.max(-1.5, Math.min(1.5, car.turn));
-    this.track.length = 0;
+    this.track.length = this.soon = 0;
     if (v < 0.6) return;
     let x = car.x, z = car.z, a = Math.atan2(-car.vx, -car.vz);
-    for (let t = 0; t <= long; t += TICK) {
+    for (let t = 0; t <= long + SOONER; t += TICK) {
+      if (t <= long) this.soon++;
       const dx = -Math.sin(a), dz = -Math.cos(a);
       this.track.push([x, z, dx, dz]);
       x += dx * v * TICK; z += dz * v * TICK; a += turn * TICK * Math.exp(-t);
@@ -341,12 +409,14 @@ export class People {
   /** Looks out for the car. */
   private watch(p: Person, car: Driver) {
     if (p.state === 'inside') return;
-    const v = Math.hypot(car.vx, car.vz), dx = p.x - car.x, dz = p.z - car.z, d = Math.hypot(dx, dz);
-    if (!this.track.length || d > 5 + v * (car.horn ? WARNED : AHEAD) || Math.abs(p.y - car.y) > 2.5) return;
+    const v = Math.hypot(car.vx, car.vz), dx = p.x - car.x, dz = p.z - car.z, d = Math.hypot(dx, dz), set = p.state === 'guest' ? p.seat!.set : null;
+    if (!this.track.length || d > 5 + v * ((car.horn ? WARNED : AHEAD) + (set ? SOONER : 0)) || Math.abs(p.y - car.y) > 2.5) return;
     const near = car.wide + ROOM, long = car.long + 0.5 + v * TICK;
-    for (let i = 0; i < this.track.length; i++) {
+    for (let i = 0; i < (set ? this.track.length : this.soon); i++) {
       const [x, z, ax, az] = this.track[i], rx = p.x - x, rz = p.z - z, along = rx * ax + rz * az, side = rx * -az + rz * ax;
-      if (Math.abs(along) > long || Math.abs(side) > near) continue;
+      // everybody at a table gets up when the car comes for it
+      const table = set && Math.abs((set.x - x) * ax + (set.z - z) * az) < long && Math.abs((set.x - x) * -az + (set.z - z) * ax) < car.wide + TABLE;
+      if ((Math.abs(along) > long || Math.abs(side) > near) && !table) continue;
       this.jump(p, -az, ax, side, near, Math.max(0.05, i * TICK), v);
       return;
     }
@@ -380,7 +450,7 @@ export class People {
   /** Jumps aside. (sx, sz): to the right of the car's way. side: how far to the right of it somebody is. */
   private jump(p: Person, sx: number, sz: number, side: number, near: number, soon: number, v: number) {
     const goes = p.state === 'flee' && Math.abs(side) < near * 0.8 ? Math.sign(p.fx * sx + p.fz * sz) || 1 : Math.sign(side) || (this.random() < 0.5 ? -1 : 1);
-    const need = (s: number) => near - side * s + 0.15, room = (s: number) => this.free(p.x, p.z, sx * s * (need(s) + SIZE), sz * s * (need(s) + SIZE), p.y);
+    const need = (s: number) => Math.max(p.seat ? 0.9 : 0, near - side * s) + 0.15, room = (s: number) => this.free(p.x, p.z, sx * s * (need(s) + SIZE), sz * s * (need(s) + SIZE), p.y);
     let s = goes;
     const here = room(s);
     if (here.far < 1) {
@@ -404,11 +474,12 @@ export class People {
     switch (p.state) {
       case 'walk': case 'cross': case 'home': {
         if (f) break;
-        const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 }), d = Math.hypot(t.x - p.x, t.z - p.z);
+        const t = this.next(p), d = Math.hypot(t.x - p.x, t.z - p.z);
         // nobody pushes against something for ever
         if (d < p.best - 0.12) { p.best = d; p.held = 0; } else p.held += dt;
         if (p.held > 3) { p.held = 0; p.best = Infinity; p.share = this.random(); if (p.state === 'walk') { p.way = -p.way; p.from = p.to; p.to = this.walks.next(p.from, p.way) ?? p.from; } else { this.settle(p); break; } }
-        if (d > (p.to.links ? 0.35 : 0.5)) break;
+        if (d > (p.seat ? 0.2 : p.to.links ? 0.35 : 0.5)) break;
+        if (p.seat) { p.state = 'guest'; p.time = 0; p.lost = 0; break; } // sits down again
         if (p.waits) { p.state = 'stand'; p.time = Infinity; p.lost = 0; break; } // back at the door
         if (p.state === 'walk') p.lost = 0;
         p.state = 'walk'; p.best = Infinity; p.held = 0;
@@ -420,6 +491,9 @@ export class People {
         else if (this.random() < 0.012) { p.state = 'stand'; p.time = 3 + 9 * this.random(); }
         break;
       }
+      case 'guest':
+        if (p.seat!.on.some((t) => t.down)) { p.state = 'shock'; p.time = 0.8 + 1.4 * this.random(); } else if (p.time > 5) { p.time = 0; p.chatting = this.random() < 0.55; }
+        break;
       case 'wait':
         if (f) break;
         if (p.time > 0.4 && p.link && this.mayCross(p, car, cars)) { p.state = 'cross'; p.time = 0; }
@@ -431,7 +505,7 @@ export class People {
         break;
       case 'flee':
         p.safe += dt;
-        if (p.safe > 0.3) { p.state = 'shock'; p.time = 0.8 + 1.4 * this.random(); }
+        if (p.safe > (p.seat ? 0.7 : 0.3)) { p.state = 'shock'; p.time = 0.8 + 1.4 * this.random(); }
         break;
       case 'shock':
         if (p.time < 0) this.settle(p);
@@ -445,6 +519,7 @@ export class People {
       if (Math.hypot(f.x - p.x, f.z - p.z) > 7 && p.state !== 'flee' && p.state !== 'inside') this.settle(p);
     }
     p.leap = Math.max(0, p.leap - dt / 0.4);
+    p.sit += ((p.state === 'guest' && p.seat!.sits ? 1 : 0) - p.sit) * (1 - Math.exp(-dt / (p.state === 'guest' ? 0.18 : 0.045)));
     p.fear += ((p.state === 'flee' ? 1 : p.state === 'shock' ? 0.45 : 0) - p.fear) * (1 - Math.exp(-dt / (p.state === 'flee' ? 0.06 : 0.35)));
   }
 
@@ -476,11 +551,24 @@ export class People {
     return v > 1 || reach(car.x, car.z) > 2.8;
   }
 
+  /** The point that somebody walks to now. */
+  private next(p: Person): { x: number; z: number } { return p.seat ?? this.walks.spot(p.to, p.share, { x: 0, z: 0 }); }
+
   private move(p: Person, dt: number, car: Driver, cars: readonly Vehicle[], parked: readonly ParkedCar[]) {
     if (p.state === 'inside') { p.vx = p.vz = 0; return; }
+    if (p.state === 'guest') {
+      const q = p.seat!, k = 1 - Math.exp(-dt / 0.15);
+      p.vx = p.vz = p.going = 0;
+      p.x += (q.x - p.x) * k; p.y += (q.y - p.y) * k; p.z += (q.z - p.z) * k;
+      let a = q.yaw - p.yaw; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; p.yaw += a * k;
+      const { x, z } = p;
+      this.out(p, car, true);
+      if (p.x !== x || p.z !== z) { p.state = 'shock'; p.time = 0.8 + 1.4 * this.random(); } // a slow car has pushed them off
+      return;
+    }
     let wx = 0, wz = 0, facing: number | null = null, quick = 0.18;
     const near = Math.hypot(p.x - car.x, p.z - car.z), f = p.friend;
-    if (p.state === 'flee') { const k = p.safe > 0.12 ? 0.4 : 1; wx = p.fx * p.rush * k; wz = p.fz * p.rush * k; quick = 0.05; }
+    if (p.state === 'flee') { const k = p.safe > 0.12 ? (p.seat ? 0.75 : 0.4) : 1; wx = p.fx * p.rush * k; wz = p.fz * p.rush * k; quick = 0.05; }
     else if (p.state === 'shock') { facing = Math.atan2(p.x - car.x, p.z - car.z); quick = 0.1; }
     else if (f && p.state !== 'home') {
       const t = this.beside(p, f), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz), v = Math.min(2.4, d * 2.2);
@@ -488,7 +576,7 @@ export class People {
       if (f.state === 'walk' || f.state === 'cross') { wx += f.vx; wz += f.vz; const l = Math.hypot(wx, wz); if (l > 2.6) { wx *= 2.6 / l; wz *= 2.6 / l; } }
       if (d < 0.35) facing = t.yaw ?? f.yaw;
     } else if (p.state === 'walk' || p.state === 'cross' || p.state === 'home') {
-      const t = this.walks.spot(p.to, p.share, { x: 0, z: 0 }), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1, v = p.pace * (p.state === 'cross' ? 1.25 : 1);
+      const t = this.next(p), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1, v = p.pace * (p.state === 'cross' ? 1.25 : 1);
       wx = (dx / d) * v; wz = (dz / d) * v;
     } else if (p.waits && p.state === 'stand') { facing = Math.atan2(p.x - car.x, p.z - car.z); p.chatting = near < 22; }
     else if (p.state === 'wait' && p.link) facing = Math.atan2(p.x - p.link.to.x, p.z - p.link.to.z);
@@ -533,7 +621,7 @@ export class People {
     if (facing !== null) { let a = facing - p.yaw; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; p.yaw += a * (1 - Math.exp(-dt / (p.state === 'flee' ? 0.05 : 0.14))); }
   }
 
-  /** Walks around others, lamp posts and cars that stand in the way. */
+  /** Walks around others, lamp posts, tables and cars that stand in the way. */
   private around(p: Person, wx: number, wz: number, car: Driver, cars: readonly Vehicle[], parked: readonly ParkedCar[]): [number, number] {
     const v = Math.hypot(wx, wz);
     let ax = 0, az = 0;
@@ -547,7 +635,10 @@ export class People {
       ax += ux * push + uz * side * k * v * 0.9 * Math.max(0, towards); az += uz * push - ux * side * k * v * 0.9 * Math.max(0, towards);
     };
     for (const o of this.all) if (o !== p && o.friend !== p && p.friend !== o && (!o.friend || o.friend !== p.friend) && Math.abs(o.x - p.x) < 1.3 && Math.abs(o.z - p.z) < 1.3 && o.state !== 'inside') avoid(p.x - o.x, p.z - o.z, 0.5);
-    this.walls.poles?.(p.x, p.z, 1.3, (x, z) => avoid(p.x - x, p.z - z, 0.4));
+    this.walls.poles?.(p.x, p.z, 1.6, (x, z, _bottom, _top, thing) => {
+      if (thing && p.seat?.set.things.includes(thing)) return; // their own table
+      avoid(p.x - x, p.z - z, thing ? MAKES[thing.make].thick + 0.3 : 0.4);
+    });
     const round = (c: Body) => {
       if (Math.abs(c.x - p.x) > c.long + 2.5 || Math.abs(c.z - p.z) > c.long + 2.5 || Math.abs(c.y - p.y) > 2) return;
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), rx = p.x - c.x, rz = p.z - c.z, back = Math.max(-c.long + c.wide, Math.min(c.long - c.wide, rx * s + rz * k));
