@@ -74,6 +74,23 @@ const LANDMARKS: [string, number, number, number, number, number][] = [
   ['feup laboratories', 3431, -1802, 86, 18.6, 1800],
   ['feup entrance', 3238, -1735, 53, 19.8, 1900],
   ['feup library', 3445, -1667, 67, 34.3, 1050],
+  ['silo auto', 2451, 1116, 14, 30, 350], // its stair tower: the rest is in silo.test.ts
+  ['old prison', 1704, 2004, 48, 23.0, 3750],
+  ['rectorate', 1720, 1797, 55, 19.2, 5150],
+  ['lello', 1802, 1752, 14, 15.8, 950],
+  ['rivoli', 2204, 1648, 44, 27.1, 1450],
+  ['batalha', 2464, 1910, 23, 16.7, 1300],
+  ['casa do infante', 1846, 2439, 34, 18.8, 2700],
+  ['fernandina wall', 2276, 2291, 107, 18.4, 3400],
+  ['funicular', 2280, 2342, 78, 17.9, 1600],
+  ['marques church', 2552, 135, 33, 44.8, 5800],
+  ['cedofeita church', 1225, 761, 15, 15.8, 2000],
+  ['palace of justice', 1539, 1938, 55, 26.7, 3750],
+  ['hospital sao joao', 2926, -2048, 140, 41.6, 12500],
+  ['burgo', -733, 287, 44, 70.2, 2850],
+  ['planetarium', -185, 1320, 43, 10.9, 1150],
+  ['harmonia mill', 5196, 2270, 37, 28.4, 12350],
+  ['military museum', 3456, 1886, 42, 16.9, 3200],
 ];
 
 /** Calls visit with the middle, the highest point and the code of all triangles of a mesh. */

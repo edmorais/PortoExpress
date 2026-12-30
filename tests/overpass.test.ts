@@ -52,7 +52,7 @@ for (let e = 0; e < count; e++) {
 interface Crossing { upper: number; lower: number; x: number; z: number; high: number; low: number }
 const crossings = new Map<string, Crossing>();
 for (const list of cells.values()) for (const e of list) for (const f of list) {
-  if (e >= f) continue;
+  if (e >= f || (roads.carPark(e) && roads.carPark(f))) continue; // the floors of the car park are in silo.test.ts
   const ids = [edges[e * 2], edges[e * 2 + 1], edges[f * 2], edges[f * 2 + 1]];
   if (new Set(ids).size < 4) continue;
   const [[ax, az], [bx, bz], [cx, cz], [dx, dz]] = ids.map(point);

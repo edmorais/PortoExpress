@@ -6,7 +6,7 @@ Game axes: x = east, z = south. h is the height above the ground, y the height a
 import heapq, json, math, os, zlib
 from collections import defaultdict
 import numpy as np
-import limits, more_buildings, motorways, street_lines, street_room, terraces
+import car_park, limits, more_buildings, motorways, street_lines, street_room, terraces
 from street_widths import fitting
 from terrain import ROUND, STEEPEST
 
@@ -337,7 +337,7 @@ class Network:
         project = projector(*origin)
         place = {k: project(*v) for k, v in data['nodes'].items()} | EXTRA_POINTS
         self.drawn, self.place = place.copy(), place   # where the points of the streets are in OpenStreetMap, and where they are moved to
-        data['ways'] = [w for w in data['ways'] if w['id'] not in LEFT_OUT | terraces.LEFT_OUT] + EXTRA_WAYS
+        data['ways'] = [w for w in data['ways'] if w['id'] not in LEFT_OUT | terraces.LEFT_OUT | car_park.LEFT_OUT] + EXTRA_WAYS
         indoors = more_buildings.indoors(data['ways'], data['nodes'])
         limits.Limit().add_turns(data['ways'], place)
         self.lines, self.tidied = motorways.tidy(data['ways'], place, DECKS)

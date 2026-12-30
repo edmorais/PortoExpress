@@ -122,7 +122,7 @@ test('guests sit at some of the tables, and somebody stands at most carts', () =
   let tables = 0, taken = 0, seats = 0, guests = 0, alone = 0, sellers = 0;
   for (let i = 0; i < cafes.all.length; i += 90) {
     const s = cafes.all[i], people = meet(s.x, s.z, s.y - 40, i), here = people.all.filter((p) => p.seat);
-    assert.equal(here.length, 0, 'nobody comes to a table far above or below'); // the car is on another level
+    assert.ok(here.every((p) => Math.abs(p.y - s.y + 40) < 26), 'nobody comes to a table far above or below'); // the car is on another level
     const real = meet(s.x, s.z, s.y, i), sitting = real.all.filter((p) => p.seat);
     assert.ok(sitting.length <= 40 && real.all.length - sitting.length <= 41);
     const sets = cafes.within(s.x, s.z, 40).filter((q) => !isCart(q.kind)), at = new Set(sitting.map((p) => p.seat!.set));
@@ -183,7 +183,7 @@ test('everybody at a table gets away from the car, and comes back if the table s
       for (const p of people.all) if (p.state !== 'inside') { if (hit(p, car)) late++; assert.ok(!hit(p, car), `hit somebody at ${speed} m/s, ${at(s)}, who was in the state ${p.state}`); if (p.state === 'flee' && guests.includes(p)) ran.add(p); }
     }
     drives++; fled += ran.size;
-    if (dt > 0.03 && n < 7) {
+    if (dt > 0.03 && n < 11) {
       // the car goes away and comes no more
       car.x += 60; car.z += 60; car.vx = car.vz = 0; car.y -= 1;
       for (let t = 0; t < 30; t += dt) people.step(dt, car, [], [], () => true);

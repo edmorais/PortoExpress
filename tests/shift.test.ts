@@ -12,7 +12,7 @@ const stops: Stop[] = [];
 for (let x = -2000; x <= 2000; x += 100) for (let z = -2000; z <= 2000; z += 100) stops.push({ x, z, doorX: x, doorZ: z, street: 'Rua', number: 1 });
 const world = (seed: number): World => ({
   stops, landmarks: [], random: seeded(seed),
-  plan: (a, b) => { const metres = Math.abs(a.x - b.x) + Math.abs(a.z - b.z); return { points: [[a.x, a.z], [b.x, b.z]], metres, seconds: metres / 8 }; },
+  plan: (a, b) => { const metres = Math.abs(a.x - b.x) + Math.abs(a.z - b.z); return { points: [[a.x, a.z], [b.x, b.z]], heights: [null, null], metres, seconds: metres / 8 }; },
 });
 const start = (seed = 1, day = 1) => new Shift(world(seed), { x: 0, z: 0 }, day);
 const far = { x: 9999, z: 9999, speed: 10 };

@@ -67,6 +67,10 @@ export interface Manifest {
   landmarks: { name: string; outline: number[] }[];
   /** Where motorways turn back at that line: x, z of their points. Only for the tests. */
   turns: [number, number][][];
+  /** The round car park whose ramps cars can drive up: tools/car_park.py. x, z: its middle. floor, roof: heights. places: x, y, z and direction of the cars parked inside. */
+  carPark?: { name: string; x: number; z: number; radius: number; floor: number; roof: number; places: [number, number, number, number][] };
+  /** The line of the funicular, from the river up: x, height of the rails and z of its points. From tools/landmarks_slope.py. */
+  funicular?: [number, number, number][];
   classes: string[];
   terrainGrid: number;
   /** The ground in the distance has its own grid, and uses every n-th point of it. */

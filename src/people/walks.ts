@@ -64,7 +64,7 @@ export class Walks {
   }
 
   /** Whether people walk along a road at all. */
-  open(e: number) { const r = this.roads; return e >= this.first || (r.kinds[e] < FAST && !r.covered[e] && !r.slipRoad(e)); }
+  open(e: number) { const r = this.roads; return e >= this.first || (r.kinds[e] < FAST && !r.covered[e] && !r.slipRoad(e) && !r.carPark(e)); }
 
   /** What sort of place for people only it is: see zones.ts. -1: a road. */
   zone(e: number) { return e < this.first ? -1 : this.zones!.kinds[e - this.first]; }

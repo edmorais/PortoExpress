@@ -13,7 +13,7 @@ let walls = 0, painted = 0;
 const PLACES = { Ribeira: [1960, 2420, 0, 150], Aliados: [2110, 1620, 0, 200], 'at 1.2 km': [2080, 1900, 1000, 1400], 'at 2.5 km': [2080, 1900, 2200, 2800], 'beyond 4 km': [2080, 1900, 4000, 1e5] };
 const old = new Map(Object.keys(PLACES).map((n) => [n, [0, 0]]));
 /** Landmarks that are old, and stand further out, where the houses around them are mostly new. Not all of them: see OLD in tools/landmarks.py. */
-const ANCIENT = ['lapa', 'bonfim', 'santa marinha', 'corpus christi', 'foz church', 'bom jesus church', 'quartel', 'biblioteca'];
+const ANCIENT = ['lapa', 'bonfim', 'santa marinha', 'corpus christi', 'foz church', 'bom jesus church', 'quartel', 'biblioteca', 'old prison', 'rectorate', 'cedofeita church', 'military museum'];
 const outlines = manifest.landmarks.filter((l) => ANCIENT.includes(l.name)).map((l) => l.outline);
 /** Painted wall area that touches one of them, and how much of it looks old. */
 const beside = [0, 0];

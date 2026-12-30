@@ -1,5 +1,6 @@
 """The landmarks of the city. Their models are in landmarks_centre.py, landmarks_baixa.py, landmarks_ribeira.py,
-landmarks_west.py, landmarks_east.py, landmarks_north.py, landmarks_gaia.py and landmarks_matosinhos.py.
+landmarks_west.py, landmarks_east.py, landmarks_north.py, landmarks_gaia.py, landmarks_matosinhos.py, landmarks_town.py,
+landmarks_slope.py and landmarks_further.py.
 
 Outlines and most heights are those of OpenStreetMap, given there in metres from the middle of each front (see Model in
 model_kit.py). Everything between them follows what the buildings look like, simplified to what one notices from a passing
@@ -12,19 +13,21 @@ end the models take the place of these blocks. Try them without the whole map: p
 import json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import landmarks_baixa, landmarks_centre, landmarks_east, landmarks_gaia, landmarks_matosinhos, landmarks_north, landmarks_ribeira, landmarks_west
+import car_park, landmarks_baixa, landmarks_centre, landmarks_east, landmarks_further, landmarks_gaia, landmarks_matosinhos
+import landmarks_north, landmarks_ribeira, landmarks_slope, landmarks_town, landmarks_west
 from model_kit import cut_up, grown
 
 
 LANDMARKS = (landmarks_centre.LANDMARKS + landmarks_baixa.LANDMARKS + landmarks_ribeira.LANDMARKS + landmarks_west.LANDMARKS +
-             landmarks_east.LANDMARKS + landmarks_north.LANDMARKS + landmarks_gaia.LANDMARKS + landmarks_matosinhos.LANDMARKS)
+             landmarks_east.LANDMARKS + landmarks_north.LANDMARKS + landmarks_gaia.LANDMARKS + landmarks_matosinhos.LANDMARKS + car_park.LANDMARKS +
+             landmarks_town.LANDMARKS + landmarks_slope.LANDMARKS + landmarks_further.LANDMARKS)
 
 
 # The old ones: what touches them looks old as well. New stations, stadiums, museums and markets may have new neighbours
 OLD = {'carmo', 'carmelitas', 'congregados', 'trindade', 'lapa', 'capela das almas', 'coliseu', 'clerigos', 'city hall', 'sao bento', 'cathedral', 'bolhao',
        'santo ildefonso', 'teatro', 'bonfim', 'campanha station', 'freixo palace', 'serra do pilar', 'serra do pilar long wing', 'santa marinha',
        'corpus christi', 'bom jesus church', 'palacio da bolsa', 'sao francisco', 'ferreira borges', 'alfandega', 'santo antonio', 'castelo do queijo',
-       'fort of foz', 'foz church'} | landmarks_north.OLD
+       'fort of foz', 'foz church'} | landmarks_north.OLD | landmarks_town.OLD | landmarks_slope.OLD | landmarks_further.OLD
 
 
 def old_outlines(models):

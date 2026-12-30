@@ -8,7 +8,10 @@ const key = (cx: number, cz: number) => cx * 4096 + cz;
 
 export interface RoadPoint { x: number; y: number; z: number; distance: number; edge: number; dx: number; dz: number }
 
-export interface Plan { points: [number, number][]; metres: number; seconds: number }
+/** heights: of the points that are in a car park, where the floors lie above each other. null: on a street. */
+export interface Plan { points: [number, number][]; heights: (number | null)[]; metres: number; seconds: number }
+/** y: the height, where it matters which floor of a car park it is. */
+export interface Place { x: number; z: number; y?: number }
 
 /** Typical speeds in m/s, used to pick sensible routes. */
 const SPEED: Record<string, number> = {
@@ -18,6 +21,8 @@ const SPEED: Record<string, number> = {
 /** Routes only go against the traffic if there is hardly another way: it counts as this many times the distance, on
  *  motorways and on streets. */
 const WRONG_WAY = 15, WRONG_STREET = 4;
+/** Up and down the ramps of a car park, in m/s. */
+const RAMP = 6;
 
 /** Goes smoothly from 0 to 1. */
 const ease = (v: number) => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
@@ -137,7 +142,10 @@ export class Roads {
   crowded(edge: number) { return (this.rows[edge] >> 2) & 3; }
   /** Whether buses use a street. */
   buses(edge: number) { return (this.rows[edge] & 16) > 0; }
-  typicalSpeed(edge: number) { return this.speed[this.kinds[edge]]; }
+  /** Whether it is a ramp or a floor of a car park, and whether there is a ceiling above it. */
+  carPark(edge: number) { return (this.rows[edge] & 32) > 0; }
+  indoors(edge: number) { return (this.rows[edge] & 64) > 0; }
+  typicalSpeed(edge: number) { return this.carPark(edge) ? RAMP : this.speed[this.kinds[edge]]; }
   /** Every piece of road that meets a node. */
   at(node: number) { return this.links.subarray(this.firstLink[node], this.firstLink[node + 1]); }
 
@@ -224,14 +232,14 @@ export class Roads {
   }
 
   /** Closest point on a road, preferring roads near height y. With connected set, only roads
-   *  you can reach the rest of the city from. */
+   *  you can reach the rest of the city from. Car parks are among them if there is a height, which tells their floors apart. */
   nearest(x: number, z: number, reach: number, connected = false, y?: number): RoadPoint | null {
     let best: RoadPoint | null = null, bestD = reach;
     for (let cx = Math.floor((x - reach) / CELL); cx <= Math.floor((x + reach) / CELL); cx++) {
       for (let cz = Math.floor((z - reach) / CELL); cz <= Math.floor((z + reach) / CELL); cz++) {
         for (const e of this.grid.get(key(cx, cz)) ?? []) {
           const a = this.edges[e * 2], b = this.edges[e * 2 + 1];
-          if (connected && (!this.main[a] || this.speed[this.kinds[e]] < 5)) continue;
+          if (connected && (!this.main[a] || (this.speed[this.kinds[e]] < 5 && !(y !== undefined && this.carPark(e))))) continue;
           const x0 = this.nodes[a * 3], z0 = this.nodes[a * 3 + 1];
           const raised = this.nodes[a * 3 + 2] !== 0 || this.nodes[b * 3 + 2] !== 0;
           const ex = this.nodes[b * 3] - x0, ez = this.nodes[b * 3 + 1] - z0, len2 = ex * ex + ez * ez;
@@ -266,22 +274,21 @@ export class Roads {
   }
 
   /** Quickest route as a list of points, or null. */
-  route(from: { x: number; z: number }, to: { x: number; z: number }): [number, number][] | null {
+  route(from: Place, to: Place): [number, number][] | null {
     return this.plan(from, to)?.points ?? null;
   }
 
   /** Quickest route (A* search), with its length and the time it takes at typical speeds. */
-  plan(from: { x: number; z: number }, to: { x: number; z: number }): Plan | null {
-    const start = this.nearest(from.x, from.z, 400, true), goal = this.nearest(to.x, to.z, 400, true);
+  plan(from: Place, to: Place): Plan | null {
+    const start = this.nearest(from.x, from.z, 400, true, from.y), goal = this.nearest(to.x, to.z, 400, true, to.y);
     if (!start || !goal) return null;
     const { nodes, edges } = this, gx = goal.x, gz = goal.z;
-    const pace = (p: RoadPoint) => this.speed[this.kinds[p.edge]];
     /** Seconds along an edge for each metre, when it is left at a node. */
-    const slow = (e: number, n: number) => (this.allows(e, this.other(e, n)) ? 1 : this.against[this.kinds[e]]) / this.speed[this.kinds[e]];
+    const slow = (e: number, n: number) => (this.allows(e, this.other(e, n)) ? 1 : this.against[this.kinds[e]]) / this.typicalSpeed(e);
     const reach = (p: RoadPoint, n: number, leave: number) => Math.hypot(nodes[n * 3] - p.x, nodes[n * 3 + 1] - p.z) * slow(p.edge, leave);
     if (start.edge === goal.edge) {
       const metres = Math.hypot(gx - start.x, gz - start.z);
-      return { points: [[start.x, start.z], [gx, gz]], metres, seconds: metres / pace(start) };
+      return { points: [[start.x, start.z], [gx, gz]], heights: this.carPark(goal.edge) ? [start.y, goal.y] : [null, null], metres, seconds: metres / this.typicalSpeed(start.edge) };
     }
     const cost = new Float64Array(nodes.length / 3).fill(Infinity);
     const came = new Int32Array(nodes.length / 3).fill(-1), via = new Int32Array(nodes.length / 3).fill(-1);
@@ -307,9 +314,10 @@ export class Roads {
     }
     if (last < 0) return null;
     const points: [number, number][] = [[gx, gz]];
-    for (let n = last; n >= 0; n = came[n]) points.push([nodes[n * 3], nodes[n * 3 + 1]]);
-    points.push([start.x, start.z]);
-    points.reverse();
+    const levels = [goal.y];
+    for (let n = last; n >= 0; n = came[n]) { points.push([nodes[n * 3], nodes[n * 3 + 1]]); levels.push(this.y[n]); }
+    points.push([start.x, start.z]); levels.push(start.y);
+    points.reverse(); levels.reverse();
     // the time it really takes: a wrong-way street is a poor choice, but not a slow one
     const used = [goal.edge];
     for (let n = last; via[n] >= 0; n = came[n]) used.push(via[n]);
@@ -319,9 +327,10 @@ export class Roads {
     for (let i = 1; i < points.length; i++) {
       const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
       metres += d;
-      seconds += d / this.speed[this.kinds[used[i - 1]]];
+      seconds += d / this.typicalSpeed(used[i - 1]);
     }
-    return { points, metres, seconds };
+    const inside = used.map((e) => this.carPark(e)), heights = levels.map((y, i) => (inside[i - 1] || inside[i] ? y : null));
+    return { points, heights, metres, seconds };
   }
 }
 

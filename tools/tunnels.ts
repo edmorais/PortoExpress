@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { ground, limit, manifest, roads, tiles } from '../tests/city.ts';
 import { TUNNEL_CEILING, TUNNEL_WALL, UNIT } from '../src/city/tileFormat.ts';
 import { ALONG, HIGH, LAMP_EVERY, PAINTS, design, type Style } from '../src/city/tunnelPaint.ts';
+import { LAMP_TURN } from '../src/city/tunnelLamps.ts';
 import { osm, project } from './osm-streets.ts';
 import { extend, linear, type Extra, type Point } from './tile-parts.ts';
 
@@ -292,6 +293,22 @@ tunnels.forEach((t, i) => {
   }
 });
 
+// ---------------------------------------------------------------- the lamps of the car park
+const park = manifest.carPark;
+let parkLit = 0;
+if (park) for (const { ix, iz, c, q, corner } of views) for (let i = 0; i < q.length; i += 3) {
+  const light = c[q[i] * 4 + 3];
+  if (light !== INSIDE && light !== MARKING_INSIDE) continue;
+  const t = [0, 1, 2].map((k) => corner(q[i + k])) as [Point, Point, Point], x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3;
+  if (Math.hypot(x - park.x, z - park.z) > park.radius + 0.5) continue;
+  // how far round: one lamp after LAMP_TURN degrees, and all corners on the same side of south
+  const turn = (v: Point) => Math.atan2(park.x - v[0], v[2] - park.z), mid = Math.atan2(park.x - x, z - park.z);
+  const fourth = t.map((v) => { const off = turn(v) - mid; return mark(((((mid + Math.atan2(Math.sin(off), Math.cos(off))) * 180) / Math.PI / LAMP_TURN - 0.5) + 14) * LAMP_EVERY); }) as [number, number, number];
+  const tile = tileOf((ix + 0.5) * tileSize, (iz + 0.5) * tileSize); // the one it was in: the building stands on the line between two
+  tile.without.add(i); parkLit++;
+  tile.triangles.push({ corners: t, colour: [...c.subarray(q[i] * 4, q[i] * 4 + 3)], light, fourth });
+}
+
 // ---------------------------------------------------------------- the tiles
 let more = 0;
 const sizes = new Map(manifest.tiles.map((t) => [`${t[0]}_${t[1]}`, t]));
@@ -304,4 +321,4 @@ if (strays.length) console.log(`   ${strays.length} pieces near a tunnel that be
 writeFileSync(new URL('tunnels.json', folder), JSON.stringify({ along: [...along].sort((a, b) => a[0] - b[0]).flatMap(([a, s]) => [a, Math.round(s * 100) / 100]) }));
 writeFileSync(new URL('manifest.json', folder), JSON.stringify({ ...manifest, tunnels: true }));
 if (process.env.VERBOSE) for (const t of [...tunnels].sort((a, b) => b.length - a.length)) console.log(`   ${Math.round(t.length)} m ${t.style} ${t.paint} ${t.name || '-'} at ${Math.round(t.x)},${Math.round(t.z)}${limit.inside(t.x, t.z) ? '' : ' (outside)'}`);
-console.log(`tunnels: ${tunnels.length}, ${changed} triangles painted (${metro} are not of a road), lines ${Math.round(edgeLines)} m along the edges and ${Math.round(middle)} m in the middle, ${lamps} lamps (${dark} without a ceiling), beams ${Math.round(mouths)} m (${low} pieces without room, ${inner} not at a mouth), ${(more / 1e6).toFixed(1)} MB more`);
+console.log(`tunnels: ${tunnels.length}, ${changed} triangles painted (${metro} are not of a road), lines ${Math.round(edgeLines)} m along the edges and ${Math.round(middle)} m in the middle, ${lamps} lamps (${dark} without a ceiling), ${parkLit} pieces of the car park lit, beams ${Math.round(mouths)} m (${low} pieces without room, ${inner} not at a mouth), ${(more / 1e6).toFixed(1)} MB more`);

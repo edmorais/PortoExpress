@@ -142,7 +142,9 @@ export const en = {
     pilar: 'Serra do Pilar monastery', beiraRio: 'Beira-Rio market', bomJesus: 'Bom Jesus church', matosinhosHall: 'Matosinhos town hall',
     carmo: 'Carmo church', trindade: 'Trindade church', lapa: 'Lapa church', almas: 'Capela das Almas', coliseu: 'Coliseu concert hall', bolsa: 'Palácio da Bolsa',
     alfandega: 'The old customs house', bomSucesso: 'Bom Sucesso market', fozChurch: 'Foz church',
-    quartel: 'Praça da República barracks', trindadeStation: 'Trindade metro station', library: 'The public library', feup: 'Faculty of Engineering',
+    quartel: 'Praça da República barracks', trindadeStation: 'Trindade metro station', library: 'The public library', feup: 'Faculty of Engineering', silo: 'Silo Auto, on the roof',
+    prison: 'The old prison', rectorate: 'University rectorate', lello: 'Lello bookshop', rivoli: 'Rivoli theatre', infanteHouse: 'Casa do Infante', guindais: 'Guindais funicular',
+    cedofeitaChurch: 'Cedofeita church', justice: 'Palace of Justice', hospital: 'São João hospital', burgo: 'Burgo tower', planetarium: 'The planetarium', harmonia: 'Harmonia mill', military: 'Military Museum',
   } satisfies Record<LandmarkId, string> as Record<LandmarkId, string>,
 };
 export type Text = typeof en;

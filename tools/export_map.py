@@ -14,6 +14,7 @@ from mathutils.geometry import delaunay_2d_cdt
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import car_park, landmarks_slope
 import landmarks
 import lodges
 import mended_buildings
@@ -1088,6 +1089,8 @@ def main():
     sheets.triangles += tracks.triangles; tracks.triangles = []   # bridges, cuttings and the rails on them
     sheets.holes += tracks.holes; sheets.feet += tracks.feet; sheets.shade += tracks.shade
     sheets.triangles += [(t, colour, 255) for t, colour in terrain.terrace.triangles]
+    park = car_park.CarPark(terrain.at)
+    sheets.triangles += park.shapes; sheets.holes += park.holes; sheets.feet += park.feet; sheets.shade += park.shade
     holes = np.array(sheets.holes, np.float64)
     log('raised and sunken road triangles', len(sheets.triangles), 'pillars', sheets.pillars, 'openings', len(holes))
     limit = Limit()
@@ -1247,6 +1250,8 @@ def main():
                     nodes[n] = (*p, h); short += 1
                 break
     log('dead ends shortened', short)
+    town = nodes, edges
+    nodes, edges = park.join(net, nodes, edges)
     with open(os.path.join(OUT, 'roads.bin'), 'wb') as f:
         f.write(struct.pack('<2I', len(nodes), len(edges)))
         f.write(np.array(nodes, np.float32).tobytes())
@@ -1258,9 +1263,10 @@ def main():
         # width left and right at both ends, in 5 cm steps, where another road is right beside it. 255 elsewhere
         f.write(np.array([[round(v * 20) if v < e[2].full else 255 for p in e[2].limit for v in p] if e[2].limit else [255] * 4 for e in edges], np.uint8).tobytes())
         # one-way streets, lanes and parked cars: see Network.traffic
-        f.write(np.array([net.traffic(e[2]) for e in edges], np.uint8).T.tobytes())
+        f.write(np.array([getattr(e[2], 'traffic', None) or net.traffic(e[2]) for e in edges], np.uint8).T.tobytes())
     log('road nodes', len(nodes), 'edges', len(edges))
-    log('street names and addresses', *streets.write(os.path.join(OUT, 'streets.json'), net, nodes, edges, segs, buckets, terrain, limit))
+    log('street names and addresses', *streets.write(os.path.join(OUT, 'streets.json'), net, nodes, edges, segs, buckets, terrain, limit, {'silo': park.stop()}))
+    nodes, edges = town   # everything else is about streets
 
     # openings in buildings that roads pass through
     marked = wall_segments(flat_pos, tri, low, label)   # with the building in place of the height
@@ -1412,7 +1418,7 @@ def main():
     with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
         json.dump({'tileSize': TILE, 'turns': [[[round(v, 2) for v in net.pos[a]] for a in t] for t in net.turns], 'bounds': BOUNDS, 'waterCell': WATER_CELL, 'origin': [float(scene['lat']), float(scene['lon'])],
                    'landmarks': [{'name': m.name, 'outline': [round(float(v), 1) for p in l for v in m.world(*p)]} for m in monuments for l, _ in m.solids],
-                   'limit': limit.line.round(1).ravel().tolist(), 'classes': CLASSES, 'terrainGrid': GRID, 'distantGrid': DISTANT, 'terrainFar': FAR,
+                   'carPark': park.about(), 'funicular': landmarks_slope.track(), 'limit': limit.line.round(1).ravel().tolist(), 'classes': CLASSES, 'terrainGrid': GRID, 'distantGrid': DISTANT, 'terrainFar': FAR,
                    'rough': [[x // 5 + int(BOUNDS[0] // TILE), z // 5 + int(BOUNDS[1] // TILE)] for z, x in sorted({(int(z) // 5 * 5, int(x) // 5 * 5) for z, x in np.argwhere(distant.rough)})], 'tiles': tiles}, f, separators=(',', ':'))
     replace(OUT, FINAL)
     log('tiles', len(tiles), 'total MB', round(total / 1e6, 1), 'largest KB', round(max(t[2] for t in tiles) / 1e3))

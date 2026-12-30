@@ -11,7 +11,7 @@ const LOOK: [name: string, colour: string, least: number][] = [
   ['secondary', '#fbe3a0', 2.6], ['primary', '#f6cf73', 3.2], ['trunk', '#eeb05c', 3.6], ['motorway', '#e6935a', 4],
 ];
 
-interface Point { x: number; z: number }
+interface Point { x: number; z: number; y?: number }
 /** A place to go to. number: which package goes there, when there are several. */
 export interface Goal extends Point { number: number; aimed: boolean; collect: boolean; label: string }
 
@@ -22,13 +22,15 @@ export class CityMap {
   private streets: Streets;
   private classes: string[];
   private limit: Limit;
+  private park?: { name: string; x: number; z: number; radius: number };
   private patch = document.createElement('canvas');
   private patchAt = { x: Infinity, z: 0, scale: 0 };
   /** Where the goals are on the large map, in pixels of the page. */
   private spots: { x: number; y: number; number: number }[] = [];
 
-  constructor(roads: Roads, water: Water, streets: Streets, classes: string[], limit: Limit) {
-    this.roads = roads; this.water = water; this.streets = streets; this.classes = classes; this.limit = limit;
+  /** park: the car park that has its name on the map. */
+  constructor(roads: Roads, water: Water, streets: Streets, classes: string[], limit: Limit, park?: { name: string; x: number; z: number; radius: number }) {
+    this.park = park; this.roads = roads; this.water = water; this.streets = streets; this.classes = classes; this.limit = limit;
   }
 
   /** North up. scale is in pixels per metre. */
@@ -49,7 +51,7 @@ export class CityMap {
     const lines = new Map<string, { path: Path2D; width: number; colour: string; order: number }>();
     for (const e of this.roads.within(x0, z0, x0 + width / scale, z0 + height / scale)) {
       const k = LOOK.findIndex(([name]) => name === this.classes[kinds[e]]);
-      if (k < 0 || (k === 0 && scale < 0.15 * pixel)) continue;
+      if (k < 0 || (k === 0 && scale < 0.15 * pixel) || this.roads.indoors(e)) continue; // the ramps inside would be a knot of lines
       const wide = Math.max(LOOK[k][2] * pixel, Math.round((half[e] / 5) * scale)), id = `${k} ${wide} ${covered[e]}`;
       let l = lines.get(id);
       if (!l) lines.set(id, l = { path: new Path2D(), width: wide, colour: LOOK[k][1], order: covered[e] ? k - 20 : k });
@@ -227,6 +229,15 @@ export class CityMap {
     const size = 13 * pixel;
     c.font = `600 ${size}px ${LETTERS}`;
     c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (this.park && scale > 0.35 * pixel) {
+      const { name, x, z, radius } = this.park, u = (x - x0) * scale, v = (z - z0) * scale, wide = c.measureText(name).width, y = v + (wide < radius * 1.3 * scale ? 0 : radius * scale + size);
+      const free = taken.every(([p, q]) => Math.hypot(p - u, q - v) > radius * scale); // neither the car nor a package's address is there
+      if (free && u > wide / 2 && u < width - wide / 2 && y > size && y < height - size) {
+        c.strokeStyle = 'rgb(255 250 240 / .9)'; c.lineWidth = 3 * pixel; c.lineJoin = 'round'; c.strokeText(name, u, y);
+        c.fillStyle = INK; c.fillText(name, u, y);
+        for (let k = 0; k <= 6; k++) taken.push([u + (k / 6 - 0.5) * wide, y, size * 0.8]);
+      }
+    }
     for (const [name, l] of [...best].sort((a, b) => b[1].rank - a[1].rank || b[1].length - a[1].length)) {
       const word = this.streets.names[name], wide = c.measureText(word).width;
       if (wide > l.length * (l.rank > 2 ? 1.5 : 1.05)) continue;

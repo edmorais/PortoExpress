@@ -15,6 +15,8 @@ const HIGH = { back: 12, up: 37, faster: 9 };
 const LIFT: Record<View, number> = { chase: 0, far: 1, high: 2, bonnet: 0 };
 /** Something this far above the road is a ceiling. */
 const CEILING = 2.8;
+/** And if it is no higher than this, the camera has to bend down. */
+const LOW = 4;
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
@@ -92,6 +94,12 @@ export class CameraRig {
     }
     cam.position.set(x + sx * back, h + rise, z + sz * back);
     cam.position.y = Math.max(cam.position.y, ground.surface(cam.position.x, cam.position.z, low > 0.5 ? cam.position.y + 2 : y + 1.5) + 0.9);
+    // and below a low ceiling, as in a car park. What is found first can be the floor on top of it
+    const { x: cx, z: cz } = cam.position;
+    if (ground.drawn(x, z, y + LOW) > y + 2) for (let k = 0, floor = ground.drawn(cx, cz, y + 1.5); k < 2; k++) {
+      const top = ground.drawn(cx, cz, cam.position.y + 0.3);
+      if (top > floor + 2) cam.position.y = Math.min(cam.position.y, top - 0.35);
+    }
     const front = mix(mix(3, 5, low), 7 + 9 * fast, high);
     cam.lookAt(x - sx * front, h + 1 + (up - 2.35) * 0.55 * (1 - high) + slope * mix(2, front, high), z - sz * front);
   }

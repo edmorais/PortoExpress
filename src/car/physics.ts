@@ -161,7 +161,7 @@ export class Car {
       walls.near(this.x + ox, this.z + oz, radius + 0.1, (x0, z0, x1, z1, bottom, top) => {
         if (top < y + bodyLow || bottom > y + bodyHigh) return;
         const cx = this.x + ox, cz = this.z + oz, ex = x1 - x0, ez = z1 - z0;
-        const t = Math.max(0, Math.min(1, ((cx - x0) * ex + (cz - z0) * ez) / (ex * ex + ez * ez)));
+        const t = Math.max(0, Math.min(1, ((cx - x0) * ex + (cz - z0) * ez) / (ex * ex + ez * ez || 1))); // a few walls have no length
         const nx = cx - (x0 + ex * t), nz = cz - (z0 + ez * t);
         const d = Math.hypot(nx, nz);
         if (d >= radius || d < 1e-6) return;

@@ -52,6 +52,8 @@ const HEARD = 34, HEEDS = 0.7, ANSWERS = 0.4;
 const HEED = 9, DEAF = 5, CALL = 1.6;
 /** Moving over by less than this is not worth it. They slow down to the first speed on their way, and to the second one on the right. */
 const LEAST = 0.45, EASY = [6.5, 2.2];
+/** How fast a car moves sideways then, in m/s, and at most how much for each metre it drives. */
+const SIDEWAYS = 1.5, SLANT = 0.3;
 /** After this long, others have to let a driver go. */
 const ENOUGH = 8;
 /** After this long, a driver enters a junction even if there is no room behind it. */
@@ -149,16 +151,18 @@ export class Vehicle implements Body {
   }
 
   /** Moves a point of the path to the right, by as much as the car has moved over. */
-  private over(p: { x: number; z: number }, dx: number, dz: number) { const l = Math.hypot(dx, dz) || 1; p.x -= (dz / l) * this.aside; p.z += (dx / l) * this.aside; }
+  private over(p: { x: number; z: number }, dx: number, dz: number, by = this.aside) { const l = Math.hypot(dx, dz) || 1; p.x -= (dz / l) * by; p.z += (dx / l) * by; }
 
   look(far: number) {
     this.known = Math.min(SAMPLES, Math.ceil(far / SPACING) + 1);
     const p: Spot = { x: 0, z: 0, y: 0 };
     for (let i = 0; i < this.known; i++) { this.path.spot(this.at + i * SPACING, p); this.ahead[i * 2] = p.x; this.ahead[i * 2 + 1] = p.z; }
     if (!this.aside) return;
-    for (let i = 0; i + 1 < this.known; i++) {
+    // back into its lane, as soon as it no longer makes room: otherwise it would not see who else comes to the next junction
+    const back = this.wish ? 0 : Math.min(SLANT, SIDEWAYS / Math.max(this.speed, 0.1)) * SPACING;
+    for (let i = 0, by = this.aside; i + 1 < this.known && by > 0; i++, by -= back) {
       p.x = this.ahead[i * 2]; p.z = this.ahead[i * 2 + 1];
-      this.over(p, this.ahead[i * 2 + 2] - p.x, this.ahead[i * 2 + 3] - p.z);
+      this.over(p, this.ahead[i * 2 + 2] - p.x, this.ahead[i * 2 + 3] - p.z, by);
       this.ahead[i * 2] = p.x; this.ahead[i * 2 + 1] = p.z;
     }
   }
@@ -247,7 +251,7 @@ export class Traffic {
       }
       if (straight && room > LEAST) c.wish = Math.min(room, 3.2); else if (straight) { c.hurry = HEED / 2; c.heed = 0; }
     }
-    const way = c.wish - c.aside, step = dt * Math.min(1.5, 0.3 * c.speed);
+    const way = c.wish - c.aside, step = dt * Math.min(SIDEWAYS, SLANT * c.speed);
     if (Math.abs(way) < 0.01 || !step || !this.vacant(c, Math.sign(way), player)) return;
     c.aside = Math.abs(way) <= step ? c.wish : c.aside + Math.sign(way) * step;
   }

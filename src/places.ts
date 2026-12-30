@@ -47,6 +47,20 @@ export const LANDMARKS = [
   { id: 'trindadeStation', lat: 41.15236, lon: -8.60965 },
   { id: 'library', lat: 41.14608, lon: -8.6019 },
   { id: 'feup', lat: 41.17778, lon: -8.59762 },
+  { id: 'silo', lat: 41.15278, lon: -8.60668 },
+  { id: 'prison', lat: 41.14458, lon: -8.61561 },
+  { id: 'rectorate', lat: 41.14665, lon: -8.61543 },
+  { id: 'lello', lat: 41.14669, lon: -8.61487 },
+  { id: 'rivoli', lat: 41.14767, lon: -8.61027 },
+  { id: 'infanteHouse', lat: 41.14058, lon: -8.61453 },
+  { id: 'guindais', lat: 41.14092, lon: -8.60949 },
+  { id: 'cedofeitaChurch', lat: 41.15574, lon: -8.62182 },
+  { id: 'justice', lat: 41.14521, lon: -8.61761 },
+  { id: 'hospital', lat: 41.1816, lon: -8.60099 },
+  { id: 'burgo', lat: 41.16021, lon: -8.64507 },
+  { id: 'planetarium', lat: 41.15067, lon: -8.6389 },
+  { id: 'harmonia', lat: 41.1424, lon: -8.57412 },
+  { id: 'military', lat: 41.14597, lon: -8.59527 },
 ] as const satisfies Place[];
 export type LandmarkId = (typeof LANDMARKS)[number]['id'];
 

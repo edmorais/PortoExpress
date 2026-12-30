@@ -145,7 +145,7 @@ export class Birds {
   private spot(kind: Kind, car: Danger, least: number, most: number): Spot | null {
     const { roads: r, zones, walls, limit, water, surface, classes } = this.world, { random } = this, v = Math.hypot(car.vx, car.vz);
     const a = v > 3 && random() < 0.65 ? Math.atan2(car.vz, car.vx) + (random() - 0.5) * 2 : random() * TURN, d = least + (most - least) * random(), px = car.x + Math.cos(a) * d, pz = car.z + Math.sin(a) * d;
-    const paths = [...zones.within(px - 18, pz - 18, px + 18, pz + 18)], streets = r.within(px - 18, pz - 18, px + 18, pz + 18).filter((e) => QUIET.has(classes[r.kinds[e]]) && !r.covered[e]);
+    const paths = [...zones.within(px - 18, pz - 18, px + 18, pz + 18)], streets = r.within(px - 18, pz - 18, px + 18, pz + 18).filter((e) => QUIET.has(classes[r.kinds[e]]) && !r.covered[e] && !r.carPark(e));
     const free = paths.length && (!streets.length || random() < 0.7);
     if (!free && !streets.length) return null;
     const list = free ? paths : streets, e = list[Math.floor(random() * list.length)], p = free ? zones.points : r.nodes, each = free ? 2 : 3, i = (free ? zones.pieces : r.edges)[e * 2] * each, j = (free ? zones.pieces : r.edges)[e * 2 + 1] * each;

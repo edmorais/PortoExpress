@@ -126,6 +126,8 @@ export const pt: Text = {
     pilar: 'Mosteiro da Serra do Pilar', beiraRio: 'Mercado Beira-Rio', bomJesus: 'Igreja do Bom Jesus', matosinhosHall: 'Câmara de Matosinhos',
     carmo: 'Igreja do Carmo', trindade: 'Igreja da Trindade', lapa: 'Igreja da Lapa', almas: 'Capela das Almas', coliseu: 'Coliseu do Porto', bolsa: 'Palácio da Bolsa',
     alfandega: 'Alfândega do Porto', bomSucesso: 'Mercado do Bom Sucesso', fozChurch: 'Igreja da Foz do Douro',
-    quartel: 'Quartel da Praça da República', trindadeStation: 'Estação da Trindade', library: 'Biblioteca Pública Municipal', feup: 'Faculdade de Engenharia',
+    quartel: 'Quartel da Praça da República', trindadeStation: 'Estação da Trindade', library: 'Biblioteca Pública Municipal', feup: 'Faculdade de Engenharia', silo: 'Silo Auto, no terraço',
+    prison: 'Antiga Cadeia da Relação', rectorate: 'Reitoria da Universidade', lello: 'Livraria Lello', rivoli: 'Teatro Rivoli', infanteHouse: 'Casa do Infante', guindais: 'Funicular dos Guindais',
+    cedofeitaChurch: 'Igreja de Cedofeita', justice: 'Palácio da Justiça', hospital: 'Hospital de São João', burgo: 'Torre Burgo', planetarium: 'Planetário do Porto', harmonia: 'Moagem Harmonia', military: 'Museu Militar',
   },
 };

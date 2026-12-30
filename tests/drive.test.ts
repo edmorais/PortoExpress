@@ -83,3 +83,13 @@ for (const [from, to] of [['foz', 'campanha'], ['aliados', 'matosinhos'], ['ribe
     assert.equal(wet, 0, 'never in the water');
   });
 }
+
+test('a wall without any length does not make the car vanish', () => {
+  // the map has a few of those, where a fence ends in a point
+  const point = { near: (_x: number, _z: number, _r: number, visit: (...a: number[]) => void) => visit(0.3, 0, 0.3, 0, 0, 2) } as unknown as WallMap, car = new Car();
+  car.place(0, 5, 0); car.vz = -14;
+  let hit = 0;
+  for (let i = 0; i < 1 / DT; i++) { car.step(DT, none, point); hit = Math.max(hit, car.impact); }
+  assert.ok(Number.isFinite(car.x + car.y + car.z + car.speed + car.yaw), `${car.x}, ${car.z}`);
+  assert.ok(hit > 1, `hit ${hit.toFixed(1)}`);
+});

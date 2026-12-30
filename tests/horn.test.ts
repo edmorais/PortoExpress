@@ -22,8 +22,8 @@ function overlap(a: { x: number; z: number; yaw: number; long: number; wide: num
 }
 
 /** Drives behind one car after another for some time, and blows the horn at each or keeps quiet. */
-function follow(x: number, z: number, seconds: number, blow: boolean, total: Record<string, number>, notes: string[]) {
-  const random = seeded(11), t = new Traffic(lanes, ground, random), me: Body & { horn?: boolean } = { x, z, y: roads.nearest(x, z, 300, true)!.y, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8 };
+function follow(x: number, z: number, seconds: number, blow: boolean, total: Record<string, number>, notes: string[], seed = 11) {
+  const random = seeded(seed), t = new Traffic(lanes, ground, random), me: Body & { horn?: boolean } = { x, z, y: roads.nearest(x, z, 300, true)!.y, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8 };
   t.most = Math.max(...TRAFFIC); t.crossings = crossings;
   t.fill(me);
   let front: Vehicle | null = null, since = 0, trail: { x: number; y: number; z: number; yaw: number }[] = [], most = 0, hurried = false;
@@ -70,9 +70,10 @@ const fresh = () => ({ followed: 0, aside: 0, metres: 0, hurried: 0, samples: 0,
 
 test('some drivers in front of the horn make room, and hit nothing', () => {
   const total = fresh(), quiet = fresh(), notes: string[] = [];
-  for (const p of PLACES) { const { x, z } = position(p, manifest.origin); follow(x, z, 90, true, total, notes); }
+  // four times each: with only 40 cars, how many listen is mostly luck
+  for (const seed of [11, 12, 13, 14]) for (const p of PLACES) { const { x, z } = position(p, manifest.origin); follow(x, z, 90, true, total, notes, seed); }
   console.log(`${total.followed} cars followed: ${total.aside} moved over, by ${(total.metres / total.aside).toFixed(1)} m, ${total.hurried} hurried | ${total.over} moments aside, inside cars ${total.cars}, parked cars ${total.parked}, posts ${total.posts}, walls ${total.walls}\n  ${notes.join('\n  ')}`);
-  assert.ok(total.followed > 30);
+  assert.ok(total.followed > 120);
   const share = total.aside / total.followed, heeded = share + total.hurried / total.followed;
   assert.ok(share > 0.2, `only ${(share * 100).toFixed(0)}% moved over`);
   assert.ok(heeded > 0.4 && heeded < 0.95, `${(heeded * 100).toFixed(0)}% heard it`);

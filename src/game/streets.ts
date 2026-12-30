@@ -3,10 +3,14 @@ import { LANDMARKS, position, type LandmarkId } from '../places.ts';
 import { REGULARS, type RegularId } from './regulars.ts';
 
 /** Written by tools/streets.py. */
-export interface StreetData { names: string[]; edges: number[]; stops: number[] }
+export interface StreetData {
+  names: string[]; edges: number[]; stops: number[];
+  /** Landmarks where cars drive up to the door, high above the street: x, y, z of the place to stop, and x, z of the door. */
+  above?: Partial<Record<LandmarkId, [x: number, y: number, z: number, doorX: number, doorZ: number]>>;
+}
 
-/** Somewhere to collect or deliver a package. The car stops at x, z; the door is where the customer is. */
-export interface Stop { x: number; z: number; doorX: number; doorZ: number; street: string; number: number; landmark?: LandmarkId; regular?: RegularId }
+/** Somewhere to collect or deliver a package. The car stops at x, z; the door is where the customer is. y: the height, if it is not on the ground. */
+export interface Stop { x: number; z: number; y?: number; doorX: number; doorZ: number; street: string; number: number; landmark?: LandmarkId; regular?: RegularId }
 
 /** Street names and addresses. */
 export class Streets {
@@ -35,6 +39,12 @@ export class Streets {
       this.stops.splice(this.stops.indexOf(home), 1);
     }
     for (const l of LANDMARKS) {
+      const high = data.above?.[l.id];
+      if (high) {
+        const [x, y, z, doorX, doorZ] = high, p = roads.nearest(x, z, 20, true, y);
+        if (p) this.landmarks.push({ x, y, z, doorX, doorZ, street: this.of(p.edge), number: 0, landmark: l.id });
+        continue;
+      }
       const at = position(l, origin), p = streetNear(roads, this, at.x, at.z, classes);
       if (!p) continue;
       const side = Math.sign((at.x - p.x) * -p.dz + (at.z - p.z) * p.dx) || 1, kerb = Math.max(0, roads.half[p.edge] / 10 - 1.3) * side;

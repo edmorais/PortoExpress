@@ -15,6 +15,8 @@ BRANDS = re.compile(r'futebol|sport|estádio', re.I)   # the game shows no clubs
 
 
 def street_name(tags):
+    if 'car_park' in tags:
+        return tags['car_park']
     name = tags.get('name') or (tags.get('ref', '').split(';')[0] if tags['highway'].startswith(('motorway', 'trunk', 'primary')) else '')
     return '' if BRANDS.search(name) or len(name) < 3 or ' acesso a ' in name or (tags['highway'] == 'service' and not re.match(r'(Rua|Avenida|Largo|Praça|Travessa|Cais|Calçada|Alameda|Beco)\b', name)) else name
 
@@ -60,7 +62,8 @@ def door(x, z, nx, nz, y, near, far, segs, buckets):
     return best if near < best < far else None
 
 
-def write(path, net, nodes, edges, segs, buckets, terrain, limit):
+def write(path, net, nodes, edges, segs, buckets, terrain, limit, above):
+    """above: landmarks where cars drive up to the door, see car_park.py."""
     names = [street_name(t) for t in net.tags]
     table = sorted(set(names) | {''})
     number = {n: i for i, n in enumerate(table)}
@@ -112,5 +115,5 @@ def write(path, net, nodes, edges, segs, buckets, terrain, limit):
                     used.add((names[e.way], house))
                     stops.append([round(v * 10) for v in (x + nx * kerb, z + nz * kerb, x + nx * t, z + nz * t)] + [number[names[e.way]], house])
     with open(path, 'w', encoding='utf8') as f:
-        json.dump({'names': table, 'edges': runs, 'stops': [v for s in stops for v in s]}, f, ensure_ascii=False, separators=(',', ':'))
+        json.dump({'names': table, 'edges': runs, 'stops': [v for s in stops for v in s], 'above': above}, f, ensure_ascii=False, separators=(',', ':'))
     return len(table) - 1, len(stops)

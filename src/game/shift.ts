@@ -1,5 +1,5 @@
 import { MAKES, type Make } from '../city/breakable.ts';
-import type { Plan } from '../city/roads.ts';
+import type { Place, Plan } from '../city/roads.ts';
 import { doneOf, requestOf, type Request } from './boss.ts';
 import { ITEMS, type Item, type ItemId } from './items.ts';
 import { order, PARTS, pleases, regular, type Friends, type RegularId } from './regulars.ts';
@@ -10,6 +10,8 @@ export const RULES = {
   length: 8 * 60,
   /** Stop this close to the spot, slower than this, for this long. */
   radius: 8, slow: 1.2, hold: 0.8,
+  /** And on the right floor of a car park, in metres. */
+  floor: 2,
   /** Straight-line distances. */
   collect: [80, 330], deliver: [400, 1600],
   /** With several packages: the first address from where they are collected, and the others from each other. */
@@ -71,7 +73,7 @@ export interface World {
   landmarks: Stop[];
   /** Where the regular customers live. */
   regulars?: Stop[];
-  plan(from: { x: number; z: number }, to: { x: number; z: number }): Plan | null;
+  plan(from: Place, to: Place): Plan | null;
   random(): number;
 }
 
@@ -129,12 +131,12 @@ export class Shift {
   private knockTime = 0;
   private recent: Stop[] = [];
   private rounds = 0;
-  private car: { x: number; z: number };
+  private car: Place;
   /** The next round is worked out bit by bit on the way to the last address of this one: all at once, it would make the picture stop. */
   private next: { near: Stop; work: Generator<void, Job[]>; jobs: Job[] | null; wait: number } | null = null;
 
   /** Starts with the first packages already in the car. day: the first is 1, and later days are harder. */
-  constructor(world: World, depot: { x: number; z: number }, day = 1, fittings: { care: number; room: number; space?: number } = { care: 1, room: 0 }, friends: Friends = {}) {
+  constructor(world: World, depot: Place, day = 1, fittings: { care: number; room: number; space?: number } = { care: 1, room: 0 }, friends: Friends = {}) {
     this.fittings = fittings;
     this.friends = friends;
     this.request = requestOf(day, fittings.room);
@@ -160,9 +162,9 @@ export class Shift {
     if (i >= 0) this.job = this.jobs[i];
   }
 
-  update(dt: number, car: { x: number; z: number; speed: number }) {
+  update(dt: number, car: Place & { speed: number }) {
     if (this.phase === 'over') return;
-    this.car = { x: car.x, z: car.z };
+    this.car = { x: car.x, z: car.z, y: car.y };
     const before = this.left;
     this.left -= dt;
     this.knockTime -= dt;
@@ -178,7 +180,7 @@ export class Shift {
       if (this.left <= 0 && this.jobs.every((j) => j.left < -RULES.overtime)) return this.end();
       if (this.jobs.length === 1 && this.left > 0) this.prepare(dt);
     }
-    const there = Math.abs(car.speed) < RULES.slow ? this.jobs.find((j) => { const { x, z } = this.stopOf(j); return Math.hypot(car.x - x, car.z - z) < RULES.radius; }) ?? null : null;
+    const there = Math.abs(car.speed) < RULES.slow ? this.jobs.find((j) => { const { x, z, y } = this.stopOf(j); return Math.hypot(car.x - x, car.z - z) < RULES.radius && (y === undefined || car.y === undefined || Math.abs(car.y - y) < RULES.floor); }) ?? null : null;
     this.held = there && there === this.at ? this.held + dt / RULES.hold : 0;
     this.at = there;
     if (this.held < 1) return;

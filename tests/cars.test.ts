@@ -32,7 +32,7 @@ function closest(g: BufferGeometry, reach = 0.03) {
 test('no two parts of a car lie in the same plane', () => {
   const close: string[] = [];
   for (const [i, g] of shapes().entries()) {
-    const { gap, where } = closest(g), name = ['hatchback', 'saloon', 'van', 'taxi', 'bus', 'front of the metro', 'middle of the metro', 'back of the metro', 'old tram', 'pantograph', 'pole'][i];
+    const { gap, where } = closest(g), name = ['hatchback', 'saloon', 'van', 'taxi', 'bus', 'front of the metro', 'middle of the metro', 'back of the metro', 'old tram', 'pantograph', 'pole', 'cabin of the funicular', 'frame of the funicular'][i];
     console.log(`${name}: ${(gap * 1000).toFixed(1)} mm, ${where}`);
     if (gap <= 0.012) close.push(`${name}: ${where} are ${(gap * 1000).toFixed(1)} mm apart`);
   }

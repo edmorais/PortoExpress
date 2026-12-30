@@ -34,7 +34,7 @@ export class Ambience {
     if (Math.hypot(x - this.at.x, z - this.at.z) > 2 || Math.abs(y - this.at.y) > 2) {
       this.at = { x, z, y };
       const p = roads.nearest(x, z, 14, false, y);
-      now.tunnel = p && roads.covered[p.edge] ? 1 : 0;
+      now.tunnel = !p ? 0 : roads.covered[p.edge] ? 1 : roads.indoors(p.edge) ? 0.5 : 0;
       // the asphalt is a little wider where streets meet
       now.rough = p ? Math.max(0, Math.min(1, (p.distance - roads.half[p.edge] / 10) / 1.5)) : 1;
     }

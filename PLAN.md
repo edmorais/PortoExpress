@@ -545,17 +545,27 @@ Asked for by Eduardo on 29 December 2026.
 - **Ordinary cars** always stay, because the camera looks over them.
 - **Checked by a test:** `tests/inTheWay.test.ts` puts every kind of vehicle around each of the five cars, in three views, and measures on the real shapes how much of the player's car can be seen. It was also tried with real buses in the traffic.
 
+**The Silo Auto, with a ramp up to the roof: built**
+
+- **Outside (`tools/car_park.py`):** the round car park on Rua das Carvalheiras, as photographs show it: bands of concrete around seven open storeys, a green strip under the edge of the roof, the stair tower, the petrol station in front of the doors, and the ramp on pillars with a yellow rail that comes in from the street above.
+- **Inside:** two floors wind around each other like the threads of a double screw. One begins at the doors in the south, the other opposite, and both end on the roof. All of it can be driven, with parked cars, painted lines, floor numbers, arrows to the way out, and lamps that shine on the car like in the tunnels. The drive from the doors to the roof takes a little under a minute.
+- **Packages:** some go to “Silo Auto, on the roof”. A package counts as delivered only on the right floor. The GPS, the small map and the street name know which floor the car is on. Other cars, people and birds stay outside.
+- **Two things differ from the real building:** its roof covers everything, but in the game it only covers the middle, so that there is a view over the city. No plan of the inside was found, so the ramps and the parking places are made for the game.
+- **Checked by a test:** in `tests/silo.test.ts` all five cars drive up and down through every entrance without touching a wall, and 224 cars are thrown against the parapets of every floor.
+
+**Fifteen more landmarks: built**
+
+- **Downtown (`tools/landmarks_town.py`):** the Lello bookshop, the old prison (Cadeia da Relação), the university rectorate, Cinema Batalha, Rivoli and Casa do Infante.
+- **On the slope to the river (`tools/landmarks_slope.py`):** the longest piece of the Fernandina wall that still stands, with its three towers on the rock, and beside it the funicular of Guindais. Its cabin really goes up and down, about once a minute, and stays level on the way (`src/city/funicular.ts`). The upper station at Batalha is left out: in the game the line ends where it goes into the hill.
+- **Further out (`tools/landmarks_further.py`):** the church on Praça do Marquês, the church of Cedofeita, the Palace of Justice, the São João hospital, the Burgo tower, the planetarium, the Harmonia mill and the Military Museum.
+- **How exact they are:** outlines and places come from OpenStreetMap, the look from photographs on Wikimedia Commons, and most heights are estimates from those photographs. Where the real buildings have works of art on their fronts, such as the relief on the Palace of Justice, there is a plain field of stone blocks.
+- **Packages** also go to thirteen of them. The cinema and the church at Marquês are left out, because packages already go to their squares.
+- **Out of reach:** the cranes at Leixões and the wine quarter above Gaia lie behind the edge of the map, so they are not built.
+- **Checked by a test:** `tests/landmarks.test.ts` like all others, and `tests/funicular.test.ts` for the cabin.
+
 **Decided by Eduardo, still to build**
 
 - **More people in some places,** for example in Ribeira and around the Pólo Universitário.
-- **More landmarks:** the first one that Eduardo chose is the Silo Auto, the round car park on Rua das Carvalheiras. The map has its round shape, but painted like a block of flats. Claude proposes to make its ramp drivable, so that a package can go to the roof. More landmarks are proposed below.
-
-**Other landmarks, proposed by Claude (none chosen yet)**
-
-- **Downtown:** the Lello bookshop, the old prison (Cadeia da Relação), the rectorate with its square, Cinema Batalha, Rivoli, and Casa do Infante.
-- **On the slope to the river:** the Fernandina wall with the Guindais funicular beside it.
-- **Further out:** the church on Praça do Marquês, the church of Cedofeita, the Palace of Justice, the São João hospital, the Burgo tower, the planetarium, and in the east the Harmonia mill and the Military Museum.
-- **Out of reach today:** the cranes at Leixões and the wine quarter above Gaia lie behind the edge of the map, so they could only be seen from afar.
 
 **Gameplay proposed by Claude (none chosen yet)**
 

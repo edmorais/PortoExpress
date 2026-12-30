@@ -16,6 +16,8 @@ const CENTRE = [2122, 1568], NEAR = 2700, HOUSES = 0.35;
 const OPEN = 5, CLOSED = 3.5, FAR = 40, ALONG = 60;
 /** A wall reaches up to the next house if it is this close. One that ends in the open at one side, or at both, is only worth it from these lengths. */
 const REACH = 4, SHORTEST = [1.5, 5, 9];
+/** The Silo Auto stands open to the street: no wall between it and a street that is no further away than this. */
+const SILO = 25;
 /** The view of the river stays open: no wall if there is water within this many metres. */
 const VIEW = [6, 12, 18, 25];
 
@@ -45,6 +47,9 @@ export function bare(x: number, z: number) {
 const names: { edges: number[] } = JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), street = new Int32Array(roads.kinds.length);
 for (let i = 0, at = 0; i < names.edges.length; i += 2) street.fill(names.edges[i], at, at += names.edges[i + 1]);
 
+/** Whether somebody at a place who looks this way sees the car park on the other side of the pavement. */
+const parking = (x: number, z: number, nx: number, nz: number) => { const p = manifest.carPark; return !!p && Math.hypot(p.x - x, p.z - z) < p.radius + SILO && (p.x - x) * nx + (p.z - z) * nz > 0; };
+
 /** One side of a street, metre by metre. sort: 1 has a house or a wall, 2 is open land, 3 is something else. */
 interface Spot { x: number; z: number; nx: number; nz: number; px: number; pz: number; sort: number; hit: number; edge: number }
 
@@ -62,7 +67,7 @@ export function lots(part: number, parts: number): Lot[] {
         const x = n[a * 3] + (dx * long * k) / count, z = n[a * 3 + 1] + (dz * long * k) / count, px = x + nx * off, pz = z + nz * off, y = terrain.at(x, z), from = full * 0.85, reach = off + FAR - from;
         const hit = from - off + reach * walls.firstHit(x + nx * from, z + nz * from, x + nx * (from + reach), z + nz * (from + reach), y + 0.9);
         const open = hit > OPEN && [0.6, 1.6, 3.2].every((d) => bare(px + nx * d, pz + nz * d) && !water.at(px + nx * d, pz + nz * d)) && !VIEW.some((d) => water.at(px + nx * d, pz + nz * d)) && offRoads(px, pz, e) && Math.abs(terrain.at(px, pz) - y) < 1.5;
-        const spot = { x, z, nx, nz, px, pz, hit, edge: e, sort: !limit.inside(x, z) ? 3 : hit < CLOSED ? 1 : open ? 2 : 3 };
+        const spot = { x, z, nx, nz, px, pz, hit, edge: e, sort: !limit.inside(x, z) || parking(x, z, nx, nz) ? 3 : hit < CLOSED ? 1 : open ? 2 : 3 };
         side.push(spot);
         const c = key(x, z);
         if (!near.has(c)) near.set(c, []);

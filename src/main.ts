@@ -51,6 +51,7 @@ import { Lanes } from './traffic/lanes.ts';
 import { Parked } from './traffic/parked.ts';
 import { knock, NORMAL_TRAFFIC, TRAFFIC, Traffic } from './traffic/traffic.ts';
 import { MIDDLE, Trams } from './traffic/trams.ts';
+import { Funicular } from './city/funicular.ts';
 import { address, money, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap, type Goal } from './ui/cityMap.ts';
 import { Garage } from './ui/garage.ts';
@@ -159,7 +160,7 @@ async function start() {
     file('tunnels.json').then((r) => r.json() as Promise<TunnelData>),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), tracks = new Tracks(trackData), roads = new Roads(roadData, manifest.classes, terrain, water, tracks);
-  const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit), markers = Array.from({ length: Math.max(...RULES.rounds.flat()) + MOST_ROOM }, () => new Marker());
+  const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit, manifest.carPark), markers = Array.from({ length: Math.max(...RULES.rounds.flat()) + MOST_ROOM }, () => new Marker());
   const surfaces = new Ground(manifest.tileSize, terrain, water, roads), city = new City(scene, manifest, terrain, surfaces, VIEW_DISTANCE);
   const land = new Mesh(terrain.far(), farLandMaterial);
   land.renderOrder = 11;
@@ -173,11 +174,12 @@ async function start() {
   let cleared = false;
   const ink = new Ink(), garage = new Garage(renderer, ink, $('stage'));
   city.shade(renderer, sun);
-  const lanes = new Lanes(roads, limit, city.walls), traffic = new Traffic(lanes, surfaces, params.has('seed') ? seeded(Number(params.get('seed'))) : Math.random), others = new Cars(scene), inTheWay = new InTheWay(), tunnelLamps = new TunnelLamps(roads, tunnelData);
+  const lanes = new Lanes(roads, limit, city.walls), traffic = new Traffic(lanes, surfaces, params.has('seed') ? seeded(Number(params.get('seed'))) : Math.random), others = new Cars(scene), inTheWay = new InTheWay(), tunnelLamps = new TunnelLamps(roads, tunnelData, manifest.carPark);
   others.tunnels = tunnelLamps;
   lanes.addStops(busData.stops);
   const trams = new Trams(tracks, lanes);
   traffic.trams = trams.near;
+  const funicular = manifest.funicular && new Funicular(manifest.funicular);
   /** The player's car, as the other drivers see it. */
   const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false };
   const lamps = new Lamps(scene, roads, terrain, city.walls, manifest.classes), signPosts = new SignPosts(signData), signs = new Signs(scene, signPosts), lampPosts = city.walls.posts!;
@@ -191,7 +193,7 @@ async function start() {
   traffic.people = people.onRoad;
   traffic.walkers = people.atStripes; traffic.crossings = crossings;
   people.trams = trams.near;
-  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)), crossings);
+  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)), crossings, manifest.carPark?.places);
   // the churches that ring, each with a bell of its own
   speaker.place(([['se', 0.84], ['clerigos', 1.12], ['marques', 1], ['camara', 1.26]] as const).map(([id, pitch]) => ({ ...position(LANDMARKS.find((l) => l.id === id)!, manifest.origin), pitch })));
   const ambience = new Ambience(roads, water, (x, z, reach) => city.trees(x, z, reach));
@@ -279,7 +281,7 @@ async function start() {
       await new Promise((r) => setTimeout(r, 15));
     }
     sizeChanged();
-    parked.update(car.x, car.z, city.shown);
+    parked.update(car.x, car.z, city.shown, car.y);
     traffic.fill(Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: 0, vz: 0, turn: 0 }));
     people.fill(me);
     birds.fill(me);
@@ -367,7 +369,7 @@ async function start() {
   function goals(): Goal[] {
     if (!shift || shift.phase === 'over') return [];
     if (shift.phase === 'collect') return [{ ...shift.target, number: 0, aimed: true, collect: true, label: address(shift.target) }];
-    return shift.jobs.map((j) => ({ x: j.to.x, z: j.to.z, number: choice() ? j.number : 0, aimed: j === shift!.job, collect: false, label: address(j.to) }));
+    return shift.jobs.map((j) => ({ x: j.to.x, y: j.to.y, z: j.to.z, number: choice() ? j.number : 0, aimed: j === shift!.job, collect: false, label: address(j.to) }));
   }
   const choice = () => shift?.phase === 'deliver' && shift.jobs.length > 1;
   /** Points the arrow at another package, if a key for it was pressed. */
@@ -400,8 +402,8 @@ async function start() {
     if (host.person && !people.all.includes(host.person)) host.person = null;
     if (host.person || (host.wait -= dt) > 0) return;
     host.wait = 0.5;
-    const { doorX, doorZ, x, z } = job.to;
-    if (Math.hypot(x - car.x, z - car.z) < people.reach) host.person = people.meet(lookOf(id), doorX, surfaces.surface(x, z, terrain.at(x, z) + 1.5), doorZ);
+    const { doorX, doorZ, x, z, y } = job.to;
+    if (Math.hypot(x - car.x, z - car.z) < people.reach) host.person = people.meet(lookOf(id), doorX, surfaces.surface(x, z, (y ?? terrain.at(x, z)) + 1.5), doorZ);
   }
 
   async function startShift() {
@@ -431,7 +433,7 @@ async function start() {
     const places = goals();
     for (const [i, m] of markers.entries()) {
       m.root.visible = i < places.length;
-      if (places[i]) m.place(places[i].x, places[i].z, (x, z) => surfaces.surface(x, z, terrain.at(x, z) + 1.5), !places[i].collect);
+      if (places[i]) m.place(places[i].x, places[i].z, (x, z) => surfaces.surface(x, z, (places[i].y ?? terrain.at(x, z)) + 1.5), !places[i].collect);
     }
     if (auto && target && (!pilot || target !== before)) pilot = new Autopilot(roads.route(car, target)!, 15);
   }
@@ -680,6 +682,7 @@ async function start() {
       const roof = ROOFS[t.kind];
       if (t.kind === 'old' || (p.kind === MIDDLE && p === t.parts[1])) others.add(p, gone ? HIDDEN : 0, camera, t.kind === 'old' ? POLE : PANTOGRAPH, roof, Math.max(0.05, p.wire - roof));
     }
+    if (funicular && Math.hypot(funicular.cabin.x - camera.position.x, funicular.cabin.z - camera.position.z) < city.viewDistance) { others.add(funicular.cabin, 1, camera); others.add(funicular.frame, 1, camera); }
     others.end();
     figures.draw(people.all, camera, x, z, people.reach);
     plumage.draw(birds, camera, x, z);
@@ -705,8 +708,8 @@ async function start() {
     render();
   }
 
-  /** The trams go on everywhere, but only while the game does. */
-  function moveTrams(dt: number) { trams.step(dt, me, traffic.cars); }
+  /** The trams and the funicular go on everywhere, but only while the game does. */
+  function moveTrams(dt: number) { trams.step(dt, me, traffic.cars); funicular?.step(dt); }
 
   /** Whether the player would see something appear at a place. */
   function seen(x: number, y: number, z: number) {
@@ -776,7 +779,7 @@ async function start() {
         Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
         car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, surfaces);
         traffic.bump(car);
-        for (const c of parked.cars) if (Math.abs(c.x - car.x) < 6 && Math.abs(c.z - car.z) < 6) knock(car, c);
+        for (const c of parked.cars) if (Math.abs(c.x - car.x) < 6 && Math.abs(c.z - car.z) < 6 && Math.abs(c.y - car.y) < 2) knock(car, c);
         for (const t of trams.near) for (const p of t.parts) if (Math.abs(p.x - car.x) < 9 && Math.abs(p.z - car.z) < 9) knock(car, p);
         for (const { thing, vx, vz, hard } of car.broke.splice(0)) {
           wrecks.add(thing, vx, vz);
@@ -795,7 +798,7 @@ async function start() {
       if (built()) { welcome(dt); people.step(dt, me, traffic.cars, parked.cars, seen); }
       birds.step(dt, me, traffic.cars, people.all, seen);
       wrecks.step(dt, car.x, car.z, seen);
-      parked.update(car.x, car.z, city.shown);
+      parked.update(car.x, car.z, city.shown, car.y);
     } else log.stalls++;
     passTime(dt);
     talking.update(dt);

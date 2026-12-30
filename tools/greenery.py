@@ -8,7 +8,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 from road_network import projector
-import terraces
+import landmarks_slope, terraces
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'porto-green.json')
 ROUND, PINE, CYPRESS, BUSH = range(4)
@@ -155,7 +155,7 @@ class Greenery:
                 continue
             if tags.get('natural') == 'tree_row':
                 self.rows += outer
-            elif tags.get('barrier') in BARRIERS and t.get('id') not in terraces.BARRIERS:
+            elif tags.get('barrier') in BARRIERS and t.get('id') not in terraces.BARRIERS | landmarks_slope.BARRIERS:
                 self.barriers += [(tags['barrier'], tags, l) for l in outer]
             kind = next((tags[k] for k in ('leisure', 'natural', 'landuse') if tags.get(k) in GROWS), None)
             if kind:
