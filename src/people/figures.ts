@@ -9,7 +9,7 @@ import { ANKLE, HIP, KNEE, pose, seated } from './gait.ts';
 import { BOTTOMS, dress, HAIRS, SKINS, TOPS } from './looks.ts';
 import { FADE, type Person } from './people.ts';
 
-const MOST = 190;
+const MOST = 340;
 /** Numbers for each person: place and size, body, pose, four colours, the two legs, and how high they jump. */
 const EACH = 33;
 /** What a triangle belongs to. */

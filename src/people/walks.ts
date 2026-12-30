@@ -28,6 +28,8 @@ const STEP = 3, BODY = 0.28;
 const KERB = 0.22, WALL = 0.36, EDGE = 0.2, TABLE = 0.3;
 /** Parked cars and the middle of a lane with traffic are at least this far away. */
 const PARKED = 0.36, LANE = 1.3;
+/** Beside service roads, such as those of a campus, which have no pavement: how wide a strip people use there if it is free. */
+const VERGE = 1.4;
 /** Nobody walks closer to the middle of a tram track than this. */
 const RAILS = 1.8;
 /** How far away the next place can be around a corner, and how wide a street people cross. */
@@ -108,7 +110,7 @@ export class Walks {
 
   /** One place, beside a point in the middle of the road. */
   private place(e: number, side: number, at: number, mx: number, my: number, mz: number, nx: number, nz: number, others: number[], sets: CafeSet[], beside: number): Place | null {
-    const r = this.roads, zone = this.zone(e), half = zone < 0 ? r.half[e] / 10 : 0, full = zone < 0 ? r.full[e] / 10 : WIDE[zone], reach = full + WALL, parked = zone < 0 ? this.lanes.rows(e)[side > 0 ? 1 : 0] : 0;
+    const r = this.roads, zone = this.zone(e), half = zone < 0 ? r.half[e] / 10 : 0, full = zone < 0 ? Math.max(r.full[e] / 10, r.kinds[e] ? 0 : half + VERGE) : WIDE[zone], reach = full + WALL, parked = zone < 0 ? this.lanes.rows(e)[side > 0 ? 1 : 0] : 0;
     let free = reach;
     for (const up of [0.35, 1.1]) free = Math.min(free, reach * this.walls.firstHit(mx, mz, mx + nx * reach, mz + nz * reach, my + up));
     let near = Math.max(half + KERB, parked ? parked + PARKED : 0), far = Math.min(free - WALL, Math.max(full - EDGE, near));

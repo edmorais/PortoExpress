@@ -3,18 +3,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { UNIT } from '../src/city/tileFormat.ts';
 import { seeded } from '../src/game/shift.ts';
+import { sights } from '../src/people/bustle.ts';
 import { People, type Driver, type Person } from '../src/people/people.ts';
 import { Walks } from '../src/people/walks.ts';
-import { LANDMARKS, PLACES, position } from '../src/places.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import type { Body } from '../src/traffic/traffic.ts';
-import { crossings, ground, limit, manifest, roads, terrain, tiles, walls, water, zones } from './city.ts';
+import { bustle, crossings, ground, limit, manifest, roads, terrain, tiles, walls, water, zones } from './city.ts';
 
 const DT = 1 / 30, walks = new Walks(new Lanes(roads, limit, walls), ground, walls, water, limit, zones, crossings), first = roads.kinds.length;
 const driver = (x: number, z: number, y: number): Driver => ({ x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false });
 const inside = (p: Person, c: Body) => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = p.x - c.x, dz = p.z - c.z; return Math.abs(dx * k - dz * s) < c.wide && Math.abs(dx * s + dz * k) < c.long && Math.abs(p.y - c.y) < 2; };
 const length = (e: number) => { const [x0, , z0, x1, , z1] = walks.ends(e); return Math.hypot(x1 - x0, z1 - z0); };
-const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 }));
+/** As many people as the game has at its best level, in the middle of the day. */
+const busy = bustle(), full = (p: People) => Object.assign(p, { bustle: busy, most: 110, reach: 120, hour: 13 });
+const crowds = sights(manifest.origin);
 // where they are, and how many people there should be at least
 const STREETS = [{ name: 'Rua de Cedofeita', x: 1608, z: 1350, many: 40 }, { name: 'Rua de Santa Catarina', x: 2564, z: 1360, many: 40 }, { name: 'Rua das Flores', x: 1994, z: 2050, many: 45 }, { name: 'Ribeira', x: 1952, z: 2446, many: 40 }];
 
@@ -39,7 +41,7 @@ for (const { name, x, z, many } of STREETS) test(`people are out and about in ${
   const away = driver(x, z, terrain.at(x, z) - 50), TIMES = 12; // chance places the people, so one try says little
   let start = 0, end = 0, all = 0, through = 0, far = 0, seen = 0, went = 0;
   for (let time = 1; time <= TIMES; time++) {
-    const people = new People(walks, ground, walls, crowds, seeded(time));
+    const people = full(new People(walks, ground, walls, crowds, seeded(time)));
     people.fill(away);
     const there = () => people.all.filter((p) => walks.zone(p.from.edge) === 0 || walks.zone(p.from.edge) === 1).length;
     const before = new Map<Person, [number, number]>();
@@ -66,7 +68,7 @@ for (const { name, x, z, many } of STREETS) test(`people are out and about in ${
 test('nobody is hit when a car drives through a pedestrian street', () => {
   let fled = 0, metres = 0;
   for (const { name, x, z } of STREETS) for (const v of [4, 10, 18, 28]) {
-    const random = seeded(v), people = new People(walks, ground, walls, crowds, seeded(3)), near = [...zones.within(x - 60, z - 60, x + 60, z + 60)].filter((i) => zones.kinds[i] === 0 && length(first + i) > 8);
+    const random = seeded(v), people = full(new People(walks, ground, walls, crowds, seeded(3))), near = [...zones.within(x - 60, z - 60, x + 60, z + 60)].filter((i) => zones.kinds[i] === 0 && length(first + i) > 8);
     assert.ok(near.length, `no pedestrian street in ${name}`);
     // up and down along the pieces of the street, always on to one that begins where the last one ends
     let i = near[Math.floor(random() * near.length)], end = 1;

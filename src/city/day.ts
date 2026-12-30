@@ -39,8 +39,8 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), 
 export const onClock = (hour: number) => ((hour % 24) + 24) % 24;
 
 /** Values at some hours, in order, with straight lines between them, also across midnight. */
-type Track = [hour: number, value: number][];
-function along(track: Track, hour: number): number {
+export type Track = [hour: number, value: number][];
+export function along(track: Track, hour: number): number {
   const h = onClock(hour), n = track.length, i = track.findIndex(([t]) => t > h), [t1, v1] = track[i < 0 ? 0 : i], [t0, v0] = track[(i < 0 ? n : i || n) - 1];
   const long = onClock(t1 - t0) || 24;
   return mix(v0, v1, onClock(h - t0) / long);

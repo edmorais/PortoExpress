@@ -9,6 +9,7 @@ import { Limit } from '../src/city/limit.ts';
 import { Roads, Water } from '../src/city/roads.ts';
 import { Terrain } from '../src/city/terrain.ts';
 import { Tracks } from '../src/city/tracks.ts';
+import { Bustle } from '../src/people/bustle.ts';
 import { Zones } from '../src/people/zones.ts';
 
 const read = (name: string) => {
@@ -27,6 +28,8 @@ export const crossings = new Crossings(JSON.parse(Buffer.from(read('crossings.js
 export const roads = new Roads(read('roads.bin'), manifest.classes, terrain, water, tracks);
 /** Pedestrian streets, squares and paths. */
 export const zones = new Zones(read('walks.bin'), terrain);
+/** How busy the parts of the city are. A function, because tools/busy.ts makes the file with the help of this one. */
+export const bustle = () => new Bustle(read('bustle.bin'));
 /** The player stops at this line: roads outside are only scenery. */
 export const limit = new Limit(manifest);
 export const walls = new WallMap(manifest.tileSize);

@@ -5,16 +5,19 @@ import { seeded } from '../src/game/shift.ts';
 import { REGULARS } from '../src/game/regulars.ts';
 import { Streets } from '../src/game/streets.ts';
 import { dress, lookOf, LOOKS } from '../src/people/looks.ts';
+import { sights } from '../src/people/bustle.ts';
 import { People, type Driver, type Person } from '../src/people/people.ts';
 import { Walks, type Place } from '../src/people/walks.ts';
-import { LANDMARKS, PLACES, position } from '../src/places.ts';
+import { PLACES, position } from '../src/places.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Parked } from '../src/traffic/parked.ts';
 import { Traffic, type Body } from '../src/traffic/traffic.ts';
-import { crossings, ground, limit, manifest, roads, walls, water, zones } from './city.ts';
+import { bustle, crossings, ground, limit, manifest, roads, walls, water, zones } from './city.ts';
 
 const DT = 1 / 30, lanes = new Lanes(roads, limit, walls), walks = new Walks(lanes, ground, walls, water, limit, zones, crossings);
-const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 })), spots = PLACES.map((p) => ({ id: p.id, ...position(p, manifest.origin) }));
+/** As many people as the game has at its best level, in the middle of the day. */
+const busy = bustle(), full = (p: People) => Object.assign(p, { bustle: busy, most: 110, reach: 120, hour: 13 });
+const crowds = sights(manifest.origin), spots = PLACES.map((p) => ({ id: p.id, ...position(p, manifest.origin) }));
 const driver = (x: number, z: number, y: number): Driver => ({ x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false });
 const height = (x: number, z: number) => roads.nearest(x, z, 300, true)!.y;
 /** Whether the middle of somebody is inside a car. */
@@ -48,7 +51,7 @@ test('most streets have a pavement to walk on, clear of the asphalt and of house
 for (const [name, some] of [['west', spots.slice(0, 4)], ['east', spots.slice(4)]] as const) test(`people live their lives among the traffic, in the ${name}`, () => {
   const shares: number[] = [];
   for (const { id, x, z } of some) {
-    const random = seeded(5), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [], crossings), people = new People(walks, ground, walls, crowds, random), away = driver(x, z, height(x, z) - 50);
+    const random = seeded(5), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [], crossings), people = full(new People(walks, ground, walls, crowds, random)), away = driver(x, z, height(x, z) - 50);
     traffic.most = 45; traffic.people = people.onRoad; traffic.walkers = people.atStripes; traffic.crossings = crossings;
     parked.update(x, z, 1); traffic.fill(away); people.fill(away);
     assert.ok(people.all.length > 25, `${id}: only ${people.all.length} people`);
@@ -83,7 +86,7 @@ test('the player never touches anybody, however they drive', () => {
   let jumped = 0;
   for (const dt of [1 / 60, 1 / 30]) for (const v of [3, 9, 16, 25, 36]) for (const { id, x, z } of spots.slice(0, 5)) {
     // along the pavements, swaying from side to side
-    const random = seeded(11), people = new People(walks, ground, walls, crowds, seeded(3)), list = roads.within(x - 60, z - 60, x + 60, z + 60).flatMap((e) => [...walks.side(e, 1), ...walks.side(e, -1)]).filter((p) => p !== null);
+    const random = seeded(11), people = full(new People(walks, ground, walls, crowds, seeded(3))), list = roads.within(x - 60, z - 60, x + 60, z + 60).flatMap((e) => [...walks.side(e, 1), ...walks.side(e, -1)]).filter((p) => p !== null);
     let at: Place = list[Math.floor(random() * list.length)], way = 1;
     const car = driver(at.x, at.z, at.y), fled = new Set<Person>();
     people.fill(car);
@@ -110,7 +113,7 @@ test('regular customers wait at their door, jump aside like everybody else, and 
   const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes), looks = new Set<string>();
   assert.equal(streets.regulars.length, REGULARS.length);
   for (const s of streets.regulars) {
-    const people = new People(walks, ground, walls, crowds, seeded(4)), y = height(s.x, s.z), id = s.regular!, away = driver(s.x + 40, s.z, y);
+    const people = full(new People(walks, ground, walls, crowds, seeded(4))), y = height(s.x, s.z), id = s.regular!, away = driver(s.x + 40, s.z, y);
     people.most = 0;
     const p = people.meet(lookOf(id), s.doorX, y, s.doorZ)!;
     assert.ok(p, `${id} has nowhere to stand`);
@@ -134,7 +137,7 @@ test('regular customers wait at their door, jump aside like everybody else, and 
 });
 
 test('people keep calm when the car stands, and look different', () => {
-  const { x, z } = spots[0], people = new People(walks, ground, walls, crowds, seeded(4)), at = walks.side(roads.nearest(x, z, 300, true)!.edge, 1).find((p) => p) ?? null, car = driver(at?.x ?? x, at?.z ?? z, at?.y ?? height(x, z));
+  const { x, z } = spots[0], people = full(new People(walks, ground, walls, crowds, seeded(4))), at = walks.side(roads.nearest(x, z, 300, true)!.edge, 1).find((p) => p) ?? null, car = driver(at?.x ?? x, at?.z ?? z, at?.y ?? height(x, z));
   people.fill(car);
   for (let f = 0; f < 20 / DT; f++) { people.step(DT, car, [], [], () => false); for (const p of people.all) { assert.notEqual(p.state, 'flee'); assert.ok(!inside(p, car)); } }
   const looks = Array.from({ length: LOOKS }, (_, i) => dress(i)), share = (f: (d: ReturnType<typeof dress>) => boolean) => looks.filter(f).length / LOOKS;

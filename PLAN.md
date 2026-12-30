@@ -178,7 +178,7 @@ Traffic, pedestrians, parked cars, city sounds, and light from morning to night.
 - **How they walk (`src/people/gait.ts`):** a foot on the ground stays where it is while the body passes over it. Then the knee bends, and the foot swings forward and lands on its heel. The steps follow the distance that somebody really covers, and small people take shorter ones. In four crowds of 80 people, the foot on the ground slid about 160 cm for every metre walked before this work, because it was lifted on its way back, and slides about 5 cm now. Under everybody there is a soft dark patch, because real shadows begin a little away from the feet.
 - **Voices:** a murmur near groups, steps on the stone, and short cries of those who jump. All are made by the game, like the other sounds.
 - **Checks:** 40 seconds of life with traffic at the seven main places, where no car touches anybody, and a car that chases people along the pavements at 11 to 130 km/h without touching one.
-- **Speed:** at most 110, 80, 65 or 50 people, by quality. On the built-in Intel graphics they cost about 1 ms of 31 ms per frame.
+- **Speed:** at most 110, 80, 65 or 50 people, by quality, and up to about twice as many in busy places (see Busy places). On the built-in Intel graphics 110 cost about 1 ms of 31 ms per frame, and another 130 about 0.6 ms.
 
 ### 5. Progression and characters
 Several packages at once, upgrades including the GPS, saved progress, free roam, the boss and regular customers, in both languages.
@@ -529,7 +529,7 @@ Asked for by Eduardo on 29 December 2026.
 - **Paint:** the walls of all 46 tunnels have pale tiles with a design in two colours: stripes, waves, zigzags, or blue and white azulejos. There are five pairs of colours, so tunnels near each other look different, and both tubes of one tunnel look the same. The Ribeira tunnel has the azulejos, Almadas blue waves, Antas blue and yellow zigzags, and Goelas de Pau teal waves. A beam in the colour of the tunnel lies over all 86 entrances.
 - **Lines:** a white line at both edges of the road, which goes on up the ramps, and one in the middle where traffic goes both ways. Motorways had their lines already.
 - **Lamps:** long lamps every 14 m, 438 in total, in two rows where the road is wide. Each throws a warm cone on the walls, the ceiling and the road. The player's car and the traffic get brighter as they pass below one.
-- **How it works:** `tools/tunnels.ts` runs last of all when the map is built and takes 5 seconds. It gives every point of a tunnel two numbers, how far along and how high above the road it is, and the game paints the designs from those (`src/city/tunnelPaint.ts`). So it needs no pictures, makes the map only 1.2 MB larger, and a view inside a tunnel takes less than 5 ms to draw.
+- **How it works:** `tools/tunnels.ts` runs near the end when the map is built and takes 5 seconds. It gives every point of a tunnel two numbers, how far along and how high above the road it is, and the game paints the designs from those (`src/city/tunnelPaint.ts`). So it needs no pictures, makes the map only 1.2 MB larger, and a view inside a tunnel takes less than 5 ms to draw.
 - **Metro tunnels** stay plain.
 - **Checked by a test:** `tests/tunnelPaint.test.ts` checks the 16,416 pieces of wall, the light at 1,369 places, the lines at both sides of the road, and the beam over every entrance.
 
@@ -563,9 +563,15 @@ Asked for by Eduardo on 29 December 2026.
 - **Out of reach:** the cranes at Leixões and the wine quarter above Gaia lie behind the edge of the map, so they are not built.
 - **Checked by a test:** `tests/landmarks.test.ts` like all others, and `tests/funicular.test.ts` for the cabin.
 
-**Decided by Eduardo, still to build**
+**Busy places: built**
 
-- **More people in some places,** for example in Ribeira and around the Pólo Universitário.
+- **What it is:** more people in the parts of the city that are busy in reality, such as Ribeira, Rua de Santa Catarina and the Pólo Universitário. Around the player there are up to about 220 instead of 110 there, at the best level of the graphics. They also stay closer to the player, within 85 to 100 m instead of 120, so that one sees them.
+- **Where (`tools/busy.ts`, `src/people/bustle.ts`):** worked out from the files of OpenStreetMap that were here already, not guessed. There are three kinds of places: 3,045 cafés, restaurants and bars; 102 faculties, schools and hospitals, most of them known from the names of the stops in front of them; and stations and bus stops by the number of their lines. The tool runs last when the map is built and takes a second.
+- **When:** cafés fill up for lunch and in the evening, and stay busy until late. Campuses and hospitals are full during the day and empty at night. Stations are fullest at rush hour.
+- **Service roads:** the small roads of a campus or a hospital have no pavement, so nobody walked there before. Now people walk beside them where the ground is free and level.
+- **Traffic:** where it is busy, a smaller share of the people goes over the stripes. At six busy places the cars are about as fast as before.
+- **Quiet landmarks:** few people come to the Harmonia mill, the Military Museum, the planetarium, the Burgo tower, the Palace of Justice and the barracks.
+- **Checked by a test:** `tests/bustle.test.ts` for where and when, for the room to draw everybody, and that nobody vanishes before the eyes of the player. The older tests of people, crossings and pedestrian streets run with these crowds too.
 
 **Gameplay proposed by Claude (none chosen yet)**
 
@@ -589,7 +595,7 @@ Testing on several computers and browsers, the itch.io page and an early public 
 | Roads on two levels confuse collisions, routes or the camera | Build and test one VCI junction before raising the rest |
 | Narrow streets are frustrating to drive | Tune the car, camera and road widths in stage 1 |
 | Every bridge and landmark in detail is a lot of modelling | Simple versions first. Detail comes last, so it never blocks the game |
-| Pedestrians and traffic slow the game down | Limit how many exist at once: 30 to 90 moving cars and buses, at most 200 parked ones, and 50 to 110 people. Only trams nearby are drawn |
+| Pedestrians and traffic slow the game down | Limit how many exist at once: 30 to 90 moving cars and buses, at most 200 parked ones, and 50 to 110 people, or about twice as many in busy places. Only trams nearby are drawn |
 
 ## Licences
 

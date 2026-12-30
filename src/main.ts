@@ -27,6 +27,7 @@ import { RULES, Shift, seeded, type ShiftEvent, type World } from './game/shift.
 import { Streets, type Stop, type StreetData } from './game/streets.ts';
 import { Input } from './input.ts';
 import { LEVELS, QualityPicker } from './quality.ts';
+import { Bustle, sights } from './people/bustle.ts';
 import { Figures } from './people/figures.ts';
 import { dress, lookOf } from './people/looks.ts';
 import { People, type Person } from './people/people.ts';
@@ -144,7 +145,7 @@ const file = async (name: string) => {
 };
 
 async function start() {
-  const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData, trackData, busData, signData, crossingData, cafeData, tunnelData] = await Promise.all([
+  const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData, trackData, busData, signData, crossingData, cafeData, bustleData, tunnelData] = await Promise.all([
     file('manifest.json').then((r) => r.json() as Promise<Manifest>),
     file('roads.bin').then((r) => r.arrayBuffer()),
     file('water.bin').then((r) => r.arrayBuffer()),
@@ -157,6 +158,7 @@ async function start() {
     file('signs.json').then((r) => r.json() as Promise<SignData>),
     file('crossings.json').then((r) => r.json() as Promise<{ crossings: number[] }>),
     file('cafes.json').then((r) => r.json() as Promise<CafeData>),
+    file('bustle.bin').then((r) => r.arrayBuffer()),
     file('tunnels.json').then((r) => r.json() as Promise<TunnelData>),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), tracks = new Tracks(trackData), roads = new Roads(roadData, manifest.classes, terrain, water, tracks);
@@ -186,10 +188,11 @@ async function start() {
   const cafes = new Cafes(cafeData), furniture = new Furniture(scene, cafes);
   city.walls.posts = (x, z, reach, visit) => { lampPosts(x, z, reach, visit); signPosts.near(x, z, reach, visit); cafes.near(x, z, reach, visit); };
   const wrecks = new Wrecks(surfaces, city.walls, Math.random), debris = new Debris(scene, lamps, signs), smashed: Make[] = [];
-  const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 }));
+  const crowds = sights(manifest.origin);
   const zones = new Zones(walkData, terrain), birds = new Birds({ roads, walls: city.walls, water, limit, zones, surface: surfaces, classes: manifest.classes }, params.has('seed') ? seeded(Number(params.get('seed')) + 2) : Math.random), plumage = new Plumage(scene);
   const crossings = new Crossings(crossingData);
   const people = new People(new Walks(lanes, surfaces, city.walls, water, limit, zones, crossings, cafes), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random, cafes), figures = new Figures(scene);
+  people.bustle = new Bustle(bustleData);
   traffic.people = people.onRoad;
   traffic.walkers = people.atStripes; traffic.crossings = crossings;
   people.trams = trams.near;
@@ -214,7 +217,7 @@ async function start() {
     const day = dayAt(hour);
     setLight(day, city.viewDistance);
     lamps.on = lampsLit();
-    people.busy = day.people;
+    people.busy = day.people; people.hour = hour;
     birds.awake = 1 - day.mix.night;
     traffic.busy = day.cars;
     heard.mix = day.mix;
@@ -403,7 +406,7 @@ async function start() {
     if (host.person || (host.wait -= dt) > 0) return;
     host.wait = 0.5;
     const { doorX, doorZ, x, z, y } = job.to;
-    if (Math.hypot(x - car.x, z - car.z) < people.reach) host.person = people.meet(lookOf(id), doorX, surfaces.surface(x, z, (y ?? terrain.at(x, z)) + 1.5), doorZ);
+    if (Math.hypot(x - car.x, z - car.z) < people.range) host.person = people.meet(lookOf(id), doorX, surfaces.surface(x, z, (y ?? terrain.at(x, z)) + 1.5), doorZ);
   }
 
   async function startShift() {
@@ -684,7 +687,7 @@ async function start() {
     }
     if (funicular && Math.hypot(funicular.cabin.x - camera.position.x, funicular.cabin.z - camera.position.z) < city.viewDistance) { others.add(funicular.cabin, 1, camera); others.add(funicular.frame, 1, camera); }
     others.end();
-    figures.draw(people.all, camera, x, z, people.reach);
+    figures.draw(people.all, camera, x, z, people.range);
     plumage.draw(birds, camera, x, z);
     debris.draw(dt, wrecks, camera);
     furniture.draw(x, z, wrecks);

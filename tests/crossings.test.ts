@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { across, type Crossing } from '../src/city/crossings.ts';
 import { SignPosts } from '../src/city/signPosts.ts';
 import { seeded } from '../src/game/shift.ts';
+import { sights } from '../src/people/bustle.ts';
 import { People, Person, type Driver } from '../src/people/people.ts';
 import { Walks } from '../src/people/walks.ts';
 import { LANDMARKS, PLACES, position } from '../src/places.ts';
@@ -13,7 +14,7 @@ import { Parked } from '../src/traffic/parked.ts';
 import { Path } from '../src/traffic/path.ts';
 import { Traffic, TURN, Vehicle, type Walker } from '../src/traffic/traffic.ts';
 import { LINE, RAILS } from '../tools/tile-parts.ts';
-import { crossings, ground, limit, manifest, roads, terrain, tiles, walls, water, zones } from './city.ts';
+import { bustle, crossings, ground, limit, manifest, roads, terrain, tiles, walls, water, zones } from './city.ts';
 import { asphalt, painted } from './flat.ts';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../public/city/${name}.json`, import.meta.url), 'utf8'));
@@ -89,7 +90,9 @@ test('the signs of crossings stand beside the stripes', () => {
 });
 
 // ---------------------------------------------------------------- people and drivers
-const crowds = [...PLACES, ...LANDMARKS].map((p) => ({ ...position(p, manifest.origin), many: 1 }));
+/** As many people as the game has at its best level, in the middle of the day. */
+const busy = bustle(), full = (p: People) => Object.assign(p, { bustle: busy, most: 110, reach: 120, hour: 13 });
+const crowds = sights(manifest.origin);
 const still = (x: number, y: number, z: number): Driver => ({ x, y, z, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false });
 
 test('people can get from one pavement to the other on most crossings', () => {
@@ -116,7 +119,7 @@ for (const some of [['aliados', 'marques'], ['bolhao', 'boavista'], ['matosinhos
   const where: string[] = [];
   for (const id of some) {
     const { x, z } = position([...PLACES, ...LANDMARKS].find((p) => p.id === id)!, manifest.origin), away = still(x, roads.nearest(x, z, 300, true)!.y - 50, z), random = seeded(8);
-    const walks = new Walks(lanes, ground, walls, water, limit, zones, crossings), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [], crossings), people = new People(walks, ground, walls, crowds, random), was = new Map<Person, string>(), over = new Map<Vehicle, Crossing | null>();
+    const walks = new Walks(lanes, ground, walls, water, limit, zones, crossings), traffic = new Traffic(lanes, ground, random), parked = new Parked(lanes, ground, walls, limit, [], crossings), people = full(new People(walks, ground, walls, crowds, random)), was = new Map<Person, string>(), over = new Map<Vehicle, Crossing | null>();
     traffic.most = 70; traffic.people = people.onRoad; traffic.walkers = people.atStripes; traffic.crossings = crossings;
     parked.update(x, z, 1); traffic.fill(away); people.fill(away);
     for (let f = 0; f < 80 / DT; f++) {

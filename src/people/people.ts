@@ -11,6 +11,7 @@ import type { WallMap } from '../city/walls.ts';
 import type { ParkedCar } from '../traffic/parked.ts';
 import { TURN, type Body, type Vehicle, type Walker } from '../traffic/traffic.ts';
 import type { Tram } from '../traffic/trams.ts';
+import type { Bustle } from './bustle.ts';
 import { onward } from './gait.ts';
 import { dress, LOOKS } from './looks.ts';
 import type { Link, Place, Walks } from './walks.ts';
@@ -29,8 +30,9 @@ const AHEAD = 1.3, WARNED = 2.3, ROOM = 0.55, TICK = 0.1;
 export const FADE = 12;
 /** Nobody starts to cross if a car gets there earlier than this many seconds after them. */
 const SPARE = 0.9;
-/** How many of those who come past a crossing with stripes use it. */
-const OVER = 0.55;
+/** How many of those who come past a crossing with stripes use it: in an ordinary street, and where it is as busy as it gets, or
+ *  the cars would hardly get past. */
+const OVER = 0.55, FEWER = 0.2;
 /** A tram is slow and rings its bell: people go out of its way this many seconds before it comes. */
 const TRAM = 3.2;
 /** How many more people there are than beside an ordinary street, and at least how many per metre, in
@@ -38,6 +40,10 @@ const TRAM = 3.2;
 const LIVELY = [[5, 0.06], [1.8, 0.02], [0.35, 0.004]];
 /** How many of them come to the streets with cars at least, so that squares do not empty the pavements. */
 const PAVEMENTS = 0.4;
+/** Where it is as busy as it gets (see bustle.ts): people per metre of pavement on top of the others, and how many more there
+ *  may be around the player, and at tables, as a share. They also stay closer together: that share nearer to the player, but not
+ *  within NEAREST metres, because everybody appears at the edge. */
+const BUSTLE = 0.25, MORE = 1.2, SEATED = 0.4, CLOSER = 0.3, NEAREST = 75;
 /** How many tables somebody sits at, how many of the chairs there are taken, and how many people stand at a cart, as shares. */
 const TABLES = 0.68, CHAIRS = 0.72, CUSTOMERS = 0.55;
 /** Guests look this many seconds further ahead, and get up when the car will pass this close to the middle of their table. */
@@ -109,6 +115,9 @@ export class People {
   guests = 32;
   /** Less at night. */
   busy = 1;
+  /** How busy the parts of the city are, and the hour. */
+  bustle?: Bustle;
+  hour = 13;
   /** For the tests: how often the last resort was needed, and jumps into houses. */
   pushed = 0; dived = 0;
   readonly walks: Walks;
@@ -118,7 +127,11 @@ export class People {
   private crowds: Crowd[];
   private pool: number[] = [];
   private sums: number[] = [];
-  private poolAt = { x: Infinity, z: 0, reach: 0 };
+  private poolAt = { x: Infinity, z: 0, reach: 0, hour: 0 };
+  /** How busy it is around the player, 0 to 1. */
+  private lively = 0;
+  /** How far away the last people really are. */
+  range = 110;
   private wanted = 0;
   private cafes?: Cafes;
   private wait = 0;
@@ -134,12 +147,13 @@ export class People {
   /** seen: whether the player can see a place, so that nobody appears there. */
   step(dt: number, car: Driver, cars: readonly Vehicle[], parked: readonly ParkedCar[], seen: (x: number, y: number, z: number) => boolean) {
     if (dt <= 0) return;
-    const { all } = this;
+    const { all } = this, { target } = this;
+    this.range += Math.max(-4 * dt, Math.min(4 * dt, target - this.range)); // slowly, or some would vanish
     this.gather(car);
     let walkers = this.walkers;
     for (let i = all.length - 1; i >= 0; i--) {
       const p = all[i], d = Math.hypot(p.x - car.x, p.z - car.z), many = !p.seat && !p.waits && walkers > this.wanted + 6;
-      if (d <= this.reach + 6 && !(p.lost > 2 && (d > 45 || !seen(p.x, p.y, p.z))) && !(many && (d > this.reach - 2 || !seen(p.x, p.y, p.z)))) continue;
+      if (d <= this.range + 6 && !(p.lost > 2 && (d > 45 || !seen(p.x, p.y, p.z))) && !(many && (d > this.range - 2 || !seen(p.x, p.y, p.z)))) continue;
       if (!p.seat) walkers--;
       this.remove(i);
     }
@@ -160,7 +174,7 @@ export class People {
   fill(car: Driver) {
     this.all.length = this.onRoad.length = this.atStripes.length = 0;
     this.poolAt.x = Infinity;
-    this.gather(car);
+    this.gather(car); this.range = this.target; this.poolAt.x = Infinity; this.gather(car);
     for (let i = 0; i < this.wanted * 6 && this.walkers < this.wanted; i++) this.add(car, (x, _, z) => Math.hypot(x - car.x, z - car.z) < 5);
     for (const s of this.cafes?.all ?? []) for (const q of s.seats) q.taken = false;
     this.invite(car, () => false, Infinity);
@@ -169,7 +183,7 @@ export class People {
 
   /** Brings guests to the tables and carts around the player, the closest first. looks: how many places it may look at in one go, which takes time. */
   private invite(car: Driver, seen: (x: number, y: number, z: number) => boolean, looks = 6) {
-    const { all, random, reach } = this, share = TABLES * Math.min(1, 0.3 + 0.7 * this.busy);
+    const { all, random, range: reach } = this, most = Math.round(this.guests * (1 + SEATED * this.lively)), share = TABLES * Math.min(1, 0.3 + 0.7 * this.busy);
     if (!this.cafes) return;
     let here = all.length - this.walkers;
     const near = this.cafes.within(car.x, car.z, reach).map((s) => ({ s, d: Math.hypot(s.x - car.x, s.z - car.z) })).filter(({ s, d }) => d < reach && Math.abs(s.y - car.y) < 25).sort((a, b) => a.d - b.d);
@@ -183,10 +197,10 @@ export class People {
     let n = 0;
     for (const { s, d, seats, close } of open) {
       if (close && (n++ + turn) % every) continue;
-      if (here >= this.guests && !all.some((p) => p.state === 'guest' && Math.hypot(p.x - car.x, p.z - car.z) > d + 25)) return;
+      if (here >= most && !all.some((p) => p.state === 'guest' && Math.hypot(p.x - car.x, p.z - car.z) > d + 25)) return;
       if (close && seen(s.x, s.y, s.z)) continue;
       for (const q of seats) {
-        if (here >= this.guests) { // instead of the one who is furthest away
+        if (here >= most) { // instead of the one who is furthest away
           let i = -1, far = d + 25;
           all.forEach((p, k) => { const away = Math.hypot(p.x - car.x, p.z - car.z); if (p.state === 'guest' && away > far) { far = away; i = k; } });
           if (i < 0 || (far < reach - FADE && seen(all[i].x, all[i].y, all[i].z))) return;
@@ -229,33 +243,39 @@ export class People {
   }
 
   // ---------------------------------------------------------------- who is where
-  /** People per metre of street. */
-  private density(e: number, x: number, z: number) {
+  /** People per metre of street, at this hour. */
+  private density(e: number, x: number, z: number, lively: number) {
     const zone = this.walks.zone(e), kind = zone < 0 ? this.walks.roads.kinds[e] : 1;
     let many = kind ? 0.012 : 0.006;
     for (const c of this.crowds) { const d2 = (c.x - x) ** 2 + (c.z - z) ** 2; if (d2 < 640000) many += 0.075 * c.many * Math.exp(-d2 / 65000); }
     many = Math.min(0.16, many);
-    return zone < 0 ? many * (kind > 2 ? 1.3 : 1) : Math.max(LIVELY[zone][1], many * LIVELY[zone][0]);
+    const usual = zone < 0 ? many * (kind > 2 ? 1.3 : 1) : Math.max(LIVELY[zone][1], many * LIVELY[zone][0]);
+    return usual * this.busy + lively * BUSTLE * (zone < 0 ? (kind ? 1 : 0.3) : 0.65 * LIVELY[zone][0]);
   }
+
+  /** How far away the last people should be. */
+  private get target() { return Math.max(Math.min(NEAREST, this.reach), this.reach * (1 - CLOSER * this.lively)); }
 
   /** The streets around the player, and how many people belong there. */
   private gather(car: Driver) {
-    const x = car.x + car.vx * 2.5, z = car.z + car.vz * 2.5, { reach } = this;
-    if (Math.hypot(x - this.poolAt.x, z - this.poolAt.z) < 15 && this.poolAt.reach === reach) return;
-    this.poolAt = { x, z, reach };
+    const x = car.x + car.vx * 2.5, z = car.z + car.vz * 2.5, { range: reach, hour, bustle } = this;
+    if (Math.hypot(x - this.poolAt.x, z - this.poolAt.z) < 15 && Math.abs(this.poolAt.reach - reach) < 4 && Math.abs(hour - this.poolAt.hour) < 0.15) return;
+    this.poolAt = { x, z, reach, hour };
     this.pool.length = this.sums.length = 0;
     const sum = [0, 0]; // beside streets, and where no cars go
     for (const e of this.walks.within(car.x - reach, car.z - reach, car.x + reach, car.z + reach)) {
       if (!this.walks.open(e)) continue;
       const [x0, , z0, x1, , z1] = this.walks.ends(e), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       if (Math.hypot(mx - car.x, mz - car.z) > reach) continue;
-      const many = Math.hypot(x0 - x1, z0 - z1) * this.density(e, mx, mz);
+      const long = Math.hypot(x0 - x1, z0 - z1), here = bustle?.at(mx, mz, hour) ?? 0, many = long * this.density(e, mx, mz, here);
       this.pool.push(e); this.sums.push(many); sum[this.walks.zone(e) < 0 ? 0 : 1] += many;
     }
-    const scale = this.busy * (this.most / 80), [streets, zones] = sum, all = streets + zones;
-    this.wanted = Math.min(this.most, Math.round(all * scale));
+    const at = (dx: number, dz: number) => bustle?.at(car.x + dx, car.z + dz, hour) ?? 0;
+    this.lively = (2 * at(0, 0) + at(35, 0) + at(-35, 0) + at(0, 35) + at(0, -35)) / 6;
+    const most = Math.round(this.most * (1 + MORE * this.lively)), scale = this.most / 80, [streets, zones] = sum, all = streets + zones;
+    this.wanted = Math.min(most, Math.round(all * scale));
     // when there cannot be enough people for everything
-    const share = Math.max(streets / all, Math.min((streets * scale) / this.most, PAVEMENTS)), less = all * scale > this.most && zones && share ? (streets * (1 - share)) / (share * zones) : 1;
+    const share = Math.max(streets / all, Math.min((streets * scale) / most, PAVEMENTS)), less = all * scale > most && zones && share ? (streets * (1 - share)) / (share * zones) : 1;
     for (let i = 0, at = 0; i < this.pool.length; i++) this.sums[i] = at += this.sums[i] * (this.walks.zone(this.pool[i]) < 0 ? 1 : less);
   }
 
@@ -268,7 +288,7 @@ export class People {
     const list = walks.side(this.pool[lo], random() < 0.5 ? -1 : 1), from = list[Math.floor(random() * list.length)];
     if (!from || !this.roomy(from)) return;
     const d = Math.hypot(from.x - car.x, from.z - car.z);
-    if (d > this.reach || (d < this.reach - FADE && seen(from.x, from.y, from.z))) return;
+    if (d > this.range || (d < this.range - FADE && seen(from.x, from.y, from.z))) return;
     if (this.all.some((o) => Math.hypot(o.x - from.x, o.z - from.z) < 1.5)) return;
     const way = random() < 0.5 ? -1 : 1, p = new Person(from, from, way, 0.1 + 0.85 * random(), 1.05 + 0.5 * random(), Math.floor(random() * LOOKS)), at = walks.spot(from, p.share, { x: 0, z: 0 });
     p.x = at.x; p.z = at.z; p.y = from.y; p.stride = random();
@@ -333,7 +353,7 @@ export class People {
       if (!walks.next(p.from, p.way)) p.way = -p.way;
     } else {
       const gate = walks.gate(p.from);
-      if (gate && gate !== p.to && random() < OVER) { p.to = gate; return; }
+      if (gate && gate !== p.to && random() < OVER + (FEWER - OVER) * this.lively) { p.to = gate; return; }
     }
     const on = walks.next(p.from, p.way);
     if (on) { p.way = walks.way(p.from, on, p.way); p.to = on; return; }
