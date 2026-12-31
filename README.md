@@ -52,10 +52,10 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 
 - `src/text/en.ts` and `src/text/pt.ts` hold the words on the buttons and the display. `src/text/talk.en.ts` and `src/text/talk.pt.ts` hold everything that the boss and the customers say.
 - `DEPOTS` in `src/places.ts` lists where shifts start, one after the other. `src/game/regulars.ts` sets where the regular customers live and what they order, `src/ui/faces.ts` draws them, and `src/game/boss.ts` sets what the boss asks for.
-- `QUARTERS` in `src/game/quarters.ts` lists the parts of the city where you can make a name, and `NAME` how many good words each star needs and what it brings. `src/game/shops.ts` sets where their shops are and what they send. The names of the shops are in the files with the words.
+- `QUARTERS` in `src/game/quarters.ts` lists the parts of the city where you can make a name, and `NAME` how many good words each star needs, how well a package has to arrive, how many stars a day can bring and what they are worth. `src/game/shops.ts` sets where their shops are and what they send. The names of the shops are in the files with the words.
 - `DARING` in `src/game/daring.ts` sets which close passes, slides and jumps earn a tip, and `worthOf` how much.
 - `ROUND` in `src/game/days.ts` sets which days have rain, fog or roadworks. `WET` and `FOG` in `src/city/weather.ts` set how slippery the rain is and how high the fog reaches, and `WORKS` in `src/city/roadworks.ts` how many streets close and how long the way around may take.
-- `RULE` in `src/game/special.ts` sets how strict the special packages are, and `src/car/cargo.ts` draws them on the roof.
+- `RULE` in `src/game/special.ts` sets how strict the special packages are, `specialMost` in `src/game/shift.ts` how many come in a day, and `src/car/cargo.ts` draws them on the roof.
 - `COURSES` in `src/game/runs.ts` lists the timed runs: where they lead, at what hour, and the times for the medals.
 - `TILES` in `src/game/tiles.ts` lists where the lost tiles hang, and `HUNT` how close you have to come and what they pay. `src/ui/tilePictures.ts` draws them, and `SPECIAL` in `src/car/colours.ts` sets which paint each part of the city brings, and the one for a name in all quarters.
 - `RULES` in `src/game/shift.ts` sets the times, distances, pay, damage and how many packages there are at once, `src/game/upgrades.ts` sets what upgrades cost and do, `src/game/progress.ts` keeps what is saved between visits, and `src/game/items.ts` lists the packages.

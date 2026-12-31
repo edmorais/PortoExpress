@@ -1,6 +1,6 @@
 /** The garage: a room of its own, with what the player drives on a turntable. The menu around it is in index.html. */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, Fog, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry, RepeatWrapping, Scene, SRGBColorSpace, TorusGeometry, Vector3, type WebGLRenderer } from 'three';
-import { COLOURS, type ColourId } from '../car/colours.ts';
+import { COLOURS, SPECIAL, type ColourId } from '../car/colours.ts';
 import { CarModel } from '../car/model.ts';
 import type { VehicleId } from '../car/vehicles.ts';
 import { dayAt, type Day, type RGB } from '../city/day.ts';
@@ -144,6 +144,9 @@ function room() {
 export class Garage {
   private scene = new Scene();
   private camera = new PerspectiveCamera(30, 1, 0.25, 1500);
+  /** Paints with a pattern have it on the roof, so for those the camera goes up. above: 1 if it should, rise: how far it is. */
+  private above = 0;
+  private rise = 0;
   private sun = new DirectionalLight();
   private car = new CarModel();
   private table = new Group();
@@ -228,6 +231,7 @@ export class Garage {
     this.want.set(COLOURS[colour]);
     if (this.car.id !== id) { this.car.change(id); this.now.copy(this.want); this.hop = 0; }
     this.car.pattern(colour);
+    this.above = SPECIAL[colour] ? 1 : 0;
     this.car.fit(owned);
     this.car.carry(0);
     this.car.setLowDetail(this.low);
@@ -246,7 +250,7 @@ export class Garage {
   enter() {
     setLight(INDOORS, 2000);
     this.now.copy(this.want);
-    this.idle = 9; this.spin = 0; this.hop = 9;
+    this.idle = 9; this.spin = 0; this.hop = 9; this.rise = this.above;
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -260,6 +264,7 @@ export class Garage {
     this.spin += ((this.idle > 2.5 && !calm ? 0.16 : 0) - this.spin) * (1 - Math.exp(-(this.idle > 2.5 ? 1.5 : 4) * dt));
     if (this.idle > 0) table.rotation.y += this.spin * dt;
     this.now.lerp(this.want, 1 - Math.exp(-9 * dt));
+    this.rise = calm ? this.above : this.rise + (this.above - this.rise) * (1 - Math.exp(-4 * dt));
     car.colour(this.now.getHex());
     // drops the last bit onto the turntable
     car.root.position.y = TOP + (calm ? 0 : 0.34 * Math.exp(-6.5 * this.hop) * Math.abs(Math.cos(this.hop * 11)));
@@ -269,7 +274,7 @@ export class Garage {
     const metre = Math.max(20, Math.min(r.width / AROUND[0], r.height / AROUND[1])), sway = calm ? 0 : Math.sin(this.time * 0.21) * 0.5;
     camera.fov = (2 * Math.atan(H / metre / 2 / DISTANCE) * 180) / Math.PI;
     camera.aspect = W / H;
-    camera.position.set(sway, 2.75, DISTANCE);
+    camera.position.set(sway, 2.75 + 2.2 * this.rise, DISTANCE);
     camera.lookAt(0, 1.05, 0);
     camera.setViewOffset(W, H, W / 2 - (r.left + r.width / 2), H / 2 - (r.top + r.height / 2), W, H);
     light.inked.value = this.low ? 0 : 1;

@@ -35,14 +35,17 @@ function rounds(seed: number, day: number, fittings = HATCH, known: SpecialId[] 
 }
 const specials = (jobs: Job[]) => jobs.filter((j) => j.item.rule).map((j) => j.item.id);
 
-test('from the second day on, one package of each round that is collected is special', () => {
+test('from the second day on, one package of each round that is collected is special, up to two a day, or three in a van', () => {
   let alone = 0;
+  const many = { car: 0, van: 0 };
   for (let seed = 1; seed < 14; seed++) {
     assert.deepEqual(rounds(seed, 1, HATCH, ALL, 3).out.flatMap(specials), [], 'not on the first day');
     assert.deepEqual(specials(new Shift(world(seed), { x: 0, z: 0 }, 5).jobs), [], 'nor among those that are in the car in the morning');
     for (const day of [2, 3, 7]) for (const fittings of [HATCH, { care: 1, room: 0, space: 0.8 }, { care: 1, room: 1, space: 1 }, VAN, { care: 1, room: 3, space: 3 }]) {
       const { out } = rounds(seed, day, fittings), all = out.flatMap(specials);
       assert.equal(new Set(all).size, all.length, 'never the same one twice on a day');
+      const kind = fittings.space >= 2 ? 'van' : 'car';
+      many[kind] = Math.max(many[kind], all.length);
       for (const [i, jobs] of out.entries()) {
         const found = specials(jobs), weight = jobs.reduce((sum, j) => sum + j.item.weight, 0);
         assert.ok(found.length <= 1);
@@ -53,6 +56,7 @@ test('from the second day on, one package of each round that is collected is spe
       }
     }
   }
+  assert.deepEqual(many, { car: 2, van: 3 });
   assert.ok(alone <= 4, `${alone} first rounds without one`); // the washing machine fills the car
 });
 

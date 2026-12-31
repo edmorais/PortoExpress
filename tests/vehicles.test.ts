@@ -21,6 +21,22 @@ function triangles(id: VehicleId, engine: number, alloy: boolean) {
   return new Float64Array(out);
 }
 
+test('only the flat part of the roof can have a pattern, and it is one piece from side to side', () => {
+  for (const id of IDS) {
+    const { parts } = body(DESIGNS[id]), roof = parts.get('roof')!;
+    let size = 0, low = Infinity, wide = 0;
+    for (let i = 0; i < roof.length; i += 9) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = roof.slice(i, i + 9), ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, long = Math.hypot(nx, ny, nz);
+      if (long < 1e-9) continue;
+      assert.ok(ny / long > 0.8, `${id}: it looks up`);
+      size += ny / 2; low = Math.min(low, ay, by, cy); wide = Math.max(wide, ax, bx, cx);
+    }
+    console.log(`${id}: ${size.toFixed(1)} m² of roof, from ${low.toFixed(2)} m up, ${(2 * wide).toFixed(2)} m wide`);
+    assert.ok(size > 1.2 && low > VEHICLES[id].roof - 0.16 && low > Math.max(...DESIGNS[id].windows.flat().map((p) => p[1])) - 0.02, id);
+  }
+});
+
 /** What a ray meets first: true for the outside of a surface, false for its back, null for nothing. */
 function meets(t: Float64Array, o: number[], d: number[]) {
   let best = Infinity, front: boolean | null = null;

@@ -20,7 +20,7 @@ function paintOf(hex: number, shine?: number, strength = 1, before?: (m: MeshLam
 }
 
 const COLOURS: Record<Part, number> = {
-  paint: PAINTS[FACTORY], trim: 0x26262a, bumper: 0x43444b, glass: 0x1b2630, glint: 0x44606e, metal: 0xb9bcc0, lamp: 0xfff3d6, amber: 0xe88a24, tail: 0x5e0f14, reverse: 0xd9d6cc, plate: 0xf2f0e6, card: 0xc9955a, tape: 0xe8cf9e,
+  paint: PAINTS[FACTORY], roof: PAINTS[FACTORY], trim: 0x26262a, bumper: 0x43444b, glass: 0x1b2630, glint: 0x44606e, metal: 0xb9bcc0, lamp: 0xfff3d6, amber: 0xe88a24, tail: 0x5e0f14, reverse: 0xd9d6cc, plate: 0xf2f0e6, card: 0xc9955a, tape: 0xe8cf9e,
 };
 
 /** Draws what the player drives, see shapes.ts. */
@@ -28,9 +28,9 @@ export class CarModel {
   readonly root = new Group();
   private body = new Group();
   private wheels: { steer: Group; spin: Group; front: boolean; side: number }[] = [];
-  /** Gives the paint a pattern, or takes it away. Its colour is set by colour(). */
+  /** Gives the roof a pattern, or takes it away. The colour below it is set by colour(). */
   pattern!: (id: ColourId) => void;
-  private paints = Object.fromEntries(Object.entries(COLOURS).map(([k, c]) => [k, k === 'lamp' ? paintOf(c, 0xffe0a0, 0.5) : k === 'tail' ? paintOf(c, 0xff2a14, 0.15) : k === 'reverse' ? paintOf(c, 0xfff6e0, 0.1) : k === 'paint' ? paintOf(c, undefined, 1, (m) => { this.pattern = patterned(m, vivid); }) : paintOf(c)])) as Record<Part, MeshLambertMaterial>;
+  private paints = Object.fromEntries(Object.entries(COLOURS).map(([k, c]) => [k, k === 'lamp' ? paintOf(c, 0xffe0a0, 0.5) : k === 'tail' ? paintOf(c, 0xff2a14, 0.15) : k === 'reverse' ? paintOf(c, 0xfff6e0, 0.1) : k === 'roof' ? paintOf(c, undefined, 1, (m) => { this.pattern = patterned(m, vivid); }) : paintOf(c)])) as Record<Part, MeshLambertMaterial>;
   /** Soft patch under the car, used instead of a real shadow at low quality. */
   private blob = new Mesh(new PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2), new ShaderMaterial({
     transparent: true, depthWrite: false,
@@ -103,8 +103,7 @@ export class CarModel {
 
   /** Has it painted, in a colour such as 0xc8452e. */
   colour(hex: number) {
-    const { color, emissive } = this.paints.paint;
-    emissive.copy(vivid(color.set(hex))).multiplyScalar(SHINE);
+    for (const { color, emissive } of [this.paints.paint, this.paints.roof]) emissive.copy(vivid(color.set(hex))).multiplyScalar(SHINE);
   }
 
   /** Fills a group with a shape: one mesh for each of its colours. */

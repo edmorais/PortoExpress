@@ -49,7 +49,7 @@ const TABLES = 0.68, CHAIRS = 0.72, CUSTOMERS = 0.55;
 /** Guests look this many seconds further ahead, and get up when the car will pass this close to the middle of their table. */
 const SOONER = 0.5, TABLE = 1.15;
 /** How likely somebody is to wave to a player with so many stars in this quarter, and for how many seconds. */
-const GREET = [0, 0.16, 0.32, 0.55], WAVE = 2;
+export const GREET = [0, 0.08, 0.16, 0.24], WAVE = 2;
 /** For those who have not walked anywhere yet. */
 const NOWHERE: Place = { edge: -1, side: 1, at: 0, x: 0, y: 0, z: 0, nx: 0, nz: 0, room: 0 };
 

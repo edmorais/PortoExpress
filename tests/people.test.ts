@@ -6,7 +6,7 @@ import { REGULARS } from '../src/game/regulars.ts';
 import { Streets } from '../src/game/streets.ts';
 import { dress, lookOf, LOOKS } from '../src/people/looks.ts';
 import { sights } from '../src/people/bustle.ts';
-import { People, type Driver, type Person } from '../src/people/people.ts';
+import { GREET, People, type Driver, type Person } from '../src/people/people.ts';
 import { Walks, type Place } from '../src/people/walks.ts';
 import { PLACES, position } from '../src/places.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
@@ -134,6 +134,25 @@ test('regular customers wait at their door, jump aside like everybody else, and 
     assert.ok(!p.waits && Math.hypot(p.x - home.x, p.z - home.z) > 1.5, `${id} should walk away with the package`);
   }
   assert.equal(looks.size, REGULARS.length);
+});
+
+test('one star makes a few people wave, and every other star a few more', () => {
+  const { x, z } = spots.find((s) => s.id === 'ribeira') ?? spots[0], people = full(new People(walks, ground, walls, crowds, seeded(6))), at = walks.side(roads.nearest(x, z, 300, true)!.edge, 1).find((p) => p) ?? null, car = driver(at?.x ?? x, at?.z ?? z, at?.y ?? height(x, z));
+  people.fill(car);
+  const share = [0, 1, 2, 3].map((stars) => {
+    let saw = 0, waved = 0;
+    people.known = stars;
+    // everybody near the car is asked again and again
+    for (let f = 0; f < 2000 && saw < 4000; f++) {
+      people.step(DT, car, [], [], () => false);
+      for (const p of people.all) { if (p.saw) { saw++; if (p.wave > 0) waved++; } p.saw = false; p.wave = 0; }
+    }
+    if (stars) assert.ok(saw > 1500, `${saw} people saw the car`);
+    return waved / Math.max(1, saw);
+  });
+  console.log('people who wave:', share.map((s) => `${(s * 100).toFixed(1)}%`).join(', '));
+  assert.deepEqual(GREET, [0, 0.08, 0.16, 0.24]);
+  for (const [stars, s] of share.entries()) assert.ok(Math.abs(s - GREET[stars]) < 0.03, `${stars} stars: ${s}`);
 });
 
 test('people keep calm when the car stands, and look different', () => {

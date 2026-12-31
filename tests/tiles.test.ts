@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { Autopilot } from '../src/car/autopilot.ts';
 import { COLOUR_IDS, inks, SPECIAL } from '../src/car/colours.ts';
 import { Car } from '../src/car/physics.ts';
-import { cloth, swatch } from '../src/car/patterns.ts';
+import { swatch } from '../src/car/patterns.ts';
 import { VEHICLES } from '../src/car/vehicles.ts';
 import { gift, NOTHING, paint, readProgress, writeProgress } from '../src/game/progress.ts';
 import { Streets } from '../src/game/streets.ts';
@@ -93,13 +93,9 @@ test('every part of the city is worth a paint of its own', () => {
   assert.deepEqual(special.filter((c) => !SPECIAL[c]!.area), ['filigree'], 'and one is for a name in the whole city');
   assert.equal(new Set(special.map((c) => SPECIAL[c]!.number)).size, special.length);
   for (const c of special) {
-    const { fill, defs } = cloth(c);
-    assert.match(fill, /^url\(#cloth\d+\)$/);
-    assert.ok(defs.includes(fill.slice(5, -1)) && cloth(c).fill !== fill, 'a name of its own');
     assert.match(swatch(c), /data:image\/svg/);
     assert.equal(readProgress(writeProgress(paint(NOTHING, 'hatch', c))).paint.hatch, c, 'the paint is saved');
   }
-  assert.equal(cloth('red').fill, inks('red').body);
   assert.equal(swatch('red'), inks('red').body);
 });
 

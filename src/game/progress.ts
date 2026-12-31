@@ -77,7 +77,7 @@ export function afterShift(p: Progress, shift: { left: number; money: number; re
   const regulars = { ...p.regulars };
   for (const r of shift.results) if (r.job.to.regular && isGood(r)) regulars[r.job.to.regular] = (regulars[r.job.to.regular] ?? 0) + 1;
   return {
-    ...p, regulars, fame: shift.results.reduce(hear, p.fame), specials: SPECIALS.map((s) => s.id).filter((id) => p.specials.includes(id) || shift.special?.includes(id)), days: p.days + 1, savings: cents(p.savings + shift.money), best: Math.max(p.best, shift.money),
+    ...p, regulars, fame: shift.results.reduce((fame, r) => hear(fame, r, p.fame), p.fame), specials: SPECIALS.map((s) => s.id).filter((id) => p.specials.includes(id) || shift.special?.includes(id)), days: p.days + 1, savings: cents(p.savings + shift.money), best: Math.max(p.best, shift.money),
     packages: p.packages + shift.results.filter((r) => !r.ruined).length, good: p.good + shift.results.filter(isGood).length,
   };
 }

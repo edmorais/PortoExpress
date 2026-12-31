@@ -133,7 +133,7 @@ export const en = {
   quarters: {
     ribeira: 'Ribeira', baixa: 'Baixa', cedofeita: 'Cedofeita', bonfim: 'Bonfim', campanha: 'Campanhã', paranhos: 'Paranhos', ramalde: 'Ramalde', lordelo: 'Lordelo', foz: 'Foz', matosinhos: 'Matosinhos', gaia: 'Gaia',
   } satisfies Record<QuarterId, string> as Record<QuarterId, string>,
-  nameIn: 'Your name in the city', nameHow: (tip: string, gift: string) => `Good deliveries make people talk. Every star adds ${tip} to your tips in that quarter. With two, a shop there sends you its packages, and they pay better. The third brings a present of ${gift}.`,
+  nameIn: 'Your name in the city', nameHow: (intact: string, tip: string, gift: string) => `Packages on time and above ${intact} make people talk. You get one new star a day at most, and each adds ${tip} to your tips there. With two, a shop sends you its packages. The third brings a present of ${gift}.`,
   known: ['Nobody knows you yet', 'A known face', 'A good name', 'One of us'], stars: (n: number, of: number) => `${n} of ${of} stars`,
   toNext: (n: number) => (n === 1 ? '1 good delivery to the next star' : `${n} good deliveries to the next star`),
   toGo: (n: number) => `${n} to go`,

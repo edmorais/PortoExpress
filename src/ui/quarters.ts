@@ -53,7 +53,7 @@ export const pageNow = () => page;
 export function showNames(fame: Fame) {
   const t = text();
   $('names-sum').textContent = t.stars(allStars(fame), QUARTER_IDS.length * MOST_STARS);
-  $('names-how').textContent = t.nameHow(percent(NAME.tip), price(NAME.gift));
+  $('names-how').textContent = t.nameHow(percent(NAME.intact), percent(NAME.tip), price(NAME.gift));
   $('names-prize').textContent = famous(fame) ? t.paintNow(t.colours.filigree) : t.paintFamous(t.colours.filigree);
   $('names-list').replaceChildren(...QUARTER_IDS.map((id) => {
     const row = document.createElement('li'), words = fame[id] ?? 0, n = starsOf(words), title = add(row, 'h2', t.quarters[id]);

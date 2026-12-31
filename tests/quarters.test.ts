@@ -56,15 +56,34 @@ test('nearly every address is in one of them, and each has work, a shop and a re
 
 test('good deliveries make a name, and regular customers tell more people', () => {
   const job = { left: 10, condition: 1, limit: 100, to: { quarter: 'bonfim' } as Stop } as Parameters<typeof hear>[1]['job'];
-  const after = (change: object, ruined = false) => hear({ foz: 3 }, { job: { ...job, ...change }, ruined });
+  const after = (change: object, ruined = false) => hear({ foz: 3 }, { job: { ...job, ...change }, ruined }, { foz: 3 });
   assert.deepEqual(after({}), { foz: 3, bonfim: 1 });
   assert.deepEqual(after({ to: { quarter: 'foz', regular: REGULARS[0].id } }), { foz: 3 + NAME.regular });
-  for (const bad of [after({ left: -1 }), after({ condition: 0.5 }), after({}, true), after({ to: {} })]) assert.deepEqual(bad, { foz: 3 }, 'nothing good is said, but nothing is forgotten either');
+  for (const bad of [after({ left: -1 }), after({ condition: 0.98 }), after({ condition: 0.984 }), after({}, true), after({ to: {} })]) assert.deepEqual(bad, { foz: 3 }, 'nothing good is said, but nothing is forgotten either');
+  assert.deepEqual(after({ condition: 0.986 }), { foz: 3, bonfim: 1 }, 'the screen shows 99%');
   assert.deepEqual([0, one - 1, one, two, three, 99].map((n) => starsOf(n)), [0, 0, 1, 2, 3, 3]);
   assert.deepEqual([0, one, two, three, 99].map((n) => missing(n)), [one, two - one, three - two, 0, 0]);
   assert.ok(!famous({ ...all(three), gaia: two }) && famous(all(three)));
   assert.equal(allStars(all(one)), QUARTER_IDS.length);
   assert.equal(starsIn(all(three), null), 0);
+});
+
+test('there is one new star a day, wherever it is, and the next ones wait until tomorrow', () => {
+  const day = (morning: Fame, ...to: [QuarterId, boolean?][]) => to.reduce((fame, [quarter, regular]) => {
+    const now = hear(fame, { job: { left: 10, condition: 1, to: { quarter, ...(regular && { regular: REGULARS[0].id }) } as Stop } as Parameters<typeof hear>[1]['job'], ruined: false }, morning);
+    assert.ok(allStars(now) - allStars(morning) <= NAME.starsDay);
+    return now;
+  }, morning);
+  const monday = day({}, ['bonfim'], ['foz'], ['bonfim', true], ['bonfim'], ['gaia', true]);
+  assert.deepEqual(monday, { bonfim: two - 1 }, 'one word is missing for the second star, however many packages arrive');
+  const tuesday = day(monday, ['foz'], ['bonfim'], ['gaia']);
+  assert.deepEqual(tuesday, { bonfim: two - 1, foz: 1 });
+  assert.deepEqual(day(tuesday, ['bonfim'], ['bonfim'], ['foz']), { bonfim: two + 1, foz: 2 }, 'between two stars all words count');
+  assert.deepEqual(day({ foz: three }, ['foz'], ['gaia'], ['foz']), { foz: three + 2, gaia: 1 }, 'and after the last one too');
+  // a whole city takes a day for each star at least
+  let fame: Fame = {}, days = 0;
+  while (!famous(fame) && days < 99) { days++; fame = day(fame, ...QUARTER_IDS.map((id): [QuarterId, boolean] => [id, true])); }
+  assert.ok(days >= QUARTER_IDS.length * MOST_STARS && days < 40, `${days} days`);
 });
 
 /** One delivery at a place, with a good name there already. */
@@ -91,7 +110,7 @@ test('stars bring tips, then a shop, then a present, and Dona Odete says so once
   assert.equal(third.result.gift! - (before.result.gift ?? 0), NAME.gift, 'the present comes with the third star');
   assert.deepEqual(said(deliver(at('gaia'), { ...all(three), gaia: three - 1 })), [names.all]);
   assert.deepEqual(said(deliver(at('gaia'), { gaia: three })), [], 'and then no more');
-  for (const how of [{ left: -5 }, { condition: 0.5 }]) assert.deepEqual(deliver(at('gaia'), { gaia: one - 1 }, how).events.filter((e) => e.type === 'known'), []);
+  for (const how of [{ left: -5 }, { condition: 0.98 }]) assert.deepEqual(deliver(at('gaia'), { gaia: one - 1 }, how).events.filter((e) => e.type === 'known'), []);
   // what a star is worth
   const { job } = deliver(at('foz'), {}).result, tip = (stars: number, left = 100) => payFor({ ...job, stars, left }).tip;
   assert.ok(tip(1) > tip(0) && tip(2) > tip(1) && tip(3) > tip(2));
@@ -150,6 +169,7 @@ test('packages go to every quarter in the end', () => {
     for (const r of s.results) if (r.job.to.quarter) many.set(r.job.to.quarter, (many.get(r.job.to.quarter) ?? 0) + 1);
     p = afterShift(p, s);
     assert.deepEqual(p.fame, s.fame, 'what people said today is kept');
+    assert.ok(allStars(s.fame) <= allStars(s.before) + NAME.starsDay, `day ${day}`);
   }
   console.log(QUARTER_IDS.map((id) => `${id} ${many.get(id) ?? 0}`).join(', '));
   for (const id of QUARTER_IDS) assert.ok((many.get(id) ?? 0) >= 2, id);
@@ -173,6 +193,6 @@ test('all the words are there in both languages, and none is too long for its pl
       assert.ok(QUARTERS[id].length);
     }
     for (const d of DEPOTS) assert.ok(t.depots[d.id] && talk.boss.depots[d.id].length >= 2, d.id);
-    assert.ok(t.toNext(1) !== t.toNext(2) && !/undefined|NaN/.test(t.nameHow('7%', '€25')));
+    assert.ok(t.toNext(1) !== t.toNext(2) && !/undefined|NaN/.test(t.nameHow('98%', '7%', '€25')));
   }
 });

@@ -1,17 +1,16 @@
-/** The patterns of the special paints: on the car, worked out for every pixel, and the same ones for drawings in the menus. */
+/** The patterns of the special paints: on the roof of the car, worked out for every pixel, and the same ones for the buttons in the menus. */
 import type { MeshLambertMaterial, WebGLProgramParametersWithUniforms } from 'three';
 import { Color } from 'three';
 import { COLOURS, inks, SPECIAL, type ColourId } from './colours.ts';
 
-/** Where the second colour goes. p: metres along a side of the car. */
+/** Where the second colour goes. p: metres along the roof and across it. */
 const GLSL = /* glsl */ `
 uniform float pattern;
 uniform vec3 second;
 varying vec3 vPaint;
 float edgeOf(float v, float soft) { return clamp(v / soft + 0.5, 0.0, 1.0); }
 float painted() {
-  vec3 n = abs(cross(dFdx(vPaint), dFdy(vPaint)));
-  vec2 p = n.x > max(n.y, n.z) ? vPaint.zy : n.y > n.z ? vPaint.zx : vPaint.xy;
+  vec2 p = vPaint.zx;
   float soft = max(length(fwidth(p)) * 0.7, 0.001);
   if (pattern < 1.5) { // tiles: a flower where four of them meet, and a diamond in the middle
     vec2 q = abs(fract(p / 0.36) - 0.5) * 0.36;
@@ -21,7 +20,7 @@ float painted() {
   if (pattern < 2.5) return edgeOf(abs(fract((p.y + 0.055 * sin(p.x * 10.472)) / 0.32) - 0.5) * 0.32 - 0.08, soft); // the waves of the pavements
   if (pattern < 3.5) return edgeOf(abs(fract(p.x / 0.36) - 0.5) * 0.36 - 0.09, soft); // stripes
   if (pattern > 4.5) { // filigree: hearts of gold wire, the right way up for whoever is behind the car
-    if (n.y > max(n.x, n.z)) p = vec2(vPaint.x, -vPaint.z);
+    p = vec2(vPaint.x, -vPaint.z);
     float wire = 1.0;
     for (int i = 0; i < 2; i++) {
       vec2 q = (fract(p / 0.42 + 0.5 * float(i)) - 0.5) * 0.42 + vec2(0.0, 0.13);
@@ -62,17 +61,11 @@ const ring = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 
 const heart = (x: number, y: number) => `M${x} ${y}l.1202 -.1202A.085 .085 0 0 0 ${x} ${y - 0.2404}A.085 .085 0 0 0 ${x - 0.1202} ${y - 0.1202}zM${x} ${y - 0.0424}l.099 -.099A.055 .055 0 0 0 ${x + 0.0212} ${y - 0.2192}A.03 .03 0 0 1 ${x - 0.0212} ${y - 0.2192}A.055 .055 0 0 0 ${x - 0.099} ${y - 0.1414}z${ring(x + 0.0601, y - 0.1803, 0.022)}${ring(x - 0.0601, y - 0.1803, 0.022)}${ring(x, y - 0.1, 0.01)}`;
 DRAWN[5] = { size: [0.42, 0.42], wire: 0.015, path: [[0.21, 0.21], [0, 0], [0.42, 0], [0, 0.42], [0.42, 0.42]].map(([x, y]) => heart(x, y + 0.13)).join('') };
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-let count = 0;
-/** What to fill a drawing of a car with, one metre being one unit. defs has to be somewhere in the same picture. */
-export function cloth(id: ColourId): { fill: string; defs: string } {
-  const s = SPECIAL[id];
-  if (!s) return { fill: inks(id).body, defs: '' };
-  const { size: [w, h], path, wire } = DRAWN[s.number], name = `cloth${count++}`; // a name of its own: the one in a closed menu could not be used
-  return { fill: `url(#${name})`, defs: `<defs><pattern id="${name}" width="${w}" height="${h}" patternUnits="userSpaceOnUse"><path d="M0 0h${w}v${h}h-${w}z" fill="${hex(COLOURS[id])}" stroke="none"/><path d="${path}" ${wire ? `fill="none" stroke="${hex(s.ink)}" stroke-width="${wire}"` : `fill="${hex(s.ink)}" stroke="none"`}/></pattern></defs>` };
-}
-/** The same for a round button. */
+/** A paint for a round button, 72 cm of it. */
 export function swatch(id: ColourId) {
-  if (!SPECIAL[id]) return inks(id).body;
-  const { fill, defs } = cloth(id);
-  return `center / cover url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 .72 .72" width="60" height="60">${defs}<path d="M0 0h1v1H0z" fill="${fill}"/></svg>`)}")`;
+  const s = SPECIAL[id];
+  if (!s) return inks(id).body;
+  const { size: [w, h], path, wire } = DRAWN[s.number];
+  const defs = `<defs><pattern id="cloth" width="${w}" height="${h}" patternUnits="userSpaceOnUse"><path d="M0 0h${w}v${h}h-${w}z" fill="${hex(COLOURS[id])}" stroke="none"/><path d="${path}" ${wire ? `fill="none" stroke="${hex(s.ink)}" stroke-width="${wire}"` : `fill="${hex(s.ink)}" stroke="none"`}/></pattern></defs>`;
+  return `center / cover url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 .72 .72" width="60" height="60">${defs}<path d="M0 0h1v1H0z" fill="url(#cloth)"/></svg>`)}")`;
 }

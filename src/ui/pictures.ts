@@ -1,5 +1,4 @@
 import { FACTORY, inks, type ColourId } from '../car/colours.ts';
-import { cloth } from '../car/patterns.ts';
 import { DESIGNS } from '../car/shapes.ts';
 import type { P2 } from '../car/shell.ts';
 import type { VehicleId } from '../car/vehicles.ts';
@@ -13,10 +12,10 @@ export function picture(id: VehicleId, tall: number, { tyres = 0, rack = 0 }: Ow
   const shape = (l: P2[], fill: string, more = '') => `<polygon points="${line(l)}" fill="${fill}" ${more}/>`, thin = 'stroke-width=".018"', none = 'stroke="none"';
   /** The arch above a wheel, from the back to the front. */
   const over = (z: number): P2[] => Array.from({ length: 13 }, (_, i) => { const a = -0.1 + (i / 12) * (Math.PI + 0.2); return [z + Math.cos(a) * arch, radius + Math.sin(a) * arch]; });
-  const tank = away(floor + 0.02), { dark } = inks(colour), { fill: body, defs } = cloth(colour), wheel = (z: number) => `<circle cx="${n(-z)}" cy="${-radius}" r="${radius}" fill="#26262a"/><circle cx="${n(-z)}" cy="${-radius}" r="${n(radius * 0.68)}" fill="#c3c6ca" ${thin}/>${
+  const tank = away(floor + 0.02), { body, dark } = inks(colour), wheel = (z: number) => `<circle cx="${n(-z)}" cy="${-radius}" r="${radius}" fill="#26262a"/><circle cx="${n(-z)}" cy="${-radius}" r="${n(radius * 0.68)}" fill="#c3c6ca" ${thin}/>${
     Array.from({ length: tyres > 1 ? 5 : 8 }, (_, i) => { const a = (i / (tyres > 1 ? 5 : 8)) * 2 * Math.PI, at = (r: number) => `${n(-z + Math.cos(a) * r * radius)} ${n(-radius + Math.sin(a) * r * radius)}`; return `<path d="M${at(tyres > 1 ? 0.12 : 0.4)}L${at(tyres > 1 ? 0.66 : 0.56)}" stroke-width="${tyres > 1 ? 0.03 : 0.045}"/>`; }).join('')}`;
   const [z0, y0] = [rows[13][0], rows[13][1]], [at, apart] = d.rack, [pz, py, size] = d.parcel, [mz, my, m] = d.mirror, box = (z: number, y: number, w: number, h: number): P2[] => [[z - w / 2, y - h / 2], [z + w / 2, y - h / 2], [z + w / 2, y + h / 2], [z - w / 2, y + h / 2]];
-  return `<svg viewBox="-2.56 ${n(-tall)} 5.12 ${n(tall + 0.06)}" aria-hidden="true" stroke="#2b2430" stroke-width=".04" stroke-linejoin="round" stroke-linecap="round" fill="none">${defs}
+  return `<svg viewBox="-2.56 ${n(-tall)} 5.12 ${n(tall + 0.06)}" aria-hidden="true" stroke="#2b2430" stroke-width=".04" stroke-linejoin="round" stroke-linecap="round" fill="none">
     <ellipse cx="0" cy="-.01" rx="${n(rows[24][0] + 0.02)}" ry=".06" fill="#2b2430" opacity=".25" ${none}/>
     ${rack ? `<path d="M${n(-(at - apart - 0.2))} ${n(-(y0 + 0.15))}H${n(-(at + apart + 0.2))}M${n(-(at - apart))} ${n(-(y0 + 0.13))}v.14M${n(-(at + apart))} ${n(-(y0 + 0.13))}v.14" stroke-width=".06"/>` : ''}
     ${d.rails ? `<path d="M${n(-(rows[12][0] + 0.05))} ${n(-(y0 + 0.05))}L${n(-(z0 + 0.5))} ${n(-(y0 + 0.03))}" stroke-width=".05"/>` : ''}

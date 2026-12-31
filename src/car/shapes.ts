@@ -22,6 +22,8 @@ export interface Design extends Form {
   /** glass and lights: how far the window reaches to the side, and where the lights begin. split: two doors instead of one. */
   back: { glass: number; lights: number; split?: boolean; handle: [x: number, y: number, wide: number]; plate: number };
   aerial: P2;
+  /** The first and the last row that belong to the flat part of the roof, where a paint can have a pattern. 11 to 14 if it is left out. */
+  top?: P2;
   /** The middle of the roof rack, and how far its bars are from there. */
   rack: P2;
 }
@@ -102,7 +104,7 @@ export const DESIGNS: Record<VehicleId, Design> = {
     doors: [[[-0.88, 0.99], [-0.91, 0.62], [-0.89, 0.3], [0.1, 0.3], [0.12, 0.6], [0.12, 1.48]], [[0.46, 0.72], [0.46, 1.7], [1.78, 1.72], [1.78, 0.72], [0.46, 0.72]]],
     handles: [[0.01, 0.9]], strip: [0.5, 0.57], repeater: [-1.02, 0.74], cap: [0.29, 0.84], mirror: [-0.78, 1.1, 1.25], parcel: [1.12, 1.22, 0.62],
     face: 'square',
-    back: { glass: 0.8, lights: 0.86, split: true, handle: [0.13, 1.02, 0.1], plate: 0.77 }, aerial: [0.1, 1.83], rack: [0.92, 0.62],
+    back: { glass: 0.8, lights: 0.86, split: true, handle: [0.13, 1.02, 0.1], plate: 0.77 }, aerial: [0.1, 1.83], top: [13, 13], rack: [0.92, 0.62],
   },
   bigVan: {
     number: 'P0-RT-05',
@@ -120,7 +122,7 @@ export const DESIGNS: Record<VehicleId, Design> = {
     doors: [[[-1.6, 1.17], [-1.62, 0.9], [-1.56, 0.77]], [[-1.085, 0.34], [-0.5, 0.34], [-0.48, 0.7], [-0.48, 1.98], [0.64, 1.98], [0.64, 0.7], [0.62, 0.34], [-0.5, 0.34]], [[0.66, 1.22], [2.14, 1.22]]],
     handles: [[-0.6, 1.04], [0.52, 1.04]], strip: [0.6, 0.69], repeater: [-2, 0.88], cap: [-0.26, 0.9], mirror: [-1.44, 1.32, 1.7], parcel: [1.42, 1.65, 0.62],
     face: 'square',
-    back: { glass: 0.8, lights: 0.88, split: true, handle: [0.14, 1.16, 0.12], plate: 0.9 }, aerial: [-0.5, 2.2], rack: [0.9, 0.8],
+    back: { glass: 0.8, lights: 0.88, split: true, handle: [0.14, 1.16, 0.12], plate: 0.9 }, aerial: [-0.5, 2.2], top: [12, 13], rack: [0.9, 0.8],
   },
 };
 
@@ -142,6 +144,8 @@ export function body(d: Design): Shell {
     18: [[lights, 'paint'], [1, 'amber']], 19: [[lights, 'paint'], [1, 'tail']], 20: [[lights, 'paint'], [1, 'reverse']],
     22: ALL('bumper'), 23: ALL('bumper'), 24: ALL('bumper'), 25: ALL('trim'),
   };
+  const [first, last] = d.top ?? [11, 14];
+  for (let i = first; i <= last; i++) zones[i] = ALL('roof');
   s.across(zones);
   const high = angle(TOP), low = angle(SILL);
   s.side('paint', [...edge(4, 18), ...edge(18, 21).map(([a, b]): P2 => [a - 0.1, b]), ...edge(21, 22), ...arc(axle, high, PI - low, 12), ...arc(-axle, low, PI - high, 12)], 0, d.windows);

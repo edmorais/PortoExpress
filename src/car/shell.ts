@@ -6,7 +6,8 @@
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4, ShapeUtils, Vector2 } from 'three';
 
-export type Part = 'paint' | 'trim' | 'bumper' | 'glass' | 'glint' | 'metal' | 'lamp' | 'amber' | 'tail' | 'reverse' | 'plate' | 'card' | 'tape';
+/** roof: painted like the rest, but this is where a paint has its pattern. */
+export type Part = 'paint' | 'roof' | 'trim' | 'bumper' | 'glass' | 'glint' | 'metal' | 'lamp' | 'amber' | 'tail' | 'reverse' | 'plate' | 'card' | 'tape';
 export type P2 = [number, number];
 export type P3 = [number, number, number];
 

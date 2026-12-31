@@ -113,7 +113,7 @@ export const pt: Text = {
   quarters: {
     ribeira: 'Ribeira', baixa: 'Baixa', cedofeita: 'Cedofeita', bonfim: 'Bonfim', campanha: 'Campanhã', paranhos: 'Paranhos', ramalde: 'Ramalde', lordelo: 'Lordelo', foz: 'Foz', matosinhos: 'Matosinhos', gaia: 'Gaia',
   },
-  nameIn: 'O seu nome na cidade', nameHow: (tip, gift) => `As boas entregas dão que falar. Cada estrela aumenta em ${tip} as gorjetas nessa zona. Com duas, uma loja de lá passa a mandar-lhe encomendas, e paga melhor. A terceira traz um presente de ${gift}.`,
+  nameIn: 'O seu nome na cidade', nameHow: (intact, tip, gift) => `As encomendas a tempo e acima de ${intact} dão que falar. Ganha no máximo uma estrela por dia, e cada uma aumenta em ${tip} as gorjetas nessa zona. Com duas, uma loja de lá manda-lhe encomendas. A terceira traz um presente de ${gift}.`,
   known: ['Por conhecer', 'Cara conhecida', 'Bom nome', 'Gente da casa'], stars: (n, of) => `${n} de ${of} estrelas`,
   toNext: (n) => (n === 1 ? 'Falta 1 boa entrega para a próxima estrela' : `Faltam ${n} boas entregas para a próxima estrela`),
   toGo: (n) => (n === 1 ? 'falta 1' : `faltam ${n}`),

@@ -53,6 +53,8 @@ export const RULES = {
   friendTip: 0.06, gift: 25,
   /** From this day on, one of the packages that are collected in each round has a rule of its own. */
   special: 2,
+  /** The most of them in one day, in a car and in a van. */
+  specialMost: { car: 2, van: 3 },
   /** How often a package goes to the quarter around there where the player is least known. */
   spread: 0.5,
   /** A shop may be further away than other places where packages wait: this far, and this many seconds. */
@@ -287,7 +289,7 @@ export class Shift {
 
   private finish(job: Job, ruined: boolean) {
     const { quarter } = job.to, stars = starsIn(this.fame, quarter);
-    this.fame = hear(this.fame, { job, ruined });
+    this.fame = hear(this.fame, { job, ruined }, this.before);
     const now = starsIn(this.fame, quarter), more = now > stars;
     const gift = (!ruined && job.visits === PARTS - 1 && pleases(job) ? RULES.gift : 0) + (more && now === MOST_STARS ? NAME.gift : 0);
     const daring = ruined ? 0 : this.pot, result: Result = { job, ruined, ...(ruined ? { pay: 0, tip: 0 } : payFor(job)), gift, daring };
@@ -406,9 +408,10 @@ export class Shift {
     return null;
   }
 
-  /** The special package for the next round: one that is new to the player, or else the one whose turn it is. None comes twice on a day. ordered: what a regular customer wants. */
+  /** The special package for the next round: one that is new to the player, or else the one whose turn it is. None comes twice on a day, and there are only a few. ordered: what a regular customer wants. */
   private nextSpecial(size: number, ordered: ItemId | null) {
-    if (this.day < RULES.special || (ordered && size < 2)) return null;
+    const { car, van } = RULES.specialMost;
+    if (this.day < RULES.special || this.special.length >= (this.takes('piano') ? van : car) || (ordered && size < 2)) return null;
     const fits = SPECIALS.filter((s) => !this.special.includes(s.id) && this.takes(s.id) && this.beside(s, size, ordered));
     return fits.find((s) => !this.known.includes(s.id)) ?? fits[(this.day + this.special.length) % fits.length] ?? null;
   }

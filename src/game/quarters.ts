@@ -1,5 +1,4 @@
-import { pleases } from './regulars.ts';
-import type { Result } from './shift.ts';
+import type { Job, Result } from './shift.ts';
 import type { Stop } from './streets.ts';
 
 /** The parts of the city where the player can make a name. Each is one parish or a few. In Porto these are the parishes from
@@ -57,6 +56,10 @@ export class Quarters {
 export const NAME = {
   /** So many good words for each star. */
   stars: [1, 3, 7],
+  /** New stars in one day, all quarters together. */
+  starsDay: 1,
+  /** Only a package in a better condition than this makes people talk. */
+  intact: 0.98,
   /** Somebody who comes back tells more people. */
   regular: 2,
   /** What every star adds to the tip, as a share of the pay. */
@@ -78,10 +81,17 @@ export const allStars = (fame: Fame) => QUARTER_IDS.reduce((sum, id) => sum + st
 /** The whole city knows the player. */
 export const famous = (fame: Fame) => allStars(fame) === QUARTER_IDS.length * MOST_STARS;
 
-/** What people say after a package has arrived. */
-export function hear(fame: Fame, { job, ruined }: Pick<Result, 'job' | 'ruined'>): Fame {
+/** Whether people talk about a delivery: in time, and the package as good as new. What counts is the number on the screen. */
+export const praised = (job: Pick<Job, 'left' | 'condition'>) => job.left >= 0 && Math.round(job.condition * 100) > NAME.intact * 100;
+
+/** What people say after a package has arrived. morning: what they said before this day, for there is only one new star a day.
+ *  After that, the next star of every quarter stays one good word away until tomorrow. */
+export function hear(fame: Fame, { job, ruined }: Pick<Result, 'job' | 'ruined'>, morning: Fame): Fame {
   const { quarter, regular } = job.to;
-  return !quarter || ruined || !pleases(job) ? fame : { ...fame, [quarter]: (fame[quarter] ?? 0) + (regular ? NAME.regular : 1) };
+  if (!quarter || ruined || !praised(job)) return fame;
+  const before = fame[quarter] ?? 0, most = starsOf(before) + allStars(morning) + NAME.starsDay - allStars(fame), next = NAME.stars[most] ?? Infinity;
+  const words = Math.min(before + (regular ? NAME.regular : 1), next - 1);
+  return words > before ? { ...fame, [quarter]: words } : fame;
 }
 
 /** Keeps only what makes sense, whatever was saved. */
