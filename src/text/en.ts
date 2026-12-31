@@ -2,6 +2,7 @@ import type { DepotId, LandmarkId, PlaceId } from '../places.ts';
 import type { ItemId, SpecialId } from '../game/items.ts';
 import type { Happening } from '../game/special.ts';
 import type { BridgeId, Medal, RunId } from '../game/runs.ts';
+import type { AreaId, TileId } from '../game/tiles.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { ColourId } from '../car/colours.ts';
 import type { VehicleId } from '../car/vehicles.ts';
@@ -139,6 +140,39 @@ export const en = {
   finish: 'Finish', passBy: (n: number, of: number) => (of > 1 ? `Checkpoint ${n} of ${of}` : 'Checkpoint'), go: 'Go!',
   newBestTime: (apart: string) => `Your best time so far: ${apart}`, slower: (apart: string) => `Compared with your best: ${apart}`,
   runAgain: 'Again', otherRuns: 'Other runs', restart: 'Start again', giveUp: 'Give up the run',
+  // lost tiles. The clues are from the grandfather's notebook: he wrote them for his wife
+  tiles: 'Lost tiles', tilesShort: 'Tiles', tilesHow: 'Dona Odete’s grandfather hung 24 painted tiles around the city. Drive up to one and it is yours. The clues are from his notebook.',
+  tilesFound: (n: number, of: number) => `${n} of ${of}`, notFound: 'Not found yet', tileNumber: (n: number) => `Tile ${n}`,
+  gotTile: (name: string) => `Lost tile: ${name}`,
+  showRoughly: 'Show me roughly where', mapTile: 'A lost tile hangs somewhere in the blue circle.',
+  paintLater: (paint: string) => `All six: “${paint}” paint for your cars`, paintNow: (paint: string) => `“${paint}” paint is in the garage`, paintLocked: (paint: string, area: string) => `${paint}: find all six lost tiles of “${area}”`,
+  areas: { old: 'The old town', east: 'The north and the east', sea: 'Down to the sea', gaia: 'Gaia' } satisfies Record<AreaId, string> as Record<AreaId, string>,
+  lost: {
+    sunset: { name: 'The sunset', clue: 'A street called Virtues, and a wall to sit on. The sun goes down here every day, and people still clap.' },
+    window: { name: 'The window', clue: 'There were cannons here once, and Victory got the street. Now there is only a window, as wide as the river.' },
+    cat: { name: 'The cat', clue: 'The Codeçal stairs, close to the cathedral and the upper bridge. The car stops where the steps begin. The cat doesn’t.' },
+    swallow: { name: 'The swallow', clue: 'A narrow street named after its view, below the old city wall. At the end of it, only those with wings go on.' },
+    basil: { name: 'The pot of basil', clue: 'The Fontainhas promenade, high above the river. On the night of São João you smell the basil with your hand, never with your nose.' },
+    snail: { name: 'The snail', clue: 'Round and round and round, up to the very top. This is where cars go to sleep. My head is still turning.' },
+    star: { name: 'The star', clue: 'On the hill of Tadeu, at the end of a side street, the stars are so close that one of them stayed.' },
+    fountain: { name: 'The fountain', clue: 'Beside the garden of Nova Sintra, where the city keeps its old fountains. It is the lane that goes down to nowhere.' },
+    orange: { name: 'The orange', clue: 'An old estate in the east, Bonjóia, with a jewel in its name. The alley beside it is short, and so is the season for oranges.' },
+    key: { name: 'The key', clue: 'Far to the east, past the railway station, a lane belongs to the saint who keeps the keys. He dropped one.' },
+    watermill: { name: 'The watermill', clue: 'In the north, near São João hospital, a street is named after a watermill. The mill is gone, and so is the water. I painted both.' },
+    spider: { name: 'The spider', clue: 'Out towards Rio Tinto there is a street called Ranha. Put an A in front of it, and in Portuguese it has eight legs.' },
+    peacock: { name: 'The peacock', clue: 'Behind the Crystal Palace gardens, a street between two estates. The neighbour has a hundred eyes, and screams.' },
+    shell: { name: 'The shell', clue: 'In old Foz, an alley with the name of a shellfish that never lets go of its rock. It is so narrow that your car won’t let go either.' },
+    teacup: { name: 'The teacup', clue: 'In Foz, the English came to the beach in hats, and drank tea in the wind. The cup is still here.' },
+    lighthouse: { name: 'The lighthouse', clue: 'The Hill of Light, in Foz, had a lamp for ships long before it had one for the street.' },
+    duck: { name: 'The duck', clue: 'An alley called Carreiras, at the edge of the big city park. The ducks cross it without looking.' },
+    sardine: { name: 'The sardine', clue: 'In Matosinhos, a little square called Ribeirinha. Follow the smell of the grill, and then follow the cats.' },
+    barrel: { name: 'The barrel', clue: 'A steep lane up to the Serra, among the wine cellars. A full barrel goes down faster than you go up.' },
+    boat: { name: 'The rabelo boat', clue: 'Up the river, on the Gaia side, there is a beach called Areinho. The wine came past it in boats like this one, and so did I.' },
+    rooster: { name: 'The rooster', clue: 'Across the river from Fontainhas, some stairs are named after a factory. The whistle blew at six. The rooster was earlier.' },
+    bridge: { name: 'The bridge', clue: 'Seen from Gaia, the Arrábida bridge is one single jump. I went to the end of the street of the north quay, to count lorries.' },
+    laundry: { name: 'The washing', clue: 'In Afurada, the streets wear trousers. Go to the little square on the slope, and mind the socks.' },
+    heron: { name: 'The heron', clue: 'Where the river meets the sea, on the Gaia side, an old estate looks down on the sand. Somebody there stands on one leg all day.' },
+  } satisfies Record<TileId, { name: string; clue: string }> as Record<TileId, { name: string; clue: string }>,
   // the cars and vans
   garage: 'Garage', garageReady: 'Garage: upgrade ready', garageAll: 'Cars and vans',
   power: 'Power', turning: 'Agility', care: 'Smooth ride', marks: (n: number, of: number) => `${n} of ${of}`, takes: (packages: number) => `Takes up to ${packages} packages`,
@@ -152,6 +186,7 @@ export const en = {
   colour: 'Colour',
   colours: {
     red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', turquoise: 'Turquoise', blue: 'Blue', wine: 'Port wine', pink: 'Pink', white: 'White', graphite: 'Graphite',
+    azulejo: 'Tiles', calcada: 'Pavement', beach: 'Beach tent', grapes: 'Grapes',
   } satisfies Record<ColourId, string> as Record<ColourId, string>,
   // the workshop
   upgradesTitle: 'Upgrades', forAll: 'for every car', notYet: (car: string) => `${car} · once you own it`,

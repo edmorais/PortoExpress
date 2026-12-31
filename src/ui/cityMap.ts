@@ -4,7 +4,7 @@ import type { Streets } from '../game/streets.ts';
 
 const LETTERS = "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif";
 
-const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', TRAM = '#7a4a63', PICKUP = '#b36b00', ROUTE = '#2467c9';
+const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', TILE = '#2458a6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', TRAM = '#7a4a63', PICKUP = '#b36b00', ROUTE = '#2467c9';
 /** Colour and least width in pixels, per class of road, from the bottom up. */
 const LOOK: [name: string, colour: string, least: number][] = [
   ['service', '#e0d0b4', 0.7], ['residential', '#fffaf0', 1.2], ['unclassified', '#fffaf0', 1.2], ['tertiary', '#fffaf0', 2],
@@ -27,6 +27,8 @@ export class CityMap {
   private patchAt = { x: Infinity, z: 0, scale: 0 };
   /** The middle of every street that is closed because of roadworks. */
   private works: readonly { x: number; z: number }[] = [];
+  /** Lost tiles: those close to the car, those that the player has, and a circle with one somewhere in it. */
+  tiles: { near: readonly Point[]; mine: readonly Point[]; circle: (Point & { radius: number }) | null } = { near: [], mine: [], circle: null };
   /** Where the goals are on the large map, in pixels of the page. */
   private spots: { x: number; y: number; number: number }[] = [];
 
@@ -165,6 +167,14 @@ export class CityMap {
       const dx = (w.x - car.x) * scale * zoom, dz = (w.z - car.z) * scale * zoom, cos = Math.cos(car.yaw), sin = Math.sin(car.yaw);
       if (Math.hypot(dx, dz) < size / 2 + 9 * pixel) warning(c, dx * cos - dz * sin, dx * sin + dz * cos, 6 * pixel, pixel);
     }
+    const place = (p: Point): [number, number] => { const dx = (p.x - car.x) * scale * zoom, dz = (p.z - car.z) * scale * zoom, cos = Math.cos(car.yaw), sin = Math.sin(car.yaw); return [dx * cos - dz * sin, dx * sin + dz * cos]; };
+    const { near, circle } = this.tiles;
+    if (circle) {
+      const [x, y] = place(circle), d = Math.hypot(x, y), rim = size / 2 - 10 * pixel;
+      area(c, x, y, circle.radius * scale * zoom, pixel);
+      if (d > rim + circle.radius * scale * zoom) tile(c, (x * rim) / d, (y * rim) / d, 5 * pixel, pixel, true); // that way
+    }
+    for (const t of near) tile(c, ...place(t), 7 * pixel, pixel);
     // north
     const nx = Math.sin(car.yaw), ny = -Math.cos(car.yaw), r = size / 2 - 10 * pixel;
     c.fillStyle = INK;
@@ -186,13 +196,17 @@ export class CityMap {
   large(canvas: HTMLCanvasElement, car: Point & { yaw: number }, goals: Goal[], route: [number, number][] = []) {
     const pixel = Math.min(2, devicePixelRatio), width = Math.round(canvas.clientWidth * pixel), height = Math.round(canvas.clientHeight * pixel);
     canvas.width = width; canvas.height = height;
-    const all = [car, ...goals, ...route.map(([x, z]) => ({ x, z }))], xs = all.map((p) => p.x), zs = all.map((p) => p.z), [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const { mine, near, circle } = this.tiles, r = goals.length ? 0 : circle?.radius ?? 0;
+    const all = [car, ...goals, ...(r ? [{ x: circle!.x - r, z: circle!.z - r }, { x: circle!.x + r, z: circle!.z + r }] : []), ...route.map(([x, z]) => ({ x, z }))], xs = all.map((p) => p.x), zs = all.map((p) => p.z), [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
     const scale = Math.min(width / Math.max(1700, (east - west) * 1.45 + 300), height / Math.max(1000, (south - north) * 1.45 + 300));
     const x0 = (west + east) / 2 - width / 2 / scale, z0 = (north + south) / 2 - height / 2 / scale;
     const c = canvas.getContext('2d', { alpha: false })!;
     this.paint(c, x0, z0, width, height, scale, pixel);
     const at = (p: Point): [number, number] => [(p.x - x0) * scale, (p.z - z0) * scale];
     for (const w of this.works) warning(c, ...at(w), 6 * pixel, pixel);
+    if (circle) area(c, ...at(circle), circle.radius * scale, pixel);
+    for (const t of mine) tile(c, ...at(t), 5 * pixel, pixel);
+    for (const t of near) tile(c, ...at(t), 7 * pixel, pixel);
     const [cx, cy] = at(car), taken: [number, number, number][] = [[cx, cy, 16 * pixel]], font = `600 ${17 * pixel}px ${LETTERS}`;
     for (const g of goals) taken.push([...at(g), 12 * pixel]);
     this.spots = goals.map((g) => { const [x, y] = at(g); return { x: x / pixel, y: y / pixel, number: g.number }; });
@@ -307,6 +321,28 @@ function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, colou
   c.font = `600 ${Math.round(r * 1.55)}px ${LETTERS}`;
   c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(String(number), x, y + r * 0.06);
+}
+
+/** A lost tile. far: only the direction to one. */
+function tile(c: CanvasRenderingContext2D, x: number, y: number, r: number, pixel: number, far = false) {
+  c.save();
+  c.translate(x, y);
+  if (far) c.rotate(Math.PI / 4);
+  c.lineJoin = 'round';
+  c.strokeStyle = '#fff'; c.lineWidth = 3.4 * pixel; c.strokeRect(-r, -r, 2 * r, 2 * r);
+  c.fillStyle = TILE; c.fillRect(-r, -r, 2 * r, 2 * r);
+  if (!far) {
+    c.fillStyle = '#fbf9f2'; c.beginPath(); c.moveTo(0, -r * 0.8); c.lineTo(r * 0.8, 0); c.lineTo(0, r * 0.8); c.lineTo(-r * 0.8, 0); c.closePath(); c.fill();
+    c.fillStyle = '#f2b632'; c.beginPath(); c.arc(0, 0, r * 0.32, 0, 7); c.fill();
+  }
+  c.restore();
+}
+
+/** The part of the city where a tile hangs. */
+function area(c: CanvasRenderingContext2D, x: number, y: number, r: number, pixel: number) {
+  c.beginPath(); c.arc(x, y, r, 0, 7);
+  c.globalAlpha = 0.2; c.fillStyle = TILE; c.fill();
+  c.globalAlpha = 1; c.strokeStyle = TILE; c.lineWidth = 2 * pixel; c.setLineDash([6 * pixel, 5 * pixel]); c.stroke(); c.setLineDash([]);
 }
 
 /** The sign for roadworks. */

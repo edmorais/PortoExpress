@@ -358,9 +358,9 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 **Title screen, garage and credits**
 
-- **The way through:** title screen, garage, then a shift, a timed run or a free drive. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
+- **The way through:** title screen, garage, then a shift, a timed run or a free drive. The album of lost tiles opens from the title screen too. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
 - **Title screen (`src/ui/titleView.ts`):** the player's own car stands on the riverside of Gaia at dusk, with the Dom Luís I bridge and Ribeira behind it. It is the real city of the game, with people walking by. The credit for the map and the heights is here.
-- **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours, buys cars, vans and upgrades, and starts the day.
+- **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours or in a pattern earned with lost tiles, buys cars, vans and upgrades, and starts the day.
 - **Credits:** a page of its own, with the full notice for the map and the heights.
 - **Settings:** from the title screen and the pause menu. The difficulty, which is how much traffic there is, the volume, the player's own engine, and the graphics: automatic, or one of four levels that then stays. The picture behind the panel shows the change at once. The graphics do not change the traffic, only how many people walk around.
 - **Keys and gamepad:** all menus work without a mouse. The arrows go to the nearest button in that direction (`src/ui/steps.ts`), and going back returns to the button you came from.
@@ -648,11 +648,24 @@ Asked for by Eduardo on 29 December 2026.
 - **Measured:** the choice of car changes the time of the computer by a few percent only. The ghost costs about half a millisecond per frame.
 - **Still open:** the medal times come from the computer, in empty streets. They are to be tuned after Eduardo has played. Nobody has listened to the countdown yet.
 
+**Things to find: built (first version, `src/game/tiles.ts`)**
+
+- **What they are:** 24 painted tiles hang in the city, six in each of four parts: the old town, the north and the east, the way down to the sea, and Gaia. Dona Odete's grandfather painted them and hung them up, so that her grandmother would go for walks with him.
+- **Where they hang:** in alleys, at the end of small streets, at viewpoints and on the top floor of Silo Auto, between 1 and 11 km from Aliados. Each picture goes with its place: a cat by the Codeçal stairs, a boat at Areinho, washing in Afurada. All streets are real ones, and all clues fit their names or what is there.
+- **Finding one:** each turns slowly above the road and can be seen at night too. Driving up to it is enough, also during a shift. It pays €5 into the savings. During timed runs there are none.
+- **The album:** on the title screen and in the pause menu. It shows the tiles that were found, and a clue for each of the others from the grandfather's notebook.
+- **For those who don't know Porto:** a button in the album marks a part of the city on both maps, about 500 m across, with the tile somewhere in it. When a tile is closer than 130 m, the small map shows it. The large map shows all those that were found.
+- **What they are for:** all six of one part bring a paint with a pattern for every car and van: tiles, the waves of Portuguese pavements, the stripes of a beach tent, or grapes. The patterns are worked out for every pixel (`src/car/patterns.ts`), so they need no pictures.
+- **Dona Odete** tells the story after the first tile, and says something after each complete part and after the last one.
+- **What is kept:** the tiles that were found. Starting again from day 1 leaves them alone.
+- **Checked by a test:** in `tests/tiles.test.ts` the computer drives up to every tile, with the hatchback or the large van.
+- **Still open:** whether the clues are too easy or too hard, to be seen after Eduardo has played. Some clues mention local history, such as the cannons at Vitória or the old lighthouse at Monte da Luz. They were written from general knowledge, and Eduardo should say if one is wrong. Nobody has listened to the sound of a found tile yet.
+
 **Gameplay proposed by Claude (not chosen yet)**
 
-1. **A rival courier** who wants the same package, and drives there through the same streets.
-2. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
-3. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
+- **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
+
+Eduardo decided against a rival courier.
 
 ### 7. Release
 Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.

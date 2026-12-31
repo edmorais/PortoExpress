@@ -48,6 +48,7 @@
       <div id="run-state"><strong id="run-time"></strong><div><p id="run-aim"></p><p id="run-best" hidden></p></div></div>
     </section>
     <dl id="day" class="card">
+      <div hidden><dt data-t="tilesShort"></dt><dd id="tiles-so-far"></dd></div>
       <div><dt data-t="timeOfDay"></dt><dd id="clock"></dd></div>
       <div class="at-work" hidden><dt data-t="shiftTime"></dt><dd id="shift-time"></dd></div>
       <div class="at-work" hidden><dt data-t="earned"></dt><dd id="money"></dd></div>
@@ -58,6 +59,7 @@
       <p id="move" role="status" hidden><span id="move-what"></span><strong id="move-money"></strong></p>
     </div>
     <p id="count" role="status" hidden></p>
+    <section id="found" class="card" role="status" hidden><div id="found-picture"></div><div><p id="found-name"></p><p id="found-count"></p></div></section>
     <section id="talk" role="status" hidden><div id="talk-face"></div><div><p id="talk-name"></p><p id="talk-words"></p></div></section>
     <div id="around">
       <canvas id="minimap" aria-hidden="true"></canvas>
@@ -80,6 +82,7 @@
     <nav>
       <button data-do="garage" class="main" id="play" autofocus></button>
       <button data-do="runs" data-t="runs"></button>
+      <button data-do="tiles" data-t="tiles"></button>
       <button data-do="customers" data-t="customers"></button>
       <button data-do="how" data-t="howTitle"></button>
       <button data-do="settings" data-t="settings"></button>
@@ -111,7 +114,7 @@
   <dialog id="menu" aria-labelledby="menu-title">
     <h1 id="menu-title" data-t="paused"></h1>
     <button data-do="resume" class="main" data-t="keepDriving" autofocus></button>
-    <div class="pair three when-free"><button data-do="garage"></button><button data-do="runs" data-t="runs"></button><button data-do="customers" data-t="customers"></button></div>
+    <div class="pair when-free"><button data-do="garage"></button><button data-do="tiles" data-t="tiles"></button><button data-do="runs" data-t="runs"></button><button data-do="customers" data-t="customers"></button></div>
     <div class="pair when-run"><button data-do="rerun" data-t="restart"></button><button data-do="give-up" data-t="giveUp"></button></div>
     <button data-do="end" class="when-shift" data-t="endShift"></button>
     <div class="pair"><button data-do="settings" data-t="settings"></button><button data-do="language" data-t="other"></button></div>
@@ -141,7 +144,7 @@
   </dialog>
 
   <dialog id="big-map" aria-labelledby="map-title">
-    <header><h1 id="map-title" data-t="map"></h1><button data-do="resume" data-t="close" autofocus></button></header>
+    <header><h1 id="map-title" data-t="map"></h1><button data-do="close-map" data-t="close" autofocus></button></header>
     <canvas id="map-view" role="img" aria-labelledby="map-title"></canvas>
     <p id="map-hint"></p>
   </dialog>
@@ -175,6 +178,23 @@
     <ul id="run-aims"></ul>
     <button data-do="rerun" class="main" data-t="runAgain" autofocus></button>
     <div class="pair three"><button data-do="runs" data-t="otherRuns"></button><button data-do="free" data-t="freeDrive"></button><button data-do="title" data-t="toTitle"></button></div>
+  </dialog>
+
+  <!-- filled in by src/ui/tiles.ts -->
+  <dialog id="tiles" data-back aria-labelledby="tiles-title">
+    <header><h1 id="tiles-title" data-t="tiles"></h1><p id="tiles-count"></p></header>
+    <p data-t="tilesHow"></p>
+    <div id="album">
+      <div id="wall"></div>
+      <section id="tile-about" role="status">
+        <div id="tile-picture"></div>
+        <h2 id="tile-name"></h2>
+        <p id="tile-where"></p>
+        <blockquote id="tile-clue"></blockquote>
+        <button data-do="search" id="tile-search" data-t="showRoughly"></button>
+        <button data-do="back" class="main" data-t="back"></button>
+      </section>
+    </div>
   </dialog>
 
   <dialog id="customers" data-back aria-labelledby="customers-title">

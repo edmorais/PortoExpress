@@ -9,7 +9,9 @@ import type { Device } from '../input.ts';
 import type { Progress } from '../game/progress.ts';
 import { colourOf } from '../game/progress.ts';
 import { canBuy, canBuyCar, fit, inside, mayDrive, priceOf, UPGRADES } from '../game/upgrades.ts';
-import { COLOUR_IDS, inks } from '../car/colours.ts';
+import { COLOUR_IDS, SPECIAL } from '../car/colours.ts';
+import { swatch } from '../car/patterns.ts';
+import { complete, type Found } from '../game/tiles.ts';
 import { IDS, ratings, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import { verdict } from '../game/boss.ts';
 import { PARTS, REGULARS } from '../game/regulars.ts';
@@ -187,8 +189,8 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), { textContent: words }, props);
 
 /** The menu of the garage: cars and vans, colours and upgrades. look: the one that is shown. The buttons say what they do in data-car, data-own
- *  (buys it), data-colour and data-buy. */
-export function showGarage(p: Progress, look: VehicleId, from: DepotId, kind: DayKind) {
+ *  (buys it), data-colour and data-buy. tiles: the lost tiles that the player has. */
+export function showGarage(p: Progress, look: VehicleId, from: DepotId, kind: DayKind, tiles: Found) {
   const t = text(), tall = Math.max(...IDS.map((v) => VEHICLES[v].roof)) + 0.3;
   $('garage-savings').textContent = t.savings(money(p.savings));
   $('fleet').replaceChildren(...IDS.map((v) => {
@@ -217,9 +219,11 @@ export function showGarage(p: Progress, look: VehicleId, from: DepotId, kind: Da
   const mine = colourOf(p, look);
   $('colour-name').textContent = t.colours[mine];
   $('colours').replaceChildren(...COLOUR_IDS.map((c) => {
-    const b = make('button', '', { ariaLabel: t.colours[c], title: t.colours[c], ariaPressed: String(c === mine) });
-    b.dataset.colour = c;
-    b.style.setProperty('--colour', inks(c).body);
+    const area = SPECIAL[c]?.area, locked = !!area && c !== mine && !complete(tiles, area), name = locked ? t.paintLocked(t.colours[c], t.areas[area]) : t.colours[c];
+    const b = make('button', '', { ariaLabel: name, title: name, ariaPressed: String(c === mine) });
+    // the way to a paint that the player does not have yet leads to the album
+    if (locked) { b.dataset.do = 'tiles'; b.className = 'locked'; } else b.dataset.colour = c;
+    b.style.background = swatch(c);
     return b;
   }));
   $('upgrades-for').textContent = bought ? name : t.notYet(name);

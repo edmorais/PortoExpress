@@ -227,6 +227,7 @@ export class Garage {
   show(id: VehicleId, colour: ColourId, owned: Owned) {
     this.want.set(COLOURS[colour]);
     if (this.car.id !== id) { this.car.change(id); this.now.copy(this.want); this.hop = 0; }
+    this.car.pattern(colour);
     this.car.fit(owned);
     this.car.carry(0);
     this.car.setLowDetail(this.low);

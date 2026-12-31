@@ -4,15 +4,17 @@ import { cartoon, lampsLit, vivid } from '../city/light.ts';
 import type { Owned } from '../game/upgrades.ts';
 import type { SpecialId } from '../game/items.ts';
 import { Cargo, type State } from './cargo.ts';
-import { COLOURS as PAINTS, FACTORY } from './colours.ts';
+import { COLOURS as PAINTS, FACTORY, type ColourId } from './colours.ts';
+import { patterned } from './patterns.ts';
 import { body, DESIGNS, shade, tuned, wheel } from './shapes.ts';
 import { between, Shell, type Part } from './shell.ts';
 import { FIRST, VEHICLES, type VehicleId } from './vehicles.ts';
 
 /** How much the car shines without any light, so that it stands out in the shade. */
 const SHINE = 0.16;
-function paintOf(hex: number, shine?: number, strength = 1) {
+function paintOf(hex: number, shine?: number, strength = 1, before?: (m: MeshLambertMaterial) => void) {
   const color = vivid(new Color(hex)), m = new MeshLambertMaterial({ color, emissive: shine ?? color.clone().multiplyScalar(SHINE), emissiveIntensity: strength, flatShading: true });
+  before?.(m);
   cartoon(m);
   return m;
 }
@@ -26,7 +28,9 @@ export class CarModel {
   readonly root = new Group();
   private body = new Group();
   private wheels: { steer: Group; spin: Group; front: boolean; side: number }[] = [];
-  private paints = Object.fromEntries(Object.entries(COLOURS).map(([k, c]) => [k, k === 'lamp' ? paintOf(c, 0xffe0a0, 0.5) : k === 'tail' ? paintOf(c, 0xff2a14, 0.15) : k === 'reverse' ? paintOf(c, 0xfff6e0, 0.1) : paintOf(c)])) as Record<Part, MeshLambertMaterial>;
+  /** Gives the paint a pattern, or takes it away. Its colour is set by colour(). */
+  pattern!: (id: ColourId) => void;
+  private paints = Object.fromEntries(Object.entries(COLOURS).map(([k, c]) => [k, k === 'lamp' ? paintOf(c, 0xffe0a0, 0.5) : k === 'tail' ? paintOf(c, 0xff2a14, 0.15) : k === 'reverse' ? paintOf(c, 0xfff6e0, 0.1) : k === 'paint' ? paintOf(c, undefined, 1, (m) => { this.pattern = patterned(m, vivid); }) : paintOf(c)])) as Record<Part, MeshLambertMaterial>;
   /** Soft patch under the car, used instead of a real shadow at low quality. */
   private blob = new Mesh(new PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2), new ShaderMaterial({
     transparent: true, depthWrite: false,

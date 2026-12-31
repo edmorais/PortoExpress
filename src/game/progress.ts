@@ -63,6 +63,9 @@ export function readProgress(words: string | null, best: string | null = null): 
 }
 export const writeProgress = (p: Progress) => JSON.stringify({ version: VERSION, ...p });
 
+/** Money that did not come from a shift. */
+export const gift = (p: Progress, euros: number): Progress => ({ ...p, savings: cents(p.savings + euros) });
+
 /** A shift that was ended before anything arrived does not count as a day. */
 export const counts = (shift: { left: number; results: Result[] }) => shift.left <= 0 || shift.results.length > 0;
 

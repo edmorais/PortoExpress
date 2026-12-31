@@ -406,6 +406,13 @@ function coins(): Float32Array {
   for (const at of [0, 0.07, 0.115, 0.2]) for (const k of [1, 1.52, 2.31]) ring(out, at, (2700 + 700 * r()) * k * 0.9, 0.05 + 0.05 * r(), 0.3 / k);
   return fade(peak(out, 0.35), 0.2);
 }
+/** A tile that is tapped: hard and clear. */
+function clink(): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 0.7));
+  for (const [k, decay, gain] of [[1, 0.11, 0.5], [2.71, 0.06, 0.35], [4.18, 0.03, 0.3], [5.93, 0.02, 0.2]]) ring(out, 0, 1180 * k, decay, gain);
+  burst(out, 0, 0.004, 0.4, 91, filter('high', 2500));
+  return fade(peak(out, 0.5), 0.2);
+}
 function together(a: Float32Array, b: Float32Array, at: number) { const out = new Float32Array(Math.max(a.length, b.length + Math.round(at * RATE))); out.set(a); b.forEach((v, i) => { out[i + Math.round(at * RATE)] += v; }); return peak(out, 0.8); }
 
 /** Names of the sounds, and how each is made. */
@@ -433,6 +440,8 @@ export const RECIPES = {
   ruined: () => mono(phrase([[0, 8], [0.2, 5], [0.4, 2], [0.7, -4]], 1.2)),
   talk: () => mono(phrase([[0, 17], [0.09, 21]], 0.4)),
   dared: () => mono(phrase([[0, 12, 0.7], [0.06, 17, 0.8], [0.12, 24]], 0.5)), tipLost: () => mono(phrase([[0, 6], [0.13, 0]], 0.6)),
+  // a lost tile
+  tile: () => mono(together(clink(), phrase([[0, 12], [0.09, 16], [0.18, 19], [0.27, 24], [0.45, 19], [0.54, 24]], 1.2), 0.09)),
   // before a timed run: once for every second, and then off you go
   count: () => mono(phrase([[0, 5]], 0.35)), go: () => mono(phrase([[0, 17], [0.05, 24]], 0.8)),
   late: () => mono(phrase([[0, 8], [0.16, 7], [0.32, 8], [0.48, 7]], 0.8)),

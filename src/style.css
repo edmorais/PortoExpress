@@ -170,8 +170,9 @@ body:is(.in-shift, .in-run) .when-free, body:not(.in-shift) .when-shift, body:no
 #about dd { margin: 0 0 .25rem; }
 #about .trust { margin: 0 0 .25rem; }
 #about .buy { grid-column: 1 / -1; margin: .25rem 0 0; }
-#colours { display: grid; grid-template-columns: repeat(10, 1fr); gap: .35rem; max-width: 21rem; }
-#colours button { margin: 0; padding: 0; aspect-ratio: 1; border: 3px solid var(--ink); border-radius: 50%; background: var(--colour); transform: none; }
+#colours { display: grid; grid-template-columns: repeat(14, 1fr); gap: .35rem; max-width: 30rem; }
+#colours button { margin: 0; padding: 0; aspect-ratio: 1; border: 3px solid var(--ink); border-radius: 50%; transform: none; }
+#colours .locked { border-style: dotted; opacity: .55; }
 #colours button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 5px var(--ink); }
 #colours button:is(:focus-visible, .pad :focus) { box-shadow: 0 0 0 2px var(--paper), 0 0 0 5px var(--ink), 0 0 0 9px var(--fetch); }
 #upgrades { list-style: none; padding: 0; }
@@ -189,6 +190,41 @@ body:is(.in-shift, .in-run) .when-free, body:not(.in-shift) .when-shift, body:no
 #bench .main { margin-top: .6rem; padding-block: .15rem; }
 #bench .pair button { margin-top: .65rem; padding-block: .25rem; }
 button:disabled { opacity: .65; cursor: default; background: #efe3d0; }
+/* the album of lost tiles: the wall on the left, the one that is looked at on the right */
+#tiles { width: min(66rem, 95vw); }
+#tiles header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+#tiles-count { font: italic 700 1.7rem/1.1 var(--display); color: var(--go); }
+#album { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1.6rem; margin-top: .6rem; }
+#wall { display: grid; gap: .55rem; }
+#wall h2 { margin: 0; }
+#wall h2 small { margin-left: .5rem; font: 600 1.05rem var(--text); color: var(--go); }
+#wall section { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; align-items: baseline; }
+.prize { display: flex; gap: .45rem; align-items: center; justify-self: end; font-size: 1.05rem; line-height: 1.2; color: #57495c; }
+.prize.won { color: var(--go); }
+.prize i { flex: none; width: 1.35rem; height: 1.35rem; border: 2px solid var(--ink); border-radius: 50%; }
+.row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .45rem; }
+.row button { margin: 0; padding: 0; aspect-ratio: 1; border: 2px solid var(--ink); background: #fbf9f2; transform: none; }
+.row button svg { display: block; width: 100%; height: 100%; }
+.row .missing, #tile-picture span { background: #dccfb8 repeating-linear-gradient(45deg, transparent 0 7px, #d2c3a8 7px 9px); color: #7b6c57; font: italic 700 1.5rem/1 var(--display); }
+.row .missing { border: 2px dashed #a8977c; }
+.row button[aria-pressed=true] { border: 2px solid var(--ink); box-shadow: 0 0 0 3px var(--fetch); color: var(--ink); }
+.row button:is(:focus-visible, .pad :focus) { box-shadow: 0 0 0 3px var(--fetch), 0 0 0 6px var(--ink); }
+#tile-about { display: grid; align-content: start; gap: .3rem; }
+#tile-about h2 { margin: .4rem 0 0; font-size: 1.5rem; line-height: 1.1; color: var(--accent); }
+#tile-picture { width: 100%; max-width: 15rem; aspect-ratio: 1; border: 3px solid var(--ink); }
+#tile-picture > * { display: grid; place-content: center; width: 100%; height: 100%; }
+#tile-picture span { font-size: 5rem; }
+#tile-where { color: var(--go); font-weight: 600; }
+#tile-where:empty { display: none; }
+#tile-clue { min-height: 6.3em; margin: 0; padding-left: .7rem; border-left: 4px solid var(--accent); line-height: 1.25; }
+#tile-about button { margin-top: .3rem; }
+/* the card for a tile that was just found: at the side, where it does not hide the road */
+#found { right: 1.3rem; top: 10rem; display: grid; grid-template-columns: 6rem auto; gap: 1rem; align-items: center; padding: .8rem 1.2rem .8rem .8rem; animation: found 6s linear forwards; }
+#found[hidden] { display: none; }
+#found-picture { transform: rotate(-4deg); line-height: 0; box-shadow: 0 0 0 3px var(--ink); }
+#found-picture svg { width: 100%; height: auto; }
+#found-name { max-width: 12rem; font: italic 700 1.55rem/1.15 var(--display); text-wrap: balance; }
+#found-count { margin-top: .2rem; color: var(--fetch); font-size: 1.25rem; font-weight: 600; }
 #customers { width: min(52rem, 94vw); padding-bottom: 0; }
 /* always in reach, however long the list gets */
 #customers footer { position: sticky; bottom: 0; padding: .35rem 0 1.1rem; background: var(--paper); }
@@ -251,6 +287,7 @@ button:is(:focus-visible, .pad :focus):not(.buy, [aria-pressed], :disabled) { bo
 /* no room between the two cards at the top: between the map and the speed instead */
 @media (max-width: 74rem) { #talk { top: auto; bottom: 2.25rem; left: 15.5rem; right: 9.5rem; } }
 @media (max-width: 34rem) { .choice { grid-template-columns: 1fr; } }
+@media (max-width: 52rem) { #album { grid-template-columns: 1fr; } #tile-about { grid-row: 1; grid-template-columns: 7rem 1fr; } #tile-picture { grid-row: 1 / span 3; } #tile-about button { grid-column: 1 / -1; } }
 /* the garage on a narrow screen: one below the other */
 @media (max-width: 56rem) {
   #garage[open] { grid-template: auto minmax(12rem, 34vh) max-content max-content / minmax(0, 1fr); }
@@ -272,7 +309,9 @@ button:is(:focus-visible, .pad :focus):not(.buy, [aria-pressed], :disabled) { bo
   }
 }
 @keyframes count { from { scale: 1.5; } 25% { scale: 1; } 75% { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #count { animation-name: count-still; } }
+@keyframes found { from { translate: 110%; } 6% { translate: -.6rem; } 9% { translate: 0; } 94% { opacity: 1; } to { opacity: 0; } }
+@keyframes found-still { from { opacity: 1; } 92% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #count { animation-name: count-still; } #found { animation-name: found-still; } }
 @keyframes count-still { 75% { opacity: 1; } to { opacity: 0; } }
 @keyframes land { from { opacity: 0; transform: scale(1.35) rotate(-3deg); } }
 @keyframes drive-in { from { opacity: 0; transform: translateX(-30%); } }

@@ -64,6 +64,8 @@ import { Parked } from './traffic/parked.ts';
 import { knock, NORMAL_TRAFFIC, TRAFFIC, Traffic } from './traffic/traffic.ts';
 import { MIDDLE, Trams } from './traffic/trams.ts';
 import { Funicular } from './city/funicular.ts';
+import { HangingTiles } from './city/hangingTiles.ts';
+import { circleOf, HUNT, reached, readFound, spots, TILES, writeFound, type TileId } from './game/tiles.ts';
 import { address, apart, money, racing, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap, type Goal } from './ui/cityMap.ts';
 import { Garage } from './ui/garage.ts';
@@ -71,12 +73,13 @@ import { announce, showMove, onBoard, fillWords, notice, showGarage, showResults
 import { Marker } from './ui/marker.ts';
 import { count, showRun, showRunOver, showRuns } from './ui/runs.ts';
 import { next } from './ui/steps.ts';
+import { chosenTile, chooseTile, showCount, showFound, showTiles } from './ui/tiles.ts';
 import { lettering } from './ui/lettering.ts';
 import { EVENING, GULLS, PARKED, titleView } from './ui/titleView.ts';
-import { afterShift, colourOf, counts, NOTHING, paint, readProgress, writeProgress, type Progress } from './game/progress.ts';
+import { afterShift, colourOf, counts, gift, NOTHING, paint, readProgress, writeProgress, type Progress } from './game/progress.ts';
 import { Gps } from './game/gps.ts';
 import { readFriends, type RegularId } from './game/regulars.ts';
-import { comments, goodMorning, splash, Talking, type Bought } from './ui/talk.ts';
+import { aboutTiles, comments, goodMorning, splash, Talking, type Bought } from './ui/talk.ts';
 import { buy, buyCar, canBuy, canBuyAny, canBuyCar, drive, fit, inside, mayDrive, MOST_ROOM, only, readOwned, timesBought, type UpgradeId } from './game/upgrades.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -92,8 +95,8 @@ function remember(key: string, value: string) { try { localStorage.setItem(key, 
 
 const params = new URLSearchParams(location.search);
 let progress = readProgress(recall('progress'), recall('best'));
-/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1, ?car=city, hatch, estate, van or bigVan, ?colour=blue, ?today=rain, fog, works or fair, and ?regulars=4 or graca2,bia5 try things out. Nothing is saved then. */
-const trial = ['day', 'today', 'savings', 'upgrades', 'regulars', 'car', 'colour'].some((key) => params.has(key));
+/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1, ?car=city, hatch, estate, van or bigVan, ?colour=blue, ?today=rain, fog, works or fair, ?tiles=all, 5 or cat,boat, and ?regulars=4 or graca2,bia5 try things out. Nothing is saved then. */
+const trial = ['day', 'today', 'savings', 'upgrades', 'regulars', 'tiles', 'car', 'colour'].some((key) => params.has(key));
 if (trial) {
   const number = (key: string, otherwise: number) => (params.has(key) ? Math.max(0, Number(params.get(key)) || 0) : otherwise);
   progress = { ...progress, days: Math.max(1, Math.floor(number('day', progress.days + 1))) - 1, savings: number('savings', progress.savings), regulars: params.has('regulars') ? readFriends(params.get('regulars')!) : progress.regulars };
@@ -112,6 +115,9 @@ function keep(p: Progress) {
   fittings = fit(inside(p, p.vehicle), p.vehicle);
   if (!trial) remember('progress', writeProgress(p));
 }
+/** The lost tiles that the player has. Starting again from the first day leaves them alone. */
+let found: readonly TileId[] = readFound(recall('tiles'));
+if (params.has('tiles')) { const ids = TILES.map((t) => t.id), wish = params.get('tiles')!; found = ids.filter((id, i) => wish === 'all' || i < Number(wish) || wish.split(',').includes(id)); }
 /** The best times of the timed runs, and how the car drove then. Starting again from the first day leaves them alone. */
 let bests = readBests(recall('runs'));
 const trails: Partial<Record<RunId, Trail | null>> = {};
@@ -189,6 +195,7 @@ async function start() {
   const car = new Car(), model = new CarModel(), rig = new CameraRig(camera), input = new Input(), log = new FrameLog();
   rig.view = VIEWS.find((v) => v === recall('camera')) ?? rig.view;
   const ghost = new GhostCar(), rings = [new Marker(8), new Marker(8)];
+  const hunt = new HangingTiles(scene, spots(roads, manifest.origin), (x, z, y) => surfaces.surface(x, z, y));
   scene.add(model.root, ghost.root, ...[...markers, ...rings].map((m) => m.root));
   let low = false, scale = 1, shadowTiles = -1, qualityChanged = false, rehearsed = false;
   /** The picture has been cleared, and has to be drawn again even if the game stands still. */
@@ -296,6 +303,10 @@ async function start() {
   let playing = false, pilot: Autopilot | null = null, openedAt = 0;
   let shift: Shift | null = null, target: { x: number; y?: number; z: number } | null = null, auto = params.has('auto'); // ?auto: the computer drives the shift
 
+  /** The lost tile that the map helps to find. */
+  let wanted: TileId | null = null;
+  /** The boss has told the story of the tiles. */
+  let hinted = false;
   /** The timed run that is going on, how the car drives now, and the one it started with. */
   let run: Run | null = null, trail: Trail | null = null, again: RunId = COURSES[0].id;
 
@@ -414,10 +425,18 @@ async function start() {
     open('big-map');
     drawMap();
   }
+  /** Back to the album, if the player looked at the map from the title or the garage. */
+  function closeMap() { if (behind === 'road') resume(); else { actions.back(); $('tile-search').focus(); } }
+  /** Which lost tiles the maps show. There are none during a timed run. */
+  function markTiles() {
+    const spot = wanted && !shift && !run ? hunt.spots.find((s) => s.id === wanted) : null;
+    Object.assign(map.tiles, { near: run || behind !== 'road' ? [] : hunt.around(car.x, car.z, found), mine: run ? [] : hunt.spots.filter((s) => found.includes(s.id)), circle: spot ? circleOf(spot) : null });
+  }
   function drawMap() {
     if (fittings.gps) gps.update(0, car, target);
+    markTiles();
     map.large($<HTMLCanvasElement>('map-view'), car, goals(), gps.path);
-    $('map-hint').textContent = [gps.path.length ? text().mapRoute : target ? text().mapHint : '', works.sites.length ? text().mapWorks : '', choice() ? text().mapChoose[input.device] : ''].filter(Boolean).join(' ');
+    $('map-hint').textContent = [gps.path.length ? text().mapRoute : target ? text().mapHint : '', works.sites.length ? text().mapWorks : '', map.tiles.circle ? text().mapTile : '', choice() ? text().mapChoose[input.device] : ''].filter(Boolean).join(' ');
   }
   /** Where one can go now. */
   function goals(): Goal[] {
@@ -545,6 +564,23 @@ async function start() {
     return lengths.get(c.id)!;
   }
 
+  /** Where a lost tile hangs. */
+  function tileStreet(id: TileId) {
+    const s = hunt.spots.find((t) => t.id === id)!, p = roads.nearest(s.x, s.z, 12, false, s.y);
+    return p ? streets.of(p.edge) : '';
+  }
+  function takeTile(id: TileId) {
+    found = [...found, id];
+    hunt.take(id);
+    if (wanted === id) wanted = null;
+    keep(gift(progress, HUNT.fee));
+    if (!trial) remember('tiles', writeFound(found));
+    showFound(id, found);
+    speaker.jingle('tile');
+    talking.say(...aboutTiles(id, found));
+    hinted = true;
+  }
+
   let arranged = '';
   /** The special package on board. */
   let onRoof: Job | null = null;
@@ -598,6 +634,7 @@ async function start() {
     rig.seat = vehicle.view;
     [me.wide, me.long] = vehicle.body;
     if (model.id !== vehicle.id) model.change(vehicle.id);
+    model.pattern(colourOf(progress, vehicle.id));
     model.colour(COLOURS[colourOf(progress, vehicle.id)]);
     tune();
     model.fit(inside(progress, progress.vehicle));
@@ -715,6 +752,9 @@ async function start() {
     garage: () => { look = progress.vehicle; visit('garage'); words(); },
     customers: () => { showCustomers(progress); visit('customers'); },
     runs: () => { showRuns(bests, progress.vehicle, lengthOf); visit('runs'); $('runs-list').querySelector<HTMLElement>(`[data-run=${again}]`)!.focus(); },
+    tiles: () => { showTiles(found, tileStreet); visit('tiles'); $('wall').querySelector<HTMLElement>(`[data-tile=${chosenTile()}]`)!.focus(); },
+    search: () => { wanted = chosenTile(); visit('big-map'); drawMap(); },
+    'close-map': closeMap,
     rerun: () => { startRun(again); },
     'give-up': () => { leaveRun(); way.length = 0; actions.runs(); },
     credits: () => visit('credits'),
@@ -733,6 +773,7 @@ async function start() {
       if (stopped === null) setHour(10, true);
       setKind(wished ?? 'fair', depots[0]);
       await toDepot(DEPOTS[0]);
+      if (!found.length && !hinted) { hinted = true; talking.say(...aboutTiles('none', found)); }
     },
     language: () => {
       setLanguage(language() === 'pt' ? 'en' : 'pt');
@@ -762,12 +803,13 @@ async function start() {
     showOptions();
   }
   document.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-run], [data-place], [data-buy], [data-car], [data-own], [data-colour], [data-set]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-run], [data-place], [data-buy], [data-car], [data-own], [data-colour], [data-set], [data-tile]');
     if (!b || performance.now() - openedAt < 350) return; // not a key pressed for driving
     if (b.dataset.buy) purchase(b.dataset.buy as UpgradeId);
     else if (b.dataset.car) pick(b.dataset.car as VehicleId);
     else if (b.dataset.own) purchaseCar(b.dataset.own as Exclude<VehicleId, 'city' | 'hatch'>);
     else if (b.dataset.colour) spray(b.dataset.colour as ColourId);
+    else if (b.dataset.tile) { if (!found.includes(b.dataset.tile as TileId)) $('tile-search').focus(); }
     else if (b.dataset.run) startRun(b.dataset.run as RunId);
     else if (b.dataset.place) goTo(b.dataset.place);
     else if (b.dataset.set) set(b.dataset.set as Setting, Number(b.dataset.value));
@@ -775,17 +817,21 @@ async function start() {
   });
   /** Escape closes a dialog, except where there is a choice to make. */
   function leave(d: HTMLElement) {
-    if ('back' in d.dataset) actions.back();
+    if (d.id === 'big-map') closeMap();
+    else if ('back' in d.dataset) actions.back();
     else if (!('stay' in d.dataset)) resume();
   }
   for (const d of document.querySelectorAll('dialog')) d.addEventListener('cancel', (e) => { e.preventDefault(); leave(d); });
+  // what the mouse, the keys or the gamepad are on is shown beside the wall
+  $('wall').addEventListener('focusin', (e) => { const id = (e.target as HTMLElement).dataset.tile; if (id) chooseTile(id as TileId, found, tileStreet); });
+  $('found').addEventListener('animationend', () => { $('found').hidden = true; });
   $('places').append(...PLACES.map((p) => { const b = document.createElement('button'); b.dataset.place = p.id; return b; }));
 
   function words() {
     fillWords(language(), input.device);
     document.body.classList.toggle('pad', input.device === 'gamepad');
     const t = text();
-    $('so-far').textContent = progress.days ? [t.savings(money(progress.savings)), ...(progress.best ? [t.best(money(progress.best))] : [])].join(' · ') : '';
+    $('so-far').textContent = progress.days || progress.savings ? [t.savings(money(progress.savings)), ...(progress.best ? [t.best(money(progress.best))] : [])].join(' · ') : '';
     for (const b of document.querySelectorAll<HTMLElement>('[data-do=reset]')) { b.hidden = !progress.days; b.textContent = sure ? t.resetSure : t.reset; }
     const ready = canBuyAny(progress);
     for (const b of document.querySelectorAll('[data-do=garage]:not(.main)')) b.textContent = ready ? t.garageReady : t.garage;
@@ -793,7 +839,7 @@ async function start() {
     $('free').textContent = way.includes('menu') ? t.keepDriving : t.freeDrive;
     $('how-done').textContent = $('how-done').dataset.do === 'back' ? t.back : t.letsGo;
     if ($('savings').textContent) $('savings').textContent = t.savings(money(progress.savings));
-    if (behind === 'garage') { showGarage(progress, look, depot().id, kindToday()); garage.show(look, colourOf(progress, look), inside(progress, look)); }
+    if (behind === 'garage') { showGarage(progress, look, depot().id, kindToday(), found); garage.show(look, colourOf(progress, look), inside(progress, look)); }
     talking.again();
   }
   words();
@@ -841,6 +887,7 @@ async function start() {
     plumage.draw(birds, camera, x, z);
     debris.draw(dt, wrecks, camera);
     furniture.draw(x, z, wrecks); site.draw(x, z, wrecks);
+    hunt.draw(dt, x, z, found, !run && behind === 'road');
     light.moment.value = (light.moment.value + dt) % 3600;
     rain.draw(dt, kind === 'rain' ? 1 - ambience.now.tunnel : 0, camera, car.vx, car.vz, renderer.domElement.height);
     // move the shadow area in whole texels, so shadow edges do not shimmer
@@ -858,7 +905,9 @@ async function start() {
     }
     if (!rehearsed) {
       rehearsed = true;
+      hunt.sample.visible = true;
       rehearse(() => { lamps.on = !lamps.on; render(); lamps.on = !lamps.on; });
+      hunt.sample.visible = false;
     }
     render();
   }
@@ -949,6 +998,7 @@ async function start() {
         if (car.impact > 2) { input.rumble(car.impact / 15); shift?.hit(car.impact, car.struck === 'ground'); }
         daring.move(STEP, car);
         shift?.update(STEP, car);
+        if (!run && !auto && !testing) { const s = reached(hunt.spots, found, car); if (s) takeTile(s.id); }
         if (run) { run.update(STEP, car); if (run.phase !== 'count') trail?.add(run.clock, car); }
         left -= STEP;
       }
@@ -999,9 +1049,10 @@ async function start() {
     showSpeed(car.speed);
     showShift(shift, car, now);
     showRun(run, car);
+    showCount(found, !shift && !run);
     showTime(hour);
     if (fittings.gps) gps.update(dt, car, target);
-    if (log.frames % 2 === 0) map.small($<HTMLCanvasElement>('minimap'), car, goals(), gps.path);
+    if (log.frames % 2 === 0) { markTiles(); map.small($<HTMLCanvasElement>('minimap'), car, goals(), gps.path); }
     if (log.frames % 20 === 0) { const p = roads.nearest(car.x, car.z, 12, false, car.y); showStreet(p ? streets.of(p.edge) : ''); }
 
     log.add(real * 1000, city.readiness(car.x, car.z, SAFE_DISTANCE) === 1);
@@ -1031,7 +1082,7 @@ async function start() {
   else if (auto) await startShift();
   else await toTitle();
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, daring, birds, wrecks, cafes, works, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get run() { return run; }, ghost, trails, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity, setKind, get kind() { return kind; } } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, daring, birds, wrecks, cafes, works, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get run() { return run; }, hunt, get found() { return found; }, ghost, trails, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity, setKind, get kind() { return kind; } } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

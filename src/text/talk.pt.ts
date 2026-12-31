@@ -124,6 +124,17 @@ export const pt: Talk = {
       none: ['Sem medalha, mas chegaste. Os correios nem sempre podem dizer o mesmo.', 'Fiz dois cafés enquanto andavas por aí. Bebi os dois.', 'Agora já sabes o caminho. Para a próxima, arranja um mais curto.'],
       slower: ['Já fizeste melhor. O teu fantasma está na meta, com um ar aborrecido.', 'Perdeste contra ti. Ao menos fica em família.', 'Desta vez foi mais devagar. Dizemos que foi do vento.'],
     },
+    tiles: {
+      none: 'Hoje não há encomendas? Então espreita as vielas. O meu avô pintava azulejos e pendurou vinte e quatro pela cidade.',
+      first: 'Um azulejo do meu avô! Pendurou-os para a minha avó ir passear com ele. Dou-te cinco euros por cada um que encontrares.',
+      areas: {
+        old: 'O centro antigo inteiro! Esses seis vão para a parede da cozinha. Deixei-te uma pintura nova na garagem. De azulejo, claro.',
+        east: 'Norte e oriente, os seis! O avô perdia-se por lá todos os domingos. Há na garagem uma pintura de calçada. Não a pises.',
+        sea: 'Os seis até ao mar! Ainda cheiram a sal. Na garagem há uma pintura que parece uma barraca de praia.',
+        gaia: 'Gaia está completa! O avô voltava sempre de lá a cantar. Na garagem há uma pintura com uvas.',
+      },
+      all: 'Os vinte e quatro! A minha avó desistiu ao nono, por causa dos pés. Se eu chorar, é da cebola. O gato confirma.',
+    },
   },
   regulars: {
     graca: {

@@ -5,6 +5,7 @@ import type { SpecialId } from '../game/items.ts';
 import type { RegularId } from '../game/regulars.ts';
 import type { DepotId } from '../places.ts';
 import type { Medal } from '../game/runs.ts';
+import type { AreaId } from '../game/tiles.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { VehicleId } from '../car/vehicles.ts';
 
@@ -38,6 +39,8 @@ interface Boss {
   verdicts: string[][];
   /** After a timed run: which medal it was, or that an earlier try was quicker. */
   runs: Record<Medal | 'none' | 'slower', string[]>;
+  /** Lost tiles: to somebody who drives around and has none yet, after the first one, after the last one of a part of the city, and after the very last one. */
+  tiles: { none: string; first: string; areas: Record<AreaId, string>; all: string };
 }
 interface Customer {
   name: string;
@@ -174,6 +177,17 @@ export const en: Talk = {
       bronze: ['Bronze! Now the same again, with less brake.', 'A bronze one is still a medal. I checked.', 'Bronze! Look at the map first. It is free.'],
       none: ['No medal, but you got there. The post can’t always say that.', 'I made two coffees while you were out. I drank both.', 'Now you know the way. Next time, use a shorter one.'],
       slower: ['You have done better. Your ghost is waiting at the finish, looking bored.', 'Beaten by yourself. At least it stays in the family.', 'Slower this time. We’ll say it was the wind.'],
+    },
+    tiles: {
+      none: 'No packages today? Then look into the alleys. My grandfather painted tiles, and he hung twenty-four of them around the city.',
+      first: 'One of my grandfather’s tiles! He hung them up so that my grandmother would go for walks with him. Five euros for each one you find.',
+      areas: {
+        old: 'The whole old town! Those six go on the kitchen wall. I’ve left a new paint in the garage for you. Tiles, what else?',
+        east: 'North and east, all six! Grandfather got lost there every Sunday. There’s a paint like our pavements in the garage. Don’t walk on it.',
+        sea: 'All six down to the sea! They still smell of salt. There’s a paint in the garage that looks like a beach tent.',
+        gaia: 'Gaia is complete! Grandfather always came home from there singing. There’s a paint with grapes on it in the garage.',
+      },
+      all: 'All twenty-four! My grandmother gave up at nine, because of her feet. If I cry, it’s the onions. The cat will say the same.',
     },
   },
   regulars: {

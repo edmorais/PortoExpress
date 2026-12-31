@@ -2,6 +2,7 @@ import { timesBefore, type DayKind } from '../game/days.ts';
 import type { SpecialId } from '../game/items.ts';
 import { PARTS, pleases, REGULARS, type Friends } from '../game/regulars.ts';
 import type { Shift, ShiftEvent } from '../game/shift.ts';
+import { complete, TILES, type Found, type TileId } from '../game/tiles.ts';
 import { DEPOTS, type DepotId } from '../places.ts';
 import { price, talk } from '../text/index.ts';
 import { face, type Speaker } from './faces.ts';
@@ -107,5 +108,14 @@ export function comments(e: ShiftEvent, shift: Shift, before: Friends): Line[] {
   if (!Object.keys(before).length && shift.results.filter((r) => r.job.to.regular).length === 1) lines.push(boss(() => talk().boss.regulars));
   else if (happy && visits === PARTS - 1 && REGULARS.every((r) => now(r) >= PARTS)) lines.push(boss(() => talk().boss.everyone));
   return lines.length > 1 ? lines : [...lines, ...bold];
+}
+/** After a lost tile was found. found: all of them so far. none: to somebody who has no tile yet. */
+export function aboutTiles(id: TileId | 'none', found: Found): Line[] {
+  const lines: Line[] = [], area = TILES.find((t) => t.id === id)?.area;
+  if (id === 'none') lines.push(boss(() => talk().boss.tiles.none));
+  if (found.length === 1) lines.push(boss(() => talk().boss.tiles.first));
+  if (area && complete(found, area)) lines.push(boss(() => talk().boss.tiles.areas[area]));
+  if (found.length === TILES.length) lines.push(boss(() => talk().boss.tiles.all));
+  return lines;
 }
 export const splash = (day: number): Line => { const line = some([0, 1], day); return boss(() => talk().boss.splash[line]); };
