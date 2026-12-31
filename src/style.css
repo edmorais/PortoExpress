@@ -171,6 +171,8 @@ body.in-shift .when-free, body:not(.in-shift) .when-shift { display: none; }
 .fitted { text-align: center; color: var(--go); }
 .buy:not(:disabled) { background: var(--go); color: #fff; }
 /* always in sight, also when the rest is higher than the screen */
+#forecast { margin: .35rem 0 -.2rem; line-height: 1.3; color: var(--go); font-weight: 600; }
+#forecast:empty { display: none; }
 #bench footer { position: sticky; bottom: 0; z-index: 1; margin-inline: -1.25rem; padding: .1rem 1.6rem .8rem; border-top: 1px solid #e2d0b4; background: var(--paper); }
 #bench .main { margin-top: .6rem; padding-block: .15rem; }
 #bench .pair button { margin-top: .65rem; padding-block: .25rem; }

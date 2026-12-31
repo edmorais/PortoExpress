@@ -609,13 +609,26 @@ Asked for by Eduardo on 29 December 2026.
 - **Measured with the computer driving, without traffic:** a day earns the same as before, give or take €6. Most special packages arrive at 80 to 100%. In traffic, a francesinha that takes nearly all of its time arrives at about 56%.
 - **Still open:** pay and strictness are first guesses, to be tuned after Eduardo has played. Nobody has listened to the sounds yet.
 
+**Different days: built (first version, `src/game/days.ts`)**
+
+- **What Eduardo chose:** rain, river fog and roadworks. A match at the stadium and the night of São João were offered and not wanted.
+- **When they come:** the days follow a round of 21, and about half of them are ordinary. Days 1 and 2 always are. Rain comes first on day 3, roadworks on day 5 and fog on day 7. The same kind never comes twice in a row. Fog only comes when the day starts by the river or the sea.
+- **How the player knows:** the results of the day before and the garage say what is coming. Dona Odete talks about it in the morning, and explains each kind the first time.
+- **Rain** (`src/city/weather.ts`, `src/city/rain.ts`): tyres hold 30% less and the brakes are 30% weaker. From 54 km/h the car needs 11.7 m to stop instead of 8.3 m. Streets are dark and shiny with puddles, lamps are on, drops run down the picture, and most people carry umbrellas. Nobody sits at the café tables, and there are fewer birds. It is dry in tunnels.
+- **River fog:** thick at the height of the river, thin at the Aliados, and gone in Boavista and Antas. From the hills one looks down on it. A foghorn sounds now and then.
+- **Roadworks** (`src/city/roadworks.ts`, `src/city/worksKit.ts`): 14 to 24 streets are closed, on the ways that packages would take that day. The same day always has the same ones. Barriers with signs and blinking lamps stand at both ends, with a small digger, a trench, sand, pipes and people in helmets between them. Both maps show the closed streets.
+- **Never annoying:** a street only closes if there is a way around it that takes about two minutes at most. Main roads, bridges, tunnels, streets with buses or trams, depots, landmarks and the streets of regular customers always stay open. Packages never go to a closed street, and the GPS knows the way around.
+- **Going through anyway:** barriers give way like café tables, from about 17 km/h in the city car and 11 km/h in the large van. Each costs €1, and Dona Odete has something to say about it. The digger, the sand and the pipes don't give way.
+- **Checked by a test:** `tests/days.test.ts`.
+- **Measured with the computer driving, without traffic:** a day earns the same on each kind of day, give or take €2, and no package came late. About one route in six meets a closed street. The way around then takes 10 seconds longer in the middle, and 101 seconds at most.
+- **Still open:** how slippery and how thick is right, to be tuned after Eduardo has played. Nobody has listened to the rain and the foghorn yet.
+
 **Gameplay proposed by Claude (not chosen yet)**
 
-1. **A different day every day:** rain, river fog, a match at the stadium, roadworks, and the night of São João with crowds and paper balloons.
-2. **A rival courier** who wants the same package, and drives there through the same streets.
-3. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
-4. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
-5. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
+1. **A rival courier** who wants the same package, and drives there through the same streets.
+2. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
+3. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
+4. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
 
 ### 7. Release
 Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.

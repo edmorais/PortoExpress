@@ -5,14 +5,14 @@ export class Ink {
   private target: WebGLRenderTarget | null = null;
   private scene = new Scene();
   private view = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private uniforms = { picture: { value: null as unknown }, depth: { value: null as unknown }, texel: { value: new Vector2() }, near: { value: 0.25 } };
+  private uniforms = { picture: { value: null as unknown }, depth: { value: null as unknown }, texel: { value: new Vector2() }, near: { value: 0.25 }, fog: { value: 0 } };
 
   constructor() {
     const m = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
       depthTest: false, depthWrite: false, uniforms: this.uniforms,
       vertexShader: 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       // On a flat surface 1 / distance changes evenly from pixel to pixel, so the sum below is zero except at edges.
-      fragmentShader: /* glsl */ `varying vec2 p; uniform sampler2D picture; uniform highp sampler2D depth; uniform vec2 texel; uniform float near;
+      fragmentShader: /* glsl */ `varying vec2 p; uniform sampler2D picture; uniform highp sampler2D depth; uniform vec2 texel; uniform float near, fog;
       const vec3 INK = vec3(0.111, 0.096, 0.172);
       float at(float x, float y) { return 1.0 - texture2D(depth, p + texel * vec2(x, y)).r; }
       float bent(float c, float l, float r, float u, float d) { return max(abs(l + r - 2.0 * c), abs(u + d - 2.0 * c)) / max(c, 1e-5); }
@@ -25,13 +25,16 @@ export class Ink {
         if (bend > 0.1 && away < 170.0) bend = bent(c, closed(c, l, at(-2.0, 0.0)), closed(c, r, at(2.0, 0.0)), closed(c, u, at(0.0, 2.0)), closed(c, d, at(0.0, -2.0)));
         vec4 colour = texture2D(picture, p);
         // Seen from a car, a seam of a few centimetres in a road looks like an edge. Such surfaces have alpha 0 (see light.ts), and get lines at real steps only.
-        float line = smoothstep(mix(0.08, 0.006, colour.a), mix(0.16, 0.03, colour.a), bend) * smoothstep(170.0, 20.0, away);
+        float line = smoothstep(mix(0.08, 0.006, colour.a), mix(0.16, 0.03, colour.a), bend) * smoothstep(170.0, 20.0, away) * exp(-fog * away);
         gl_FragColor = vec4(mix(colour.rgb, INK, line * 0.9), 1.0);
       }`,
     }));
     m.frustumCulled = false;
     this.scene.add(m);
   }
+
+  /** Lines fade in fog like everything else. thick: see lookThroughFog in light.ts. */
+  set fog(thick: number) { this.uniforms.fog.value = thick; }
 
   render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) {
     const size = renderer.getDrawingBufferSize(new Vector2());

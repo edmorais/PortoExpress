@@ -1,8 +1,11 @@
-/** Draws café tables, chairs, parasols and vending carts around the player, those that stand and those that have been knocked over. */
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Scene } from 'three';
+/**
+ * Draws what stands around the player in sets, and what has been knocked over there: café tables, chairs, parasols and
+ * vending carts, and on some days the roadworks (worksKit.ts).
+ */
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, Euler, IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, type Scene } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MAKES, type Breakable } from './breakable.ts';
-import { cartoon, vivid } from './light.ts';
+import { cartoon, light, vivid } from './light.ts';
 import type { CafeSet, Cafes, SetKind } from './cafes.ts';
 import type { Wrecks } from './wrecks.ts';
 
@@ -10,20 +13,32 @@ import type { Wrecks } from './wrecks.ts';
 const CLOTH = ['#c93a2e', '#2f6fae', '#2f8a5b', '#e8a92c', '#e6dcc6', '#d8703a', '#7b4a86'];
 const METAL = '#5b5f66', PALE = '#d9d6cb', CREAM = '#f3ead6', WOOD = '#8a5a33', DARK = '#34313a', WHITE = '#f6f3ec';
 
+/** Something that stands somewhere. slope: how the ground rises to its front. */
+interface Piece { x: number; y: number; z: number; dx: number; dz: number; slope?: number; down?: boolean }
+/** A set of things, and what else belongs to it. */
+interface Group { x: number; z: number; things: readonly Piece[]; still?: readonly Piece[] }
+/** Which shapes there are, how many of each stand around at most, and how far away they are drawn. lookOf: what a thing looks like, and in which colour. Nothing for things from elsewhere. */
+export interface Kit<S extends string> {
+  shapes: Record<S, () => BufferGeometry[]>; most: Record<S, number>; reach: Record<S, number>;
+  within(x: number, z: number, reach: number): Group[];
+  lookOf(thing: Piece): { shape: S; tint: number } | undefined;
+}
+/** So many more of each can lie there. */
+const FALLEN = 70;
+
 type Shape = 'table' | 'chair' | 'parasol' | Extract<SetKind, 'chestnuts' | 'ice' | 'flowers'>;
-/** How many stand around at most, how many more can lie there, and how far away they are drawn. */
-const MOST: Record<Shape, number> = { table: 220, chair: 700, parasol: 130, chestnuts: 12, ice: 12, flowers: 12 }, FALLEN = 70;
+const MOST: Record<Shape, number> = { table: 220, chair: 700, parasol: 130, chestnuts: 12, ice: 12, flowers: 12 };
 const REACH: Record<Shape, number> = { table: 170, chair: 150, parasol: 300, chestnuts: 260, ice: 260, flowers: 260 };
 
-/** Paints a part. dyed: it takes the colour of the café instead. */
-function part(g: BufferGeometry, colour: string, dyed: boolean | ((face: number) => boolean) = false): BufferGeometry {
+/** Paints a part. dyed: it takes the colour of the café instead. blinks: it is a warning lamp. */
+export function part(g: BufferGeometry, colour: string, dyed: boolean | ((face: number) => boolean) = false, blinks = false): BufferGeometry {
   const flat = g.index ? g.toNonIndexed() : g, n = flat.getAttribute('position').count, c = vivid(new Color(colour)), data = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) data.set([c.r, c.g, c.b, (typeof dyed === 'function' ? dyed(Math.floor(i / 3)) : dyed) ? 1 : 0], i * 4);
+  for (let i = 0; i < n; i++) data.set([c.r, c.g, c.b, (typeof dyed === 'function' ? dyed(Math.floor(i / 3)) : dyed) ? 1 : blinks ? 2 : 0], i * 4);
   flat.deleteAttribute('uv');
   return flat.setAttribute('paint', new BufferAttribute(data, 4));
 }
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: string, dyed = false) => part(new BoxGeometry(w, h, d).translate(x, y, z), colour, dyed);
-const tube = (r: number, low: number, h: number, y: number, colour: string, x = 0, z = 0, sides = 8, dyed = false) => part(new CylinderGeometry(r, low, h, sides).translate(x, y, z), colour, dyed);
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: string, dyed = false) => part(new BoxGeometry(w, h, d).translate(x, y, z), colour, dyed);
+export const tube = (r: number, low: number, h: number, y: number, colour: string, x = 0, z = 0, sides = 8, dyed = false) => part(new CylinderGeometry(r, low, h, sides).translate(x, y, z), colour, dyed);
 const wheel = (x: number, z: number, r: number) => [part(new CylinderGeometry(r, r, 0.07, 12).rotateZ(Math.PI / 2).translate(x, r, z), DARK), part(new CylinderGeometry(r * 0.35, r * 0.35, 0.1, 8).rotateZ(Math.PI / 2).translate(x, r, z), PALE)];
 /** A small roof in stripes, on two posts. */
 const awning = (wide: number, deep: number, y: number, z: number) => {
@@ -59,28 +74,33 @@ const SHAPES: Record<Shape, () => BufferGeometry[]> = {
     })],
 };
 const shapeOf = (t: Breakable, s: CafeSet): Shape => (t.make === 'cart' ? (s.kind as Shape) : (t.make as Shape));
-const NAMES = Object.keys(SHAPES) as Shape[];
+export function cafeKit(cafes: Cafes): Kit<Shape> {
+  const looks = new Map<unknown, { shape: Shape; tint: number }>(cafes.all.flatMap((s) => s.things.map((t) => [t, { shape: shapeOf(t, s), tint: s.tint }] as const)));
+  return { shapes: SHAPES, most: MOST, reach: REACH, within: (x, z, reach) => cafes.within(x, z, reach), lookOf: (t) => looks.get(t) };
+}
 
-export class Furniture {
-  private cafes: Cafes;
-  private meshes = {} as Record<Shape, InstancedMesh>;
+export class Furniture<S extends string> {
+  private kit: Kit<S>;
+  private names: S[];
+  private meshes = {} as Record<S, InstancedMesh>;
   private dyes = CLOTH.map((c) => vivid(new Color(c)));
-  /** Which set each thing belongs to. */
-  private owners = new Map<Breakable, CafeSet>();
-  private standing = {} as Record<Shape, number>;
+  private standing = {} as Record<S, number>;
   private at = { x: Infinity, z: 0, changes: -1 };
   private share = 1;
 
-  constructor(scene: Scene, cafes: Cafes) {
-    this.cafes = cafes;
-    for (const s of cafes.all) for (const t of s.things) this.owners.set(t, s);
+  constructor(scene: Scene, kit: Kit<S>) {
+    this.kit = kit;
+    this.names = Object.keys(kit.shapes) as S[];
     const material = new MeshLambertMaterial({ flatShading: true, vertexColors: true });
-    material.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 paint;').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(paint.rgb, instanceColor.rgb, paint.a);'); };
+    material.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 paint;\nvarying float vLamp;').replace('#include <color_vertex>', '#include <color_vertex>\nvLamp = paint.a - 1.0;\nvColor.rgb = paint.a == 1.0 ? instanceColor.rgb : paint.rgb;');
+      shader.uniforms.moment = light.moment;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float moment;\nvarying float vLamp;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vLamp > 0.5) totalEmissiveRadiance += vColor.rgb * (fract(moment * 1.1) < 0.5 ? 1.6 : 0.1);');
+    };
     cartoon(material);
-    for (const name of NAMES) {
-      const g = mergeGeometries(SHAPES[name]().map((p) => { p.computeVertexNormals(); return p; }))!;
+    for (const name of this.names) {
+      const g = mergeGeometries(kit.shapes[name]().map((p) => { p.computeVertexNormals(); return p; }))!;
       g.setAttribute('color', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3), 3)); // so that the shader has a colour at all
-      const m = (this.meshes[name] = new InstancedMesh(g, material, MOST[name] + FALLEN));
+      const m = (this.meshes[name] = new InstancedMesh(g, material, kit.most[name] + FALLEN));
       m.setColorAt(0, this.dyes[0]);
       m.setMatrixAt(0, new Matrix4().makeScale(0, 0, 0));
       m.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -91,30 +111,32 @@ export class Furniture {
     this.setLowDetail(false);
   }
 
-  setLowDetail(low: boolean) { this.share = low ? 0.55 : 1; this.at.x = Infinity; for (const name of NAMES) this.meshes[name].castShadow = !low; }
+  setLowDetail(low: boolean) { this.share = low ? 0.55 : 1; this.refresh(); for (const name of this.names) this.meshes[name].castShadow = !low; }
+  /** Other things stand there now. */
+  refresh() { this.at.x = Infinity; }
 
   /** x, z: where the camera is. */
   draw(x: number, z: number, wrecks: Wrecks) {
-    const { meshes, standing, at } = this;
+    const { meshes, standing, at, kit, dyes } = this;
     if (Math.hypot(x - at.x, z - at.z) > 15 || at.changes !== wrecks.changes) { this.at = { x, z, changes: wrecks.changes }; this.gather(x, z); }
-    const added = {} as Record<Shape, number>, m = new Matrix4(), foot = new Vector3(), one = new Vector3(1, 1, 1);
+    const added = {} as Record<S, number>, m = new Matrix4(), foot = new Vector3(), one = new Vector3(1, 1, 1);
     let any = false;
     for (const w of wrecks.all) {
-      const s = this.owners.get(w.thing);
-      if (!s) continue;
-      const name = shapeOf(w.thing, s), i = standing[name] + (added[name] ??= 0);
-      if (i >= MOST[name] + FALLEN) continue;
+      const look = kit.lookOf(w.thing);
+      if (!look) continue;
+      const { shape: name, tint } = look, i = standing[name] + (added[name] ??= 0);
+      if (i >= kit.most[name] + FALLEN) continue;
       added[name]++; any = true;
       meshes[name].setMatrixAt(i, m.compose(foot.set(w.foot.x, w.foot.y, w.foot.z), w.turn, one));
-      meshes[name].setColorAt(i, this.dyes[s.tint % this.dyes.length]);
+      meshes[name].setColorAt(i, dyes[tint % dyes.length]);
     }
     if (!any && !this.fell) return;
     this.fell = any;
-    for (const name of NAMES) if (added[name] || meshes[name].count !== standing[name]) this.show(name, standing[name] + (added[name] ?? 0));
+    for (const name of this.names) if (added[name] || meshes[name].count !== standing[name]) this.show(name, standing[name] + (added[name] ?? 0));
   }
   private fell = false;
 
-  private show(name: Shape, count: number) {
+  private show(name: S, count: number) {
     const m = this.meshes[name];
     m.count = count; m.visible = count > 0;
     m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true;
@@ -122,18 +144,20 @@ export class Furniture {
 
   /** Finds what stands around a place, the closest first where there is too much. */
   private gather(x: number, z: number) {
-    const { meshes, standing, share } = this, m = new Matrix4(), up = new Vector3(0, 1, 0), turn = new Quaternion(), foot = new Vector3(), one = new Vector3(1, 1, 1);
-    for (const name of NAMES) standing[name] = 0;
-    const near = this.cafes.within(x, z, 300 * share + 15).map((s) => ({ s, d: Math.hypot(s.x - x, s.z - z) })).sort((a, b) => a.d - b.d);
-    for (const { s, d } of near) for (const t of s.things) {
-      const name = shapeOf(t, s);
-      if (t.down || d > REACH[name] * share + 15 || standing[name] >= MOST[name]) continue;
+    const { meshes, standing, share, kit, dyes } = this, m = new Matrix4(), turn = new Quaternion(), lean = new Euler(0, 0, 0, 'YXZ'), foot = new Vector3(), one = new Vector3(1, 1, 1);
+    for (const name of this.names) standing[name] = 0;
+    const near = kit.within(x, z, 300 * share + 15).map((s) => ({ s, d: Math.hypot(s.x - x, s.z - z) })).sort((a, b) => a.d - b.d);
+    for (const { s } of near) for (const list of [s.things, s.still ?? []]) for (const t of list) {
+      const look = kit.lookOf(t);
+      if (!look || t.down) continue;
+      const { shape: name, tint } = look;
+      if (standing[name] >= kit.most[name] || Math.hypot(t.x - x, t.z - z) > kit.reach[name] * share + 15) continue;
       const i = standing[name]++;
-      meshes[name].setMatrixAt(i, m.compose(foot.set(t.x, t.y, t.z), turn.setFromAxisAngle(up, Math.atan2(-t.dx, -t.dz)), one));
-      meshes[name].setColorAt(i, this.dyes[s.tint % this.dyes.length]);
+      meshes[name].setMatrixAt(i, m.compose(foot.set(t.x, t.y, t.z), turn.setFromEuler(lean.set(Math.atan(t.slope ?? 0), Math.atan2(-t.dx, -t.dz), 0)), one));
+      meshes[name].setColorAt(i, dyes[tint % dyes.length]);
     }
-    for (const name of NAMES) this.show(name, standing[name]);
+    for (const name of this.names) this.show(name, standing[name]);
   }
 }
 /** For the tests: how large each shape is. */
-export const sizes = () => Object.fromEntries(NAMES.map((name) => { const g = mergeGeometries(SHAPES[name]())!; g.computeBoundingBox(); return [name, { ...g.boundingBox!, triangles: g.getAttribute('position').count / 3, tall: MAKES[name in MAKES ? (name as 'table') : 'cart'].tall }]; }));
+export const sizes = () => Object.fromEntries((Object.keys(SHAPES) as Shape[]).map((name) => { const g = mergeGeometries(SHAPES[name]())!; g.computeBoundingBox(); return [name, { ...g.boundingBox!, triangles: g.getAttribute('position').count / 3, tall: MAKES[name in MAKES ? (name as 'table') : 'cart'].tall }]; }));

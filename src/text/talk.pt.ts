@@ -50,8 +50,16 @@ export const pt: Talk = {
       'Disse que foram as gaivotas. Não acreditaram.',
     ],
     splash: ['Um carro não é um barco. Já confirmei nos documentos.', 'Se vires aí em baixo o meu guarda-chuva, traz.'],
-    broke: ['Ligaram agora da câmara. Eles contam os candeeiros, sabias? Um por um.', 'Caiu alguma coisa, ouvi daqui. A câmara manda a conta e eu passo-ta.', 'As ruas são para andar. A mobília fica no sítio.'],
-    cafe: ['Ligaram agora de um café. Perguntaram se o carro também queria um galão.', 'Uma mesa serve para pousar o café. Não serve para pousar o carro.', 'Andam cadeiras a voar pelas ruas, diz a rádio. Espero que seja do vento.'],
+    kinds: {
+      rain: ['Está a chover. Os pneus escorregam e os travões demoram, por isso vai com calma.', 'Outra vez chuva. O gato olhou pela janela e meteu baixa. Trava cedo.', 'Chove a potes. Hoje a cidade é um espelho: lindo para ver, péssimo para travar.'],
+      fog: ['Há nevoeiro no rio. Lá em cima o céu está limpo, mas cá em baixo fia-te mais no mapa do que nos olhos.', 'Nevoeiro outra vez. A ronca do farol não me deixou dormir. Olha para o mapa, que as esquinas não se veem.', 'Hoje de manhã não encontrava o escritório. Estava dentro dele. Cuidado com o nevoeiro junto ao rio.'],
+      works: ['Hoje há obras em algumas ruas. No teu mapa, sinal amarelo quer dizer fechada. Dá a volta e deixa as barreiras em paz.', 'Obras outra vez. Na semana passada enterraram um cano, e hoje querem saber onde. O mapa mostra as ruas fechadas.', 'Mais buracos nas ruas. A Câmara chama-lhe progresso. O progresso fechou umas ruas, por isso olha para o mapa.'],
+    },
+    broke: {
+      city: ['Ligaram agora da câmara. Eles contam os candeeiros, sabias? Um por um.', 'Caiu alguma coisa, ouvi daqui. A câmara manda a conta e eu passo-ta.', 'As ruas são para andar. A mobília fica no sítio.'],
+      cafe: ['Ligaram agora de um café. Perguntaram se o carro também queria um galão.', 'Uma mesa serve para pousar o café. Não serve para pousar o carro.', 'Andam cadeiras a voar pelas ruas, diz a rádio. Espero que seja do vento.'],
+      works: ['Ligaram-me agora das obras. A barreira estava lá por uma razão. A razão é um buraco.', '«Fechada» quer dizer fechada. Não quer dizer «fechada para os outros».', 'Querem uma barreira nova, e que sejas tu a pagar. Eu disse que a outra já era muito velha.'],
+    },
     daring: ['Um cliente diz que tu voas. Eu disse que era do vento. Mas pagou mais, por isso que seja do vento.', 'Deram-te gorjeta por fazeres uma curva de lado? No meu tempo davam gorjeta por chegar.', 'Não quero saber como ganhaste essa gorjeta. O gato quer. O gato quer todos os pormenores.'],
     special: {
       francesinha: {

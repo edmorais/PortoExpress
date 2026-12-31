@@ -1,4 +1,4 @@
-import { MAKES, type Make } from '../city/breakable.ts';
+import { MAKES, OWNERS, ownerOf, type Make, type Owner } from '../city/breakable.ts';
 import type { Place, Plan } from '../city/roads.ts';
 import { doneOf, requestOf, type Request } from './boss.ts';
 import type { Move, MoveKind } from './daring.ts';
@@ -41,7 +41,7 @@ export const RULES = {
   /** Knocks softer than this do nothing, in m/s. Harder ones cost this much of the package for every m/s. */
   softest: 2.5, damage: 0.024,
   /** What the city and the cafés want for the things that were knocked over, and for all of them together at most. They never take more than this share of the money. */
-  bill: { lamp: 1, sign: 0.5, table: 0.5, chair: 0, parasol: 0.5, cart: 3 } satisfies Record<Make, number>, billMost: 10, billShare: 0.25,
+  bill: { lamp: 1, sign: 0.5, table: 0.5, chair: 0, parasol: 0.5, cart: 3, barrier: 1, cone: 0 } satisfies Record<Make, number>, billMost: 10, billShare: 0.25,
   /** After the shift, the last packages may be at most this late. */
   overtime: 60,
   landmarks: 0.25,
@@ -72,7 +72,7 @@ export interface Job {
 }
 /** gift: a present from a regular customer. daring: the tip for daring driving. */
 export interface Result { job: Job; ruined: boolean; pay: number; tip: number; gift: number; daring: number }
-export type ShiftEvent = { type: 'collected'; jobs: Job[] } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late'; job: Job } | { type: 'overtime'; packages: number } | { type: 'lastMinute' | 'over' } | { type: 'request'; bonus: number } | { type: 'knock'; loss: number } | { type: 'tipLost'; lost: number } | ({ type: 'special'; job: Job } & Happening) | { type: 'broke'; make: Make; cost: number; first: boolean; cafe: boolean };
+export type ShiftEvent = { type: 'collected'; jobs: Job[] } | { type: 'delivered' | 'ruined'; result: Result } | { type: 'late'; job: Job } | { type: 'overtime'; packages: number } | { type: 'lastMinute' | 'over' } | { type: 'request'; bonus: number } | { type: 'knock'; loss: number } | { type: 'tipLost'; lost: number } | ({ type: 'special'; job: Job } & Happening) | { type: 'broke'; make: Make; cost: number; first: boolean; owner: Owner };
 /** The quickest order for some stops, and when one arrives at each. metres: how far each is from the start. */
 interface Tour { order: number[]; arrive: number[]; seconds: number; metres: number[] }
 
@@ -134,7 +134,7 @@ export class Shift {
   readonly special: SpecialId[] = [];
   readonly events: ShiftEvent[] = [];
   /** How many things of each kind were knocked over. */
-  readonly broken: Record<Make, number> = { lamp: 0, sign: 0, table: 0, chair: 0, parasol: 0, cart: 0 };
+  readonly broken: Record<Make, number> = { lamp: 0, sign: 0, table: 0, chair: 0, parasol: 0, cart: 0, barrier: 0, cone: 0 };
   /** What that costs at the end of the shift. */
   bill = 0;
   /** The tip for daring driving since the last delivery. The next customer pays it, if nothing is hit before. */
@@ -250,13 +250,13 @@ export class Shift {
     for (const job of broken) this.finish(job, true);
   }
 
-  /** Something in the street was knocked over. Chairs come with their table. first: of the city's things on this day, or of what belongs to cafés and carts. */
+  /** Something in the street was knocked over. Chairs come with their table, and cones with the barriers. first: on this day, of the things that belong to the same people. */
   broke(make: Make) {
     if (this.phase === 'over') return;
     this.loseTip();
     this.broken[make]++;
-    const { lamp, sign, table, parasol, cart } = this.broken, cafe = make !== 'lamp' && make !== 'sign', cost = RULES.bill[make];
-    if (cost) this.events.push({ type: 'broke', make, cost, first: (cafe ? table + parasol + cart : lamp + sign) === 1, cafe });
+    const cost = RULES.bill[make], owner = ownerOf(make);
+    if (cost) this.events.push({ type: 'broke', make, cost, first: OWNERS[owner].reduce((sum, m) => sum + (RULES.bill[m] ? this.broken[m] : 0), 0) === 1, owner });
   }
 
   /** One route every tenth of a second, or more often when there are many to work out. */

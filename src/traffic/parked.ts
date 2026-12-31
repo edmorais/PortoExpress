@@ -50,8 +50,9 @@ export class Parked {
     this.inside = inside.map(([x, y, z, yaw], i) => { const kind = MIX[Math.floor(chance(i, 1, 2) * 8)], { long, wide } = KINDS[kind]; return { x, y, z, yaw, vx: 0, vz: 0, long, wide, kind, paint: Math.floor(chance(i, 3, 4) * PAINTS), slope: 0 }; });
   }
 
-  /** The cars along one piece of road. */
+  /** The cars along one piece of road. Nobody parks where the street is closed. */
   street(e: number): ParkedCar[] {
+    if (this.lanes.roads.closed.has(e)) return [];
     const known = this.streets.get(e);
     if (known) return known;
     const { lanes } = this, r = lanes.roads, n = r.nodes, rows = lanes.rows(e), out: ParkedCar[] = [], a = r.edges[e * 2], b = r.edges[e * 2 + 1], x = n[a * 3], z = n[a * 3 + 1], long = lanes.length(e * 2);
@@ -122,6 +123,9 @@ export class Parked {
     }
     return true;
   }
+
+  /** Other streets are closed now. */
+  forget() { this.at.x = Infinity; }
 
   /** Finds the cars around the player again, once they have moved on a little. */
   update(x: number, z: number, tiles: number, y = -Infinity) {

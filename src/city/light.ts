@@ -5,8 +5,9 @@
  * surface faces the sun, from bottom to top how much it faces the sky. Shadows count as facing away from the sun, so
  * their edges get the same bands. An hour of the day is only numbers (see day.ts): they change this picture and a few colours.
  */
-import { BackSide, Color, DataTexture, HalfFloatType, LinearFilter, Mesh, RGBAFormat, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { BackSide, Color, DataTexture, HalfFloatType, LinearFilter, Mesh, RGBAFormat, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { sunAt, type Day, type RGB } from './day.ts';
+import { FOG, fogAt } from './weather.ts';
 
 const step = (a: number, b: number, v: number) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 /** From 0 to 1: how a surface is lit that faces the sun this much (-1 to 1). */
@@ -29,10 +30,14 @@ export const light = {
   inked: { value: 0 },
   /** The sky as rivers and the sea show it. */
   mirror: { value: new Color() },
+  /** Fog that lies low: how thick it is where the camera is, for every metre, and how fast it thins out with height. */
+  mist: { value: new Vector2(0, 1 / FOG.high) },
+  /** How wet the streets are, 0 to 1, and seconds for the drops that fall on them. */
+  wet: { value: 0 }, moment: { value: 0 },
 };
 const sky = {
   low: { value: new Color() }, high: { value: new Color() }, glow: { value: new Color() }, disc: { value: new Color() }, clouds: { value: new Color() },
-  sun: { value: new Vector3() }, shine: { value: 1 }, stars: { value: 0 }, grainMap: { value: null as Texture | null },
+  sun: { value: new Vector3() }, shine: { value: 1 }, stars: { value: 0 }, cover: { value: 0 }, grainMap: { value: null as Texture | null }, mist: light.mist,
 };
 /** Where the light comes from. The sun in the sky can stand a little lower, see day.ts. */
 export const sunward = new Vector3(0, 1, 0);
@@ -77,8 +82,14 @@ export function setLight(day: Day, reach: number) {
   shown(sky.low.value, day.low); shown(sky.high.value, day.high); shown(sky.glow.value, day.glow); shown(sky.disc.value, day.face); shown(sky.clouds.value, day.clouds);
   sky.shine.value = day.shine;
   sky.stars.value = day.stars;
+  sky.cover.value = day.cover;
+  light.wet.value = day.wet;
+  mist = day.mist;
   turnNight(day.lamps > 0 || day.windows > 0 || day.dark > 0);
 }
+let mist = 0;
+/** Fog around the camera, which is this high. inside: how far it is in a tunnel, where there is little. Returns how thick it is for every metre. */
+export function lookThroughFog(y: number, inside: number): number { return (light.mist.value.x = mist * fogAt(y) * (1 - 0.8 * inside)); }
 /** By day, the shaders leave out everything that lamps and windows need, which makes them quicker. */
 function turnNight(on: boolean) {
   if (night === on) return;
@@ -91,6 +102,7 @@ export function rehearse(draw: () => void) { const now = night; turnNight(!now);
 const DECLARE = /* glsl */ `#include <shadowmap_pars_fragment>
 uniform sampler2D bands;
 uniform vec3 haze, hazeReach;
+uniform vec2 mist;
 uniform float inked;
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && !defined(NO_SHADOW)
 /** Share of the sunlight that gets to a point. The usual pattern changes from pixel to pixel, which frays clear edges. */
@@ -167,7 +179,12 @@ export function cartoon(material: Material, reach = 'vec2(1.0)', shadows = true,
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = sqrt(gl_FragColor.rgb);')
       .replace('#include <fog_fragment>', /* glsl */ `
   float away = clamp((vFogDepth - hazeReach.x) * hazeReach.y, 0.0, 1.0);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, away * (2.0 - away) * hazeReach.z);${ground ? LEVEL : ''}`);
+  away *= (2.0 - away) * hazeReach.z;
+  if (mist.x > 0.0) { // all the fog between here and the camera, which is thinner the higher it is
+    float rise = -dot(vViewPosition, hemisphereLights[0].direction) * mist.y;
+    away = max(away, 1.0 - exp(-mist.x * length(vViewPosition) * (abs(rise) < 0.01 ? 1.0 : (1.0 - exp(-rise)) / rise)));
+  }
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, away);${ground ? LEVEL : ''}`);
   };
   material.customProgramCacheKey = () => `cartoon ${night} ${ground} ${margin} ${reach} ${own?.call(material) ?? name}`;
   dressed.push(material);
@@ -181,7 +198,7 @@ export function cartoonSky(options: object, grainMap: Texture) {
   const mesh = new Mesh(new SphereGeometry(1000, 24, 12), new ShaderMaterial({
     side: BackSide, fog: false, ...options, uniforms: sky,
     vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
-    fragmentShader: /* glsl */ `varying vec3 d; uniform vec3 low, high, glow, disc, clouds, sun; uniform float shine, stars; uniform sampler2D grainMap;
+    fragmentShader: /* glsl */ `varying vec3 d; uniform vec3 low, high, glow, disc, clouds, sun; uniform float shine, stars, cover; uniform vec2 mist; uniform sampler2D grainMap;
     void main() {
       vec3 n = normalize(d);
       float up = max(n.y, 0.0), near = dot(n, sun);
@@ -197,7 +214,10 @@ export function cartoonSky(options: object, grainMap: Texture) {
       c = mix(c, disc, smoothstep(0.99885, 0.99905, near) * shine);
       vec2 p = n.xz / (n.y + 0.16);
       float v = texture2D(grainMap, p * vec2(0.022, 0.034) + vec2(0.62, 0.13)).r * 0.7 + texture2D(grainMap, p * vec2(0.06, 0.11)).r * 0.3;
-      c = mix(c, clouds, smoothstep(0.6, 0.612, v) * smoothstep(0.03, 0.16, n.y) * 0.85);
+      float edge = mix(0.6, 0.47, cover); // on a rainy day they cover half the sky, with a second, darker layer
+      c = mix(c, clouds, smoothstep(edge, edge + 0.012, v) * smoothstep(0.03, 0.16, n.y) * mix(0.85, 0.5, cover));
+      c = mix(c, clouds, cover * smoothstep(0.58, 0.592, v) * smoothstep(0.03, 0.16, n.y) * 0.6);
+      if (mist.x > 0.0) c = mix(c, low, 1.0 - exp(-mist.x / (mist.y * max(n.y, 0.004))));
       gl_FragColor = vec4(c, 1.0);
     }`,
   }));

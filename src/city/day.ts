@@ -88,6 +88,8 @@ export interface Day {
   haze: RGB;
   stars: number; lamps: number; windows: number; dark: number;
   people: number; cars: number;
+  /** The weather, see weather.ts: wet streets and a covered sky, from 0 to 1, and how thick fog is at the height of the river. */
+  wet: number; cover: number; mist: number;
   /** How much of each time of day there is. Together 1. */
   mix: Record<Time, number>;
 }
@@ -119,7 +121,7 @@ export function dayAt(hour: number): Day {
     low: between(a.low, b.low, k), high: between(a.high, b.high, k), glow: between(a.glow, b.glow, k), face: between(a.disc, b.disc, k), clouds: between(a.clouds, b.clouds, k),
     haze: between(a.haze, b.haze, k),
     stars: along(STARS, h), lamps: along(LAMPS, h), windows: along(WINDOWS, h), dark: along(DARK, h),
-    people: along(PEOPLE, h), cars: along(CARS, h),
+    people: along(PEOPLE, h), cars: along(CARS, h), wet: 0, cover: 0, mist: 0,
     mix: Object.fromEntries(TIMES.map((t) => [t, along(MIX[t], h)])) as Record<Time, number>,
   };
 }

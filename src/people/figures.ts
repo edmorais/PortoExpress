@@ -2,18 +2,22 @@
  * Draws all people at once. Everybody is the same body of a few triangles; the graphics card gives each one a size, clothes
  * and hair from one number, and moves the arms and legs.
  */
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, RGBADepthPacking, ShaderMaterial, type PerspectiveCamera, type Scene, type WebGLProgramParametersWithUniforms } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, RGBADepthPacking, ShaderMaterial, Vector3, type PerspectiveCamera, type Scene, type WebGLProgramParametersWithUniforms } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cartoon, vivid } from '../city/light.ts';
 import { ANKLE, HIP, KNEE, pose, seated } from './gait.ts';
-import { BOTTOMS, dress, HAIRS, SKINS, TOPS } from './looks.ts';
+import { BOTTOMS, dress, HAIRS, SKINS, TOPS, umbrella, VEST_COLOUR } from './looks.ts';
 import { FADE, type Person } from './people.ts';
 
 const MOST = 340;
 /** Numbers for each person: place and size, body, pose, four colours, the two legs, and how high they jump. */
 const EACH = 33;
 /** What a triangle belongs to. */
-const SKIN = 0, TOP = 1, BOTTOM = 2, SHOES = 3, HAIR = 4, LONG_HAIR = 5, SKIRT = 6, BAG = 7, HAT = 8, PACK = 9;
+const SKIN = 0, TOP = 1, BOTTOM = 2, SHOES = 3, HAIR = 4, LONG_HAIR = 5, SKIRT = 6, BAG = 7, HAT = 8, PACK = 9, CLOTH = 10, STICK = 11;
+const UMBRELLAS = ['#26262e', '#c8372f', '#26262e', '#2f6fae', '#e6b23a', '#3b3f55', '#2f8a6b', '#8d3f77'];
+const SHADES = `const vec3 cloths[${UMBRELLAS.length}] = vec3[](${UMBRELLAS.map((c) => `vec3(${vivid(new Color(c)).toArray().map((v) => v.toFixed(4))})`)});`;
+/** After the bits for the parts and the umbrella: the hat is a helmet. */
+const HELMET = 512;
 /** Which way it swings: arms and legs, left and right. */
 const STILL = 0, LEG_L = 1, LEG_R = 2, ARM_L = 3, ARM_R = 4;
 
@@ -48,15 +52,26 @@ function body(): BufferGeometry {
     part(block(0.27, 0.09, 0.29, 0.16, 1.33, 1.66, 0, 0.11), LONG_HAIR),
     part(new CylinderGeometry(0.17, 0.33, 0.5, 7).translate(0, 0.62, 0), SKIRT),
     part(block(0.1, 0.26, 0.09, 0.22, 0.6, 0.84, 0.33), BAG, ARM_R), part(new CylinderGeometry(0.24, 0.25, 0.03, 9).translate(0, 1.73, 0), HAT), part(new CylinderGeometry(0.13, 0.165, 0.12, 9).translate(0, 1.79, 0), HAT),
-    part(block(0.27, 0.15, 0.24, 0.12, 0.98, 1.36, 0, 0.19), PACK)]);
+    part(block(0.27, 0.15, 0.24, 0.12, 0.98, 1.36, 0, 0.19), PACK), ...umbrellas()]);
   g.computeVertexNormals();
   return g;
+}
+
+/** An umbrella: where the right hand holds it, and its middle. Eight flat cloths, seen from above and from below. */
+const GRIP = new Vector3(0.255, 0.94, -0.4), OVER = new Vector3(0.05, 2.05, -0.04), HOLD = 0.85;
+function umbrellas(): BufferGeometry[] {
+  const top = new ConeGeometry(0.6, 0.24, 8, 1, true), under = top.clone().scale(0.98, 0.8, 0.98).toNonIndexed(), p = under.getAttribute('position'), q = p.clone();
+  for (let i = 0; i < p.count; i += 3) for (const [a, b] of [[1, 2], [2, 1]]) q.setXYZ(i + a, p.getX(i + b), p.getY(i + b), p.getZ(i + b));
+  under.setAttribute('position', q);
+  const along = OVER.clone().sub(GRIP), stick = new CylinderGeometry(0.014, 0.014, along.length() + 0.2, 5).translate(0, along.length() / 2, 0);
+  stick.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along.normalize())).translate(GRIP.x, GRIP.y, GRIP.z);
+  return [part(top.translate(OVER.x, OVER.y, OVER.z), CLOTH), part(under.translate(OVER.x, OVER.y - 0.02, OVER.z), CLOTH), part(stick, STICK)];
 }
 
 const MOVE = /* glsl */ `
   int what = int(part.x + 0.5), limb = int(part.y + 0.5), has = int(wear.w + 0.5);
   vec3 p = position;
-  float shown = what == ${LONG_HAIR} ? float(has & 1) : what == ${SKIRT} ? float((has >> 1) & 1) : what == ${BAG} ? float((has >> 2) & 1) : what == ${HAT} ? float((has >> 3) & 1) : what == ${PACK} ? float((has >> 4) & 1) : 1.0;
+  float shown = what == ${LONG_HAIR} ? float(has & 1) : what == ${SKIRT} ? float((has >> 1) & 1) : what == ${BAG} ? float((has >> 2) & ~(has >> 5) & 1) : what == ${HAT} ? float((has >> 3) & 1) : what == ${PACK} ? float((has >> 4) & 1) : what >= ${CLOTH} ? float((has >> 5) & 1) : 1.0;
   float turn = pose.x * 6.2832, quick = pose.y, fear = pose.z, lean = min(0.32, 0.03 * quick);
   bool leg = limb == ${LEG_L} || limb == ${LEG_R}, arm = limb == ${ARM_L} || limb == ${ARM_R};
   float sits = smoothstep(0.8, 1.4, min(legLeft.x, legRight.x)); // both thighs forward
@@ -70,8 +85,10 @@ const MOVE = /* glsl */ `
     float a = -hand * legRight.w + fear * (2.5 + 0.35 * sin(turn * 3.0 + hand));
     a += sits * (0.75 - 0.5 * pose.w * step(0.0, hand)); // hands on the table
     if (hand > 0.0) a += pose.w * (0.55 + 0.4 * sin(turn)); // talking with one hand
+    bool holds = hand > 0.0 && (has >> 5 & 1) == 1;
+    if (holds) a = ${HOLD};
     p.yz = swung(p.yz, 1.33, a);
-    if (fear > 0.0) p.x += hand * fear * max(0.0, p.y - 1.33) * 0.35;
+    if (fear > 0.0 && !holds) p.x += hand * fear * max(0.0, p.y - 1.33) * 0.35;
   }
   if (what == ${SKIRT}) { p.z *= 1.0 + 0.6 * abs(legLeft.x - legRight.x) * (0.87 - p.y); p.yz = swung(p.yz, ${HIP.toFixed(3)}, sits * 1.35); }
   p.y += legLeft.w;
@@ -93,9 +110,11 @@ export class Figures {
   private blobs: Mesh<InstancedBufferGeometry>;
   /** All in one list, because each list that changes costs time. */
   private data = new InstancedInterleavedBuffer(new Float32Array(MOST * EACH), EACH);
-  private colours = [SKINS, TOPS, BOTTOMS, HAIRS].map((l) => l.map((c) => vivid(new Color(c))));
+  private colours = [SKINS, [...TOPS, VEST_COLOUR], BOTTOMS, HAIRS].map((l) => l.map((c) => vivid(new Color(c))));
   private known = new Map<number, ReturnType<typeof dress>>();
   private count = 0;
+  /** Those who have an umbrella hold it up. Of two who walk together only one does. */
+  rain = false;
   private patch = { wide: { value: 0.75 }, dark: { value: 0.55 } };
 
   constructor(scene: Scene) {
@@ -109,8 +128,8 @@ export class Figures {
     const material = new MeshLambertMaterial({ flatShading: true });
     material.onBeforeCompile = (shader) => {
       shaped(shader);
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 skin, top, bottom, hair;\nuniform float dark;\nvarying vec3 vTint, vGlow;').replace('#include <project_vertex>', `
-  vTint = what == ${SKIN} ? skin : what == ${TOP} ? top : what == ${BOTTOM} ? ((has >> 1) & 1) == 1 ? skin : bottom : what == ${SKIRT} ? bottom : what == ${HAIR} || what == ${LONG_HAIR} ? hair : what == ${SHOES} ? vec3(0.035, 0.03, 0.035) : what == ${BAG} ? top.brg * 0.55 : what == ${PACK} ? bottom.grb * 0.8 + 0.04 : vec3(0.42, 0.35, 0.24);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 skin, top, bottom, hair;\n${SHADES}\nuniform float dark;\nvarying vec3 vTint, vGlow;`).replace('#include <project_vertex>', `
+  vTint = what == ${CLOTH} ? cloths[(has >> 6) & 7] : what == ${STICK} ? vec3(0.05) : what == ${SKIN} ? skin : what == ${TOP} ? top : what == ${BOTTOM} ? ((has >> 1) & 1) == 1 ? skin : bottom : what == ${SKIRT} ? bottom : what == ${HAIR} || what == ${LONG_HAIR} ? hair : what == ${SHOES} ? vec3(0.035, 0.03, 0.035) : what == ${BAG} ? top.brg * 0.55 : what == ${PACK} ? bottom.grb * 0.8 + 0.04 : (has & ${HELMET}) > 0 ? vec3(0.95, 0.62, 0.03) : vec3(0.42, 0.35, 0.24);
   vGlow = vTint * 0.1;
   #ifdef NIGHT
   vGlow = vTint * mix(0.1, 0.05, dark);
@@ -153,7 +172,7 @@ export class Figures {
       const v = p.speed, talks = p.chatting && v < 0.2, o = n++ * EACH;
       out[o + 32] = Math.min(1.7, 0.9 * Math.hypot(p.hx, p.hz)) * Math.sin(Math.PI * k);
       out[o] = p.x + p.hx * k; out[o + 1] = p.y + out[o + 32]; out[o + 2] = p.z + p.hz * k; out[o + 3] = size;
-      out[o + 4] = d.tall; out[o + 5] = d.wide; out[o + 6] = p.yaw; out[o + 7] = (d.long ? 1 : 0) + (d.skirt ? 2 : 0) + (d.bag ? 4 : 0) + (d.hat ? 8 : 0) + (d.pack ? 16 : 0);
+      out[o + 4] = d.tall; out[o + 5] = d.wide; out[o + 6] = p.yaw; out[o + 7] = (d.long ? 1 : 0) + (d.skirt ? 2 : 0) + (d.bag ? 4 : 0) + (d.hat ? 8 : 0) + (d.pack ? 16 : 0) + (d.helmet ? HELMET : 0) + (this.rain && !p.friend && umbrella(p.look) ? 32 + 64 * (p.look % UMBRELLAS.length) : 0);
       out[o + 8] = talks ? (performance.now() / 2600 + p.look * 0.37) % 1 : p.stride; out[o + 9] = v < 0.15 ? 0 : v; out[o + 10] = p.fear; out[o + 11] = talks ? 1 : 0;
       skins[d.skin].toArray(out, o + 12); tops[d.top].toArray(out, o + 15); bottoms[d.bottom].toArray(out, o + 18); hairs[d.hair].toArray(out, o + 21);
       pose(p.stride, p.going / d.wide, out, o + 24);

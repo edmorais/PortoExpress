@@ -71,13 +71,13 @@ export const en = {
   lastMinute: 'One minute left in the shift',
   overtime: 'Time is up. Deliver this last one!', overtimeSeveral: 'Time is up. Deliver what is still on board!',
   knock: (percent: string) => `Careful! Package −${percent}`,
-  broke: { lamp: 'Lamp post down', sign: 'Sign down', table: 'Table knocked over', chair: 'Chair knocked over', parasol: 'Parasol down', cart: 'Cart knocked over' },
+  broke: { lamp: 'Lamp post down', sign: 'Sign down', table: 'Table knocked over', chair: 'Chair knocked over', parasol: 'Parasol down', cart: 'Cart knocked over', barrier: 'Barrier down', cone: 'Cone knocked over' },
   // daring driving
   daring: 'Tip for daring', daringLost: (money: string) => `Tip gone: −${money}`,
   moves: { pass: (cm: string) => `Close one! ${cm} cm`, slide: (metres: string) => `Slide: ${metres} m`, jump: (metres: string) => `Jump: ${metres} m` },
   dared: { pass: many('close pass', 'close passes'), slide: many('slide', 'slides'), jump: many('jump', 'jumps') },
   bill: 'Bill for the damage',
-  broken: { lamp: many('lamp post', 'lamp posts'), sign: many('sign', 'signs'), table: many('table', 'tables'), chair: many('chair', 'chairs'), parasol: many('parasol', 'parasols'), cart: many('cart', 'carts') },
+  broken: { lamp: many('lamp post', 'lamp posts'), sign: many('sign', 'signs'), table: many('table', 'tables'), chair: many('chair', 'chairs'), parasol: many('parasol', 'parasols'), cart: many('cart', 'carts'), barrier: many('barrier', 'barriers'), cone: many('cone', 'cones') },
   // special packages: what they do on the way, their rules, what the bar shows, and how they arrive in poor condition
   happens: {
     cooling: () => 'The francesinha is getting cold!', waking: () => 'Don’t stop! The rooster is waking up', awake: () => 'The rooster is awake! Drive on!',
@@ -105,6 +105,8 @@ export const en = {
   // after the first day and after the second
   tomorrow: ['From tomorrow you carry two packages at once.', 'From tomorrow you carry up to three packages at once.'],
   startsAt: (where: string) => `Tomorrow you start ${where}.`,
+  forecast: { rain: 'Forecast: rain and slippery streets.', fog: 'Forecast: fog by the river and the sea.', works: 'Roadworks: some streets will be closed.' },
+  mapWorks: 'The yellow signs mark streets that are closed today.',
   reset: 'Start again from day 1', resetSure: 'This deletes your savings, cars, upgrades and customers. Press again to confirm',
   // the boss's request, and the regular customers
   request: 'Today’s request', requestDone: (bonus: string) => `done! +${bonus}`,

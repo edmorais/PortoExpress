@@ -13,7 +13,7 @@ import { TURN, type Body, type Vehicle, type Walker } from '../traffic/traffic.t
 import type { Tram } from '../traffic/trams.ts';
 import type { Bustle } from './bustle.ts';
 import { onward } from './gait.ts';
-import { dress, LOOKS } from './looks.ts';
+import { dress, LOOKS, umbrella, worker } from './looks.ts';
 import type { Link, Place, Walks } from './walks.ts';
 
 /** walk: along the pavement. wait: at the kerb. cross: over the street. stand: looking around or chatting. flee: out of the
@@ -51,6 +51,9 @@ const SOONER = 0.5, TABLE = 1.15;
 /** For those who have not walked anywhere yet. */
 const NOWHERE: Place = { edge: -1, side: 1, at: 0, x: 0, y: 0, z: 0, nx: 0, nz: 0, room: 0 };
 
+/** Where somebody works on the road, and which way they look. */
+export interface Post { x: number; y: number; z: number; yaw: number }
+
 export class Person implements Body, Walker {
   x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0;
   readonly long = SIZE; readonly wide = SIZE;
@@ -75,6 +78,8 @@ export class Person implements Body, Walker {
   chatting = false;
   /** Waits for the player with a package, and looks at the car. */
   waits = false;
+  /** Where they work, until something frightens them away. */
+  post: Post | null = null;
   /** Seconds since something was in the way, and since they got anywhere. */
   aside = 0; held = 0;
   /** The closest they have come to the next place. */
@@ -106,6 +111,9 @@ export class People {
   readonly atStripes: Person[] = [];
   /** Where somebody has just cried out. The sound takes them away. */
   readonly cries: { x: number; z: number; look: number }[] = [];
+  /** Where people work today. */
+  posts: readonly Post[] = [];
+  private crew = new Map<Post, Person>();
   /** Trams nearby. */
   trams: readonly Tram[] = [];
   /** How many at most, and how far away. */
@@ -118,6 +126,8 @@ export class People {
   /** How busy the parts of the city are, and the hour. */
   bustle?: Bustle;
   hour = 13;
+  /** In the rain nobody sits outside, and those without an umbrella hurry. */
+  rain = false;
   /** For the tests: how often the last resort was needed, and jumps into houses. */
   pushed = 0; dived = 0;
   readonly walks: Walks;
@@ -158,7 +168,7 @@ export class People {
       this.remove(i);
     }
     for (let i = 0; i < 4 && this.walkers < this.wanted; i++) this.add(car, seen);
-    if ((this.wait -= dt) <= 0) { this.wait = 0.25; this.invite(car, seen); }
+    if ((this.wait -= dt) <= 0) { this.wait = 0.25; this.invite(car, seen); this.employ(car, seen); }
     this.foresee(car);
     this.onRoad.length = this.atStripes.length = 0;
     for (const p of all) {
@@ -178,13 +188,27 @@ export class People {
     for (let i = 0; i < this.wanted * 6 && this.walkers < this.wanted; i++) this.add(car, (x, _, z) => Math.hypot(x - car.x, z - car.z) < 5);
     for (const s of this.cafes?.all ?? []) for (const q of s.seats) q.taken = false;
     this.invite(car, () => false, Infinity);
+    this.crew.clear();
+    this.employ(car, () => false);
+  }
+  /** Those who work on the roads around the player. */
+  private employ(car: Driver, seen: (x: number, y: number, z: number) => boolean) {
+    if (!this.most) return;
+    this.posts.forEach((post, i) => {
+      const { x, y, z, yaw } = post, d = Math.hypot(x - car.x, z - car.z), before = this.crew.get(post);
+      if (d > this.range || (before && this.all.includes(before)) || (d < this.range - FADE && seen(x, y, z))) return;
+      const p = this.meet(worker(i % 7), x, y, z);
+      if (!p) return;
+      Object.assign(p, { x, y, z, yaw, post });
+      this.crew.set(post, p);
+    });
   }
   private get walkers() { let n = 0; for (const p of this.all) if (!p.seat) n++; return n; }
 
   /** Brings guests to the tables and carts around the player, the closest first. looks: how many places it may look at in one go, which takes time. */
   private invite(car: Driver, seen: (x: number, y: number, z: number) => boolean, looks = 6) {
     const { all, random, range: reach } = this, most = Math.round(this.guests * (1 + SEATED * this.lively)), share = TABLES * Math.min(1, 0.3 + 0.7 * this.busy);
-    if (!this.cafes) return;
+    if (!this.cafes || this.rain) return;
     let here = all.length - this.walkers;
     const near = this.cafes.within(car.x, car.z, reach).map((s) => ({ s, d: Math.hypot(s.x - car.x, s.z - car.z) })).filter(({ s, d }) => d < reach && Math.abs(s.y - car.y) < 25).sort((a, b) => a.d - b.d);
     const open = near.map(({ s, d }) => {
@@ -292,17 +316,18 @@ export class People {
     if (this.all.some((o) => Math.hypot(o.x - from.x, o.z - from.z) < 1.5)) return;
     const way = random() < 0.5 ? -1 : 1, p = new Person(from, from, way, 0.1 + 0.85 * random(), 1.05 + 0.5 * random(), Math.floor(random() * LOOKS)), at = walks.spot(from, p.share, { x: 0, z: 0 });
     p.x = at.x; p.z = at.z; p.y = from.y; p.stride = random();
+    if (this.rain && !umbrella(p.look)) p.pace *= 1.4;
     this.onwards(p);
     if (p.link) p.state = 'wait';
     p.yaw = Math.atan2(-(p.to.x - p.x), -(p.to.z - p.z));
     this.all.push(p);
     const kind = random();
     if (kind < 0.3 && this.walkers < this.wanted) this.join(p, 1); // two who walk together
-    else if (kind < 0.42 && from.room > 0.4) { // a few who stand and talk
+    else if (kind < (this.rain ? 0.34 : 0.42) && from.room > 0.4) { // a few who stand and talk
       p.state = 'stand'; p.time = 25 + 70 * random(); p.chatting = true; p.share = Math.max(p.share, 0.6);
       p.yaw = Math.atan2(-from.nz, from.nx);
       for (let i = 1; i <= (random() < 0.3 ? 2 : 1); i++) this.join(p, i);
-    } else if (kind < 0.5) { p.state = 'stand'; p.time = 4 + 20 * random(); }
+    } else if (kind < 0.5 && !this.rain) { p.state = 'stand'; p.time = 4 + 20 * random(); }
   }
   /** Whether the pavement goes on for a while, so that nobody walks up and down a tiny piece. */
   private roomy(from: Place) {
@@ -598,7 +623,7 @@ export class People {
     } else if (p.state === 'walk' || p.state === 'cross' || p.state === 'home') {
       const t = this.next(p), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1, v = p.pace * (p.state === 'cross' ? 1.25 : 1);
       wx = (dx / d) * v; wz = (dz / d) * v;
-    } else if (p.waits && p.state === 'stand') { facing = Math.atan2(p.x - car.x, p.z - car.z); p.chatting = near < 22; }
+    } else if (p.waits && p.state === 'stand') { facing = p.post?.yaw ?? Math.atan2(p.x - car.x, p.z - car.z); p.chatting = !!p.post || near < 22; }
     else if (p.state === 'wait' && p.link) facing = Math.atan2(p.x - p.link.to.x, p.z - p.link.to.z);
     if ((wx || wz) && p.state !== 'flee' && this.trams.length && this.stops(p, wx, wz)) { wx = wz = 0; p.held = 0; }
     const straight = wx;

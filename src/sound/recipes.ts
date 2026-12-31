@@ -242,6 +242,35 @@ function river(): Sample {
     return level(round(n, (i) => 0.6 * soft(r[i]) + laps[i] * (0.5 * soft(r[i]) + 1.1 * wet(r[i]))), 0.15);
   }) };
 }
+/** Rain on streets and roofs: an even hiss, and drops that hit something close by. */
+function rain(): Sample {
+  const n = SLOW * 8;
+  return { rate: SLOW, channels: [0, 1].map((side) => {
+    const r = noise(n, 71 + side), random = seeded(73 + side), out = new Float32Array(n), body = filter('band', 1500, 0.4, SLOW), top = filter('high', 3200, 0.6, SLOW), low = filter('low', 420, 0.6, SLOW), gusts = waver(0.12, 1, 3, 4 + side);
+    for (let k = 0; k < 420; k++) {
+      const at = Math.floor(random() * n), hz = 700 + 2300 * random() ** 2, g = 0.1 + 0.55 * random() ** 4, long = Math.round(SLOW * 0.03);
+      for (let i = 0; i < long; i++) out[(at + i) % n] += g * (i / long < 0.03 ? i / long / 0.03 : 1) * Math.exp(-i / (SLOW * 0.005)) * Math.sin((TAU * hz * i) / SLOW);
+    }
+    const hiss = round(n, (i) => (0.8 * body(r[i]) + 0.2 * top(r[i]) + 0.8 * low(r[i])) * gusts(i / n));
+    return level(out.map((v, i) => hiss[i] + v), 0.15);
+  }) };
+}
+/** The horn at the mouth of the river, from far away: long and low, with a grunt at the end. */
+function foghorn(): Float32Array {
+  const long = 3.1, n = Math.round(SLOW * 4.6), out = new Float32Array(n), far = filter('low', 620, 0.7, SLOW), chest = filter('band', 300, 1.1, SLOW);
+  for (let i = 0, p = 0; i < n; i++) {
+    const t = i / SLOW, end = Math.max(0, t - long), loud = Math.min(1, t / 0.28) * (end ? Math.exp(-end / 0.34) : 1), hz = 116 * (1 - 0.03 * Math.exp(-t / 0.12)) * (t > long - 0.35 ? 0.84 : 1);
+    p += (TAU * hz) / SLOW;
+    let v = 0;
+    for (let k = 1; k < 9; k++) v += Math.sin(p * k + k * k * 0.5) / k ** 0.75;
+    v = Math.tanh(0.8 * v) * loud;
+    out[i] = far(v) + 0.7 * chest(v);
+  }
+  // it comes back from the other side
+  const back = Math.round(SLOW * 0.42);
+  for (let i = n - 1; i >= back; i--) out[i] += 0.3 * out[i - back];
+  return fade(peak(out, 0.8), 0.3, SLOW);
+}
 /** A city that never stops: far-away streets, all at once. */
 function city(): Sample {
   return { rate: SLOW, channels: [0, 1].map((side) => {
@@ -388,7 +417,7 @@ export const RECIPES = {
   wind: () => mono(hum(3.5, 4, 0.2, [filter('high', 350, 0.6), filter('low', 1500, 0.6)], waver(0.22, 1, 3, 5))),
   thud: () => mono(thud()), bump: () => mono(crunch(0.3, 121)), crash: () => mono(crunch(1, 122)), clang: () => mono(clang()), clatter: () => mono(clatter()),
   horn: () => mono(horn(405, 508)), hornHigh: () => mono(horn(468, 556)), hornLow: () => mono(horn(318, 392)),
-  sea, river, city, crickets,
+  sea, river, city, crickets, rain, foghorn: () => ({ rate: SLOW, channels: [foghorn()] }),
   gull0: () => mono(gull(1)), gull1: () => mono(gull(2)), gull2: () => mono(gull(6)),
   bird0: () => mono(bird(2)), bird1: () => mono(bird(3)), bird2: () => mono(bird(4)), bird3: () => mono(bird(7)),
   wings0: () => mono(wings(1)), wings1: () => mono(wings(2)), coo0: () => mono(coo(1)), coo1: () => mono(coo(4)),

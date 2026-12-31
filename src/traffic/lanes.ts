@@ -27,9 +27,11 @@ export class Lanes {
   readonly junction: Int32Array;
   private limit: Limit;
   private walls: WallMap;
-  /** Free metres to the left and right of the middle of a road, up to a little more than the asphalt. */
+  /** Which runs are open when no street is closed. */
+  private always: Uint8Array;
   /** Where buses stop: metres from the beginning of a run. */
   readonly stops = new Map<number, number[]>();
+  /** Free metres to the left and right of the middle of a road, up to a little more than the asphalt. */
   private rooms = new Map<number, [number, number]>();
   private kerbs = new Map<number, [number, number]>();
   private minor = new Map<number, boolean>();
@@ -37,7 +39,17 @@ export class Lanes {
   constructor(roads: Roads, limit: Limit, walls: WallMap) {
     this.roads = roads; this.limit = limit; this.walls = walls;
     this.open = this.lead();
+    this.always = this.open.slice();
     this.junction = this.group();
+  }
+
+  /** Closes these pieces of road to all traffic, and opens those that were closed before. */
+  close(edges: Iterable<number>) {
+    const { roads: { closed }, open, always } = this;
+    for (const e of closed) for (const d of [e * 2, e * 2 + 1]) open[d] = always[d];
+    closed.clear();
+    for (const e of edges) { closed.add(e); open[e * 2] = open[e * 2 + 1] = 0; }
+    this.minor.clear();
   }
 
   from(run: number) { return this.roads.edges[run]; }

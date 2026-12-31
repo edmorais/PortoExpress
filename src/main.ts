@@ -10,7 +10,10 @@ import { Ground } from './city/ground.ts';
 import { keepFlatFast } from './city/facades.ts';
 import { FILL_GAPS, farLandMaterial, grainMap, setLowDetail, smoothFences } from './city/materials.ts';
 import { dayAt, HOUR, onClock, pace, readHour, TIMES, WORK, workingHour, type Time } from './city/day.ts';
-import { cartoonSky, lampsLit, light, moveSun, rehearse, setLight, sunward, turnLight } from './city/light.ts';
+import { cartoonSky, lampsLit, light, lookThroughFog, moveSun, rehearse, setLight, sunward, turnLight } from './city/light.ts';
+import { Rain } from './city/rain.ts';
+import { fogAt, inWeather, WET } from './city/weather.ts';
+import { kindOf, readKind, type DayKind } from './game/days.ts';
 import type { Make } from './city/breakable.ts';
 import { Debris } from './city/debris.ts';
 import { Lamps } from './city/lamps.ts';
@@ -46,7 +49,9 @@ import { Crossings } from './city/crossings.ts';
 import { Signs } from './city/signs.ts';
 import { Wrecks } from './city/wrecks.ts';
 import { Cafes, type CafeData } from './city/cafes.ts';
-import { Furniture } from './city/furniture.ts';
+import { cafeKit, Furniture } from './city/furniture.ts';
+import { Roadworks } from './city/roadworks.ts';
+import { worksKit } from './city/worksKit.ts';
 import { Birds } from './birds/flocks.ts';
 import { Plumage } from './birds/plumage.ts';
 import { Cars, HIDDEN, PANTOGRAPH, POLE, ROOFS } from './traffic/cars.ts';
@@ -83,8 +88,8 @@ function remember(key: string, value: string) { try { localStorage.setItem(key, 
 
 const params = new URLSearchParams(location.search);
 let progress = readProgress(recall('progress'), recall('best'));
-/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1, ?car=city, hatch, estate, van or bigVan, ?colour=blue and ?regulars=4 or graca2,bia5 try things out. Nothing is saved then. */
-const trial = ['day', 'savings', 'upgrades', 'regulars', 'car', 'colour'].some((key) => params.has(key));
+/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1, ?car=city, hatch, estate, van or bigVan, ?colour=blue, ?today=rain, fog, works or fair, and ?regulars=4 or graca2,bia5 try things out. Nothing is saved then. */
+const trial = ['day', 'today', 'savings', 'upgrades', 'regulars', 'car', 'colour'].some((key) => params.has(key));
 if (trial) {
   const number = (key: string, otherwise: number) => (params.has(key) ? Math.max(0, Number(params.get(key)) || 0) : otherwise);
   progress = { ...progress, days: Math.max(1, Math.floor(number('day', progress.days + 1))) - 1, savings: number('savings', progress.savings), regulars: params.has('regulars') ? readFriends(params.get('regulars')!) : progress.regulars };
@@ -95,6 +100,8 @@ if (trial) {
   if (colour) progress = paint(progress, progress.vehicle, colour);
 }
 const day = () => progress.days + 1;
+/** What is different about the next day of work. ?today= makes every day like that, and driving around too. */
+const wished = readKind(params.get('today')), kindToday = () => wished ?? kindOf(day());
 let fittings = fit(inside(progress, progress.vehicle), progress.vehicle);
 function keep(p: Progress) {
   progress = p;
@@ -192,43 +199,61 @@ async function start() {
   /** Everything on the road that moves by itself, and what it belongs to. */
   function* moving() { for (const c of traffic.cars) yield [c, c] as const; for (const t of trams.near) for (const p of t.parts) if (!p.hidden) yield [p, t] as const; }
   const lamps = new Lamps(scene, roads, terrain, city.walls, manifest.classes), signPosts = new SignPosts(signData), signs = new Signs(scene, signPosts), lampPosts = city.walls.posts!;
-  const cafes = new Cafes(cafeData), furniture = new Furniture(scene, cafes);
-  city.walls.posts = (x, z, reach, visit) => { lampPosts(x, z, reach, visit); signPosts.near(x, z, reach, visit); cafes.near(x, z, reach, visit); };
+  const cafes = new Cafes(cafeData), furniture = new Furniture(scene, cafeKit(cafes));
+  const crossings = new Crossings(crossingData), depots = DEPOTS.map((d) => position(d, manifest.origin));
+  const works = new Roadworks(lanes, limit, (x, z) => terrain.at(x, z), [...depots, ...streets.landmarks, ...streets.regulars], crossings), site = new Furniture(scene, worksKit(works));
+  city.walls.posts = (x, z, reach, visit) => { lampPosts(x, z, reach, visit); signPosts.near(x, z, reach, visit); cafes.near(x, z, reach, visit); works.near(x, z, reach, visit); };
   const wrecks = new Wrecks(surfaces, city.walls, Math.random), debris = new Debris(scene, lamps, signs), smashed: Make[] = [];
   const crowds = sights(manifest.origin);
   const zones = new Zones(walkData, terrain), birds = new Birds({ roads, walls: city.walls, water, limit, zones, surface: surfaces, classes: manifest.classes }, params.has('seed') ? seeded(Number(params.get('seed')) + 2) : Math.random), plumage = new Plumage(scene);
-  const crossings = new Crossings(crossingData);
   const people = new People(new Walks(lanes, surfaces, city.walls, water, limit, zones, crossings, cafes), surfaces, city.walls, crowds, params.has('seed') ? seeded(Number(params.get('seed')) + 1) : Math.random, cafes), figures = new Figures(scene);
   people.bustle = new Bustle(bustleData);
   traffic.people = people.onRoad;
   traffic.walkers = people.atStripes; traffic.crossings = crossings;
   people.trams = trams.near;
-  const parked = new Parked(lanes, surfaces, city.walls, limit, DEPOTS.map((d) => position(d, manifest.origin)), crossings, manifest.carPark?.places);
+  const parked = new Parked(lanes, surfaces, city.walls, limit, depots, crossings, manifest.carPark?.places);
   // the churches that ring, each with a bell of its own
   speaker.place(([['se', 0.84], ['clerigos', 1.12], ['marques', 1], ['camara', 1.26]] as const).map(([id, pitch]) => ({ ...position(LANDMARKS.find((l) => l.id === id)!, manifest.origin), pitch })));
   const ambience = new Ambience(roads, water, (x, z, reach) => city.trees(x, z, reach));
   /** What there is to hear since the last frame. */
-  const heard: Moment = { ear: { x: 0, z: 0, rx: 1, rz: 0, inside: false }, car, throttle: 0, brake: 0, handbrake: false, horn: false, impact: 0, struck: 'wall', touching: false, broke: [], others: traffic.cars, trams: trams.near, rings: trams.rings, people: people.all, cries: [], birds: birds.sounds, around: ambience.now, mix: dayAt(hour).mix };
+  const heard: Moment = { ear: { x: 0, z: 0, rx: 1, rz: 0, inside: false }, car, throttle: 0, brake: 0, handbrake: false, horn: false, impact: 0, struck: 'wall', touching: false, broke: [], others: traffic.cars, trams: trams.near, rings: trams.rings, people: people.all, cries: [], birds: birds.sounds, around: ambience.now, rain: 0, fog: 0, mix: dayAt(hour).mix };
   function listen(): Moment {
     const e = camera.matrixWorld.elements, c = input.controls;
     Object.assign(heard.ear, { x: camera.position.x, z: camera.position.z, rx: e[0], rz: e[2], inside: rig.view === 'bonnet' });
     ambience.update(car.x, car.z, car.y);
-    return Object.assign(heard, { throttle: c.throttle, brake: c.brake, handbrake: c.handbrake, horn: input.horn, cries: people.cries.map(({ x, z, look }) => { const who = dress(look); return { x, z, high: who.woman || who.child, pitch: who.child ? 1.22 : who.old ? 0.94 : 1 }; }) });
+    return Object.assign(heard, { rain: kind === 'rain' ? 1 : 0, fog: kind === 'fog' ? fogAt(car.y) : 0, throttle: c.throttle, brake: c.brake, handbrake: c.handbrake, horn: input.horn, cries: people.cries.map(({ x, z, look }) => { const who = dress(look); return { x, z, high: who.woman || who.child, pitch: who.child ? 1.22 : who.old ? 0.94 : 1 }; }) });
   }
-  let lightHour = -1, shadowHour = -1;
+  /** Rain, fog, or roadworks today. */
+  let kind: DayKind = 'fair';
+  const rain = new Rain(scene);
+  /** The hour and the height that the light is made for. */
+  let lightHour = -1, lightHeight = 0, shadowHour = -1;
   /** Changes the hour, and with it the light, the lamps, the sounds, and how many people and cars are out. */
   function setHour(h: number, now = false) {
     hour = onClock(h);
     moveSun(hour);
-    if (!now && Math.abs(hour - lightHour) < 0.01) return; // the colours change too slowly to see that
-    const day = dayAt(hour);
+    if (!now && Math.abs(hour - lightHour) < 0.01 && !(kind === 'fog' && Math.abs(car.y - lightHeight) > 1.5)) return; // the colours change too slowly to see that
+    const day = inWeather(dayAt(hour), kind, car.y);
     setLight(day, city.viewDistance);
     lamps.on = lampsLit();
     people.busy = day.people; people.hour = hour;
-    birds.awake = 1 - day.mix.night;
+    birds.awake = (1 - day.mix.night) * (kind === 'rain' ? 0.35 : 1);
     traffic.busy = day.cars;
     heard.mix = day.mix;
-    lightHour = hour;
+    lightHour = hour; lightHeight = car.y;
+  }
+  /** Changes the weather, or closes some streets around a place. The player has to travel somewhere after this. */
+  function setKind(to: DayKind, from: { x: number; z: number }) {
+    kind = to;
+    if (to === 'works') works.dig(day(), from, streets.stops); else works.end();
+    world.stops = works.sites.length ? streets.stops.filter((s) => !works.blocks(s)) : streets.stops;
+    map.digUp(works.sites);
+    people.posts = works.sites.flatMap((s) => s.posts);
+    site.refresh(); parked.forget();
+    people.rain = figures.rain = kind === 'rain';
+    rehearsed = false;
+    tune();
+    setHour(hour, true);
   }
   const setTime = (t: Time) => setHour(HOUR[t], true);
   setHour(hour, true);
@@ -245,6 +270,7 @@ async function start() {
   }
   /** Draws the city as it is now. */
   function render() {
+    ink.fog = lookThroughFog(camera.position.y, ambience.now.tunnel);
     city.look(camera);
     lamps.update(renderer, camera, [car, ...traffic.cars, ...trams.near.filter((t) => !t.parts[0].hidden).map((t) => t.parts[0])], city.shown);
     signs.update(camera.position.x, camera.position.z);
@@ -263,7 +289,7 @@ async function start() {
 
   /** Puts the car in the right lane of the nearest road, facing along it. */
   function toRoad(x: number, z: number, yaw = car.yaw) {
-    const p = roads.nearest(x, z, 60, true, car.y) ?? roads.nearest(x, z, 1500, true);
+    const p = roads.nearest(x, z, 60, true, car.y, true) ?? roads.nearest(x, z, 1500, true, undefined, true);
     if (!p) return;
     const ahead = Math.atan2(-p.dx, -p.dz), e = p.edge, back = roads.allows(e, roads.edges[e * 2]) && (roads.oneWay(e) || Math.cos(ahead - yaw) >= 0) ? 0 : 1;
     const run = e * 2 + back, right = lanes.offset(run, lanes.lanes(run) - 1) * (back ? -1 : 1);
@@ -330,8 +356,9 @@ async function start() {
       figures.setLowDetail(low);
       plumage.setLowDetail(low);
       lamps.setLowDetail(low);
+      rain.setLowDetail(low);
       signs.setLowDetail(low);
-      furniture.setLowDetail(low);
+      furniture.setLowDetail(low); site.setLowDetail(low);
       city.simpleTrees = low;
       setTreeReach(low ? LOW_REACH : FULL_REACH);
       // at low quality, building shadows are redrawn only when the car has moved on a little
@@ -374,7 +401,7 @@ async function start() {
   function drawMap() {
     if (fittings.gps) gps.update(0, car, target);
     map.large($<HTMLCanvasElement>('map-view'), car, goals(), gps.path);
-    $('map-hint').textContent = `${gps.path.length ? text().mapRoute : target ? text().mapHint : ''} ${choice() ? text().mapChoose[input.device] : ''}`;
+    $('map-hint').textContent = [gps.path.length ? text().mapRoute : target ? text().mapHint : '', works.sites.length ? text().mapWorks : '', choice() ? text().mapChoose[input.device] : ''].filter(Boolean).join(' ');
   }
   /** Where one can go now. */
   function goals(): Goal[] {
@@ -423,10 +450,11 @@ async function start() {
     if (stopped === null) setHour(WORK[0], true);
     sure = false;
     const from = depot();
+    setKind(kindToday(), position(from, manifest.origin));
     await toDepot(from);
     shift = new Shift(world, car, day(), fittings, progress.regulars, progress.specials);
     talking.hush();
-    talking.say(...goodMorning(shift, bought, from.id));
+    talking.say(...goodMorning(shift, bought, from.id, kind));
     bought = [];
     aim();
     notice(shift.jobs.length > 1 ? onBoard(shift.jobs) : text().first(text().items[shift.job.item.id]), false, 5);
@@ -469,6 +497,11 @@ async function start() {
     speaker.jingle('over');
   }
 
+  /** How the car goes: from what it is, what was bought, and the weather. */
+  function tune() {
+    const wet = kind === 'rain' ? WET : { grip: 1, braking: 1 };
+    Object.assign(car.tune, { power: fittings.power, topSpeed: fittings.topSpeed, grip: fittings.grip * wet.grip, braking: fittings.braking * wet.braking });
+  }
   /** Gets into the car or van that was chosen, and puts in what was bought. */
   function refit() {
     const vehicle = VEHICLES[progress.vehicle];
@@ -477,7 +510,7 @@ async function start() {
     [me.wide, me.long] = vehicle.body;
     if (model.id !== vehicle.id) model.change(vehicle.id);
     model.colour(COLOURS[colourOf(progress, vehicle.id)]);
-    Object.assign(car.tune, { power: fittings.power, topSpeed: fittings.topSpeed, grip: fittings.grip, braking: fittings.braking });
+    tune();
     model.fit(inside(progress, progress.vehicle));
     model.carry(0);
     if (!fittings.gps) gps.update(0, car, null);
@@ -562,6 +595,7 @@ async function start() {
     aim();
     trail.length = 0;
     if (stopped === null) setHour(EVENING, true);
+    setKind('fair', car);
     await travel(() => { car.place(PARKED.x, PARKED.z, PARKED.yaw, PARKED.high); Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw }); }, true);
     if (birds.gulls) for (const g of GULLS) birds.circle(g.x, car.y + g.high, g.z, g.round);
     $('title').classList.add('arriving');
@@ -598,6 +632,7 @@ async function start() {
       aim();
       if (!staged) { resume(); return; }
       if (stopped === null) setHour(10, true);
+      setKind(wished ?? 'fair', depots[0]);
       await toDepot(DEPOTS[0]);
     },
     language: () => {
@@ -658,7 +693,7 @@ async function start() {
     $('free').textContent = trail.includes('menu') ? t.keepDriving : t.freeDrive;
     $('how-done').textContent = $('how-done').dataset.do === 'back' ? t.back : t.letsGo;
     if ($('savings').textContent) $('savings').textContent = t.savings(money(progress.savings));
-    if (behind === 'garage') { showGarage(progress, look, depot().id); garage.show(look, colourOf(progress, look), inside(progress, look)); }
+    if (behind === 'garage') { showGarage(progress, look, depot().id, kindToday()); garage.show(look, colourOf(progress, look), inside(progress, look)); }
     talking.again();
   }
   words();
@@ -701,7 +736,9 @@ async function start() {
     figures.draw(people.all, camera, x, z, people.range);
     plumage.draw(birds, camera, x, z);
     debris.draw(dt, wrecks, camera);
-    furniture.draw(x, z, wrecks);
+    furniture.draw(x, z, wrecks); site.draw(x, z, wrecks);
+    light.moment.value = (light.moment.value + dt) % 3600;
+    rain.draw(dt, kind === 'rain' ? 1 - ambience.now.tunnel : 0, camera, car.vx, car.vz, renderer.domElement.height);
     // move the shadow area in whole texels, so shadow edges do not shimmer
     const texel = 180 / 2048, fx = x - Math.sin(yaw) * 45, fz = z - Math.cos(yaw) * 45;
     const redraw = !low || shadowTiles !== city.shown || Math.hypot(sun.target.position.x - fx, sun.target.position.z - fz) > 20;
@@ -794,6 +831,7 @@ async function start() {
         car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, surfaces);
         traffic.bump(car);
         for (const c of parked.cars) if (Math.abs(c.x - car.x) < 6 && Math.abs(c.z - car.z) < 6 && Math.abs(c.y - car.y) < 2) knock(car, c);
+        for (const s of works.sites) if (Math.hypot(s.x - car.x, s.z - car.z) < s.reach + 5) for (const o of s.solids) knock(car, o);
         for (const t of trams.near) for (const p of t.parts) if (Math.abs(p.x - car.x) < 9 && Math.abs(p.z - car.z) < 9) knock(car, p);
         for (const { thing, vx, vz, hard } of car.broke.splice(0)) {
           wrecks.add(thing, vx, vz);
@@ -816,6 +854,7 @@ async function start() {
       wrecks.step(dt, car.x, car.z, seen);
       parked.update(car.x, car.z, city.shown, car.y);
     } else log.stalls++;
+    if (kind === 'rain' || kind === 'fog') ambience.update(car.x, car.z, car.y); // no rain in tunnels, also when the sound is off
     passTime(dt);
     talking.update(dt);
 
@@ -873,12 +912,13 @@ async function start() {
     await travel(() => { car.place(...pilot!.start, pilot!.startYaw, roads.nearest(...pilot!.start, 20)?.y); rig.snap(car.yaw); });
   } else if (/^-?\d/.test(params.get('at') ?? '')) { // ?at=x,z,height above ground,degrees: a spot on the map, for checking
     const [x, z, y = 0, degrees = 0] = params.get('at')!.split(',').map(Number);
+    setKind(wished ?? 'fair', { x, z });
     await travel(() => { car.y = y + terrain.at(x, z); toRoad(x, z, (degrees * Math.PI) / 180); });
-  } else if (params.has('at')) await goTo(params.get('at')!);
+  } else if (params.has('at')) { setKind(wished ?? 'fair', depots[0]); await goTo(params.get('at')!); }
   else if (auto) await startShift();
   else await toTitle();
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, daring, birds, wrecks, cafes, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, daring, birds, wrecks, cafes, works, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity, setKind, get kind() { return kind; } } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

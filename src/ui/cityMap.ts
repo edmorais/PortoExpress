@@ -25,6 +25,8 @@ export class CityMap {
   private park?: { name: string; x: number; z: number; radius: number };
   private patch = document.createElement('canvas');
   private patchAt = { x: Infinity, z: 0, scale: 0 };
+  /** The middle of every street that is closed because of roadworks. */
+  private works: readonly { x: number; z: number }[] = [];
   /** Where the goals are on the large map, in pixels of the page. */
   private spots: { x: number; y: number; number: number }[] = [];
 
@@ -32,6 +34,9 @@ export class CityMap {
   constructor(roads: Roads, water: Water, streets: Streets, classes: string[], limit: Limit, park?: { name: string; x: number; z: number; radius: number }) {
     this.park = park; this.roads = roads; this.water = water; this.streets = streets; this.classes = classes; this.limit = limit;
   }
+
+  /** Other streets are closed now: see closed in roads.ts. */
+  digUp(works: readonly { x: number; z: number }[]) { this.works = works; this.patchAt.x = Infinity; }
 
   /** North up. scale is in pixels per metre. */
   private paint(c: CanvasRenderingContext2D, x0: number, z0: number, width: number, height: number, scale: number, pixel: number) {
@@ -69,6 +74,7 @@ export class CityMap {
     }
     c.globalAlpha = 1;
     this.trams(c, x0, z0, width, height, scale, pixel);
+    this.closed(c, x0, z0, scale, pixel);
     this.shade(c, x0, z0, width, height, scale, pixel);
   }
 
@@ -93,6 +99,26 @@ export class CityMap {
     c.globalAlpha = 0.35;
     c.stroke(below);
     c.globalAlpha = 1;
+  }
+
+  /** Stripes over the streets that are closed today. */
+  private closed(c: CanvasRenderingContext2D, x0: number, z0: number, scale: number, pixel: number) {
+    const { nodes, edges, closed } = this.roads, line = new Path2D();
+    if (!closed.size) return;
+    let last = -1;
+    for (const e of closed) { // one piece after the other, so that the stripes go on
+      const a = edges[e * 2], b = edges[e * 2 + 1], [from, to] = a === last || b !== last ? [a, b] : [b, a];
+      if (from !== last) line.moveTo((nodes[from * 3] - x0) * scale, (nodes[from * 3 + 1] - z0) * scale);
+      line.lineTo((nodes[to * 3] - x0) * scale, (nodes[to * 3 + 1] - z0) * scale);
+      last = to;
+    }
+    const wide = Math.max(3.4 * pixel, 7 * scale), stripe = 1.3 * wide;
+    c.lineCap = 'butt';
+    c.strokeStyle = '#fff'; c.lineWidth = wide + 1.4 * pixel; c.stroke(line);
+    c.setLineDash([stripe, stripe]);
+    c.strokeStyle = BARRIER; c.lineWidth = wide; c.stroke(line);
+    c.setLineDash([]);
+    c.lineCap = 'round';
   }
 
   /** Darkens what is closed to the player. */
@@ -135,6 +161,10 @@ export class CityMap {
     c.drawImage(patch, (this.patchAt.x - car.x - covers) * scale, (this.patchAt.z - car.z - covers) * scale);
     trace(c, route.map(([x, z]) => [(x - car.x) * scale, (z - car.z) * scale]), (4.5 * pixel) / zoom, pixel);
     c.setTransform(1, 0, 0, 1, size / 2, size / 2);
+    for (const w of this.works) {
+      const dx = (w.x - car.x) * scale * zoom, dz = (w.z - car.z) * scale * zoom, cos = Math.cos(car.yaw), sin = Math.sin(car.yaw);
+      if (Math.hypot(dx, dz) < size / 2 + 9 * pixel) warning(c, dx * cos - dz * sin, dx * sin + dz * cos, 6 * pixel, pixel);
+    }
     // north
     const nx = Math.sin(car.yaw), ny = -Math.cos(car.yaw), r = size / 2 - 10 * pixel;
     c.fillStyle = INK;
@@ -162,6 +192,7 @@ export class CityMap {
     const c = canvas.getContext('2d', { alpha: false })!;
     this.paint(c, x0, z0, width, height, scale, pixel);
     const at = (p: Point): [number, number] => [(p.x - x0) * scale, (p.z - z0) * scale];
+    for (const w of this.works) warning(c, ...at(w), 6 * pixel, pixel);
     const [cx, cy] = at(car), taken: [number, number, number][] = [[cx, cy, 16 * pixel]], font = `600 ${17 * pixel}px ${LETTERS}`;
     for (const g of goals) taken.push([...at(g), 12 * pixel]);
     this.spots = goals.map((g) => { const [x, y] = at(g); return { x: x / pixel, y: y / pixel, number: g.number }; });
@@ -276,6 +307,15 @@ function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, colou
   c.font = `600 ${Math.round(r * 1.55)}px ${LETTERS}`;
   c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(String(number), x, y + r * 0.06);
+}
+
+/** The sign for roadworks. */
+function warning(c: CanvasRenderingContext2D, x: number, y: number, r: number, pixel: number) {
+  c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath();
+  c.lineJoin = 'round';
+  c.strokeStyle = BARRIER; c.lineWidth = 3.4 * pixel; c.stroke();
+  c.fillStyle = '#f6c53c'; c.fill();
+  c.fillStyle = INK; c.fillRect(x - 0.8 * pixel, y - 2.6 * pixel, 1.6 * pixel, 3.8 * pixel); c.fillRect(x - 0.8 * pixel, y + 2.2 * pixel, 1.6 * pixel, 1.6 * pixel);
 }
 
 function arrow(c: CanvasRenderingContext2D, x: number, y: number, angle: number, r: number, pixel: number) {

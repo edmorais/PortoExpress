@@ -31,12 +31,14 @@ export interface Moment {
   /** Birds that fly up now, and pigeons that coo. */
   birds: readonly { x: number; z: number; what: 'wings' | 'coo'; many: number }[];
   around: Surroundings;
+  /** Rain and fog at this place, 0 to 1. */
+  rain: number; fog: number;
   /** How much of each time of day there is, together 1. */
   mix: Record<Time, number>;
 }
 
 /** How loud everything is. Loops are equally loud before this, see recipes.ts. */
-const LOUD = { engine: 0.3, squeal: 0.17, tyres: 0.12, wind: 0.13, rough: 0.3, scrape: 0.26, others: 0.42, roar: 0.3, horn: 0.2, sea: 0.34, river: 0.15, city: 0.13, crickets: 0.055, gull: 0.1, bird: 0.06, bell: 0.22, hit: 0.75, jingle: 0.42, crowd: 0.2, step: 0.075, cry: 0.34, music: 0.85, tram: 0.34, ding: 0.17, wings: 0.3, coo: 0.07 };
+const LOUD = { engine: 0.3, squeal: 0.17, tyres: 0.12, wind: 0.13, rough: 0.3, scrape: 0.26, others: 0.42, roar: 0.3, horn: 0.2, sea: 0.34, river: 0.15, city: 0.13, crickets: 0.055, gull: 0.1, bird: 0.06, bell: 0.22, hit: 0.75, jingle: 0.42, crowd: 0.2, step: 0.075, cry: 0.34, music: 0.85, tram: 0.34, ding: 0.17, wings: 0.3, coo: 0.07, rain: 0.26, foghorn: 0.3 };
 /** The jingles are in D and the music is in C, so together with it they play a whole tone lower. */
 const IN_C = 2 ** (-2 / 12);
 const VOICES = 6, HEARD = 75;
@@ -84,7 +86,7 @@ export class Sound {
   private engineKnob: Knob;
   private pull: Loop[] = [];
   private roll: Loop[] = [];
-  private loops: Record<'squeal' | 'tyres' | 'wind' | 'rough' | 'scrape' | 'diesel' | 'sea' | 'river' | 'city' | 'crickets', Loop>;
+  private loops: Record<'squeal' | 'tyres' | 'wind' | 'rough' | 'scrape' | 'diesel' | 'sea' | 'river' | 'city' | 'crickets' | 'rain', Loop>;
   private crowd: { loop: Loop; pan: Knob };
   private tram: { loop: Loop; pan: Knob };
   /** How far the steps nearby had got the last time. */
@@ -96,6 +98,8 @@ export class Sound {
   private rub = 0;
   private toll: { bell: Bell; left: number; at: number } | null = null;
   private quietBells = 25;
+  /** Seconds until the foghorn sounds again. */
+  private quietHorn = 6;
 
   constructor(ctx: BaseAudioContext, samples: Map<SoundName | TuneName, Sample>, bells: Bell[], random: () => number = Math.random) {
     this.ctx = ctx; this.bells = bells; this.random = random;
@@ -121,7 +125,7 @@ export class Sound {
     const start = ctx.currentTime + 0.02;
     for (let i = 0; i < BANDS.length; i++) { this.pull.push(this.loop(`pull${i}` as SoundName, carAir, start)); this.roll.push(this.loop(`roll${i}` as SoundName, carAir, start)); }
     const near = (name: SoundName) => this.loop(name, this.road, start, random()), far = (name: SoundName) => this.loop(name, this.world, start, random());
-    this.loops = { squeal: near('squeal'), tyres: near('tyres'), wind: near('wind'), rough: near('rough'), scrape: near('scrape'), diesel: this.loop('diesel', carAir, start), sea: far('sea'), river: far('river'), city: far('city'), crickets: far('crickets') };
+    this.loops = { squeal: near('squeal'), tyres: near('tyres'), wind: near('wind'), rough: near('rough'), scrape: near('scrape'), diesel: this.loop('diesel', carAir, start), sea: far('sea'), river: far('river'), city: far('city'), crickets: far('crickets'), rain: far('rain') };
     const placed = (name: SoundName) => { const side = ctx.createStereoPanner(); side.connect(this.road); return { loop: this.loop(name, side, start, random()), pan: new Knob(side.pan, 0) }; };
     this.crowd = placed('crowd'); this.tram = placed('rails');
   }
@@ -179,9 +183,9 @@ export class Sound {
 
     // the road
     const sin = Math.sin(m.car.yaw), cos = Math.cos(m.car.yaw), slip = Math.abs(m.car.vx * cos - m.car.vz * sin), grip = 1 - around.rough;
-    const skid = Math.max(clamp((slip - 1.3) / 4), m.brake > 0.7 && m.car.speed > 6 ? clamp((v - 6) / 20) * 0.55 : 0, m.handbrake && v > 3 ? clamp(v / 14) * 0.6 : 0) * grip, L = this.loops;
+    const skid = Math.max(clamp((slip - 1.3) / 4), m.brake > 0.7 && m.car.speed > 6 ? clamp((v - 6) / 20) * 0.55 : 0, m.handbrake && v > 3 ? clamp(v / 14) * 0.6 : 0) * grip * (1 - 0.55 * m.rain), L = this.loops; // wet tyres slide without a sound
     L.squeal.gain.turn(LOUD.squeal * skid, now, skid > 0.05 ? 0.03 : 0.09); L.squeal.rate.turn(0.86 + 0.22 * clamp(v / 25) + 0.08 * skid, now);
-    L.tyres.gain.turn(LOUD.tyres * grip * clamp(v / 26) ** 1.2, now); L.tyres.rate.turn(0.7 + 0.6 * clamp(v / 40), now);
+    L.tyres.gain.turn(LOUD.tyres * grip * clamp(v / 26) ** 1.2 * (1 + 1.1 * m.rain), now); L.tyres.rate.turn((0.7 + 0.6 * clamp(v / 40)) * (1 + 0.75 * m.rain), now);
     L.rough.gain.turn(LOUD.rough * around.rough * clamp(v / 12), now); L.rough.rate.turn(0.55 + 0.8 * clamp(v / 18), now);
     L.wind.gain.turn(LOUD.wind * clamp((v - 9) / 30) ** 1.6 * (ear.inside ? 0.7 : 1), now, 0.1); L.wind.rate.turn(0.8 + 0.5 * clamp(v / 40), now);
 
@@ -193,7 +197,7 @@ export class Sound {
       const cart = light.includes('cart'), loud = LOUD.hit * (cart ? 0.85 : Math.min(0.8, 0.34 + 0.12 * light.length));
       this.once('clatter', this.road, loud, 0, 0.88 + 0.28 * this.random());
       if (cart) this.once('crash', this.road, loud * 0.75, 0, 1.2);
-      else if (light.includes('table')) this.once('thud', this.road, loud * 0.6, 0, 1.25);
+      else if (light.includes('table') || light.includes('barrier')) this.once('thud', this.road, loud * 0.6, 0, 1.25);
       this.once('clatter', this.road, loud * 0.45, 0, 1.15 + 0.3 * this.random(), 0.4 + 0.25 * this.random()); // it comes down again
       this.lastHit = { at: now, hard: Math.max(m.impact, 4) };
     }
@@ -218,12 +222,14 @@ export class Sound {
     this.honk(m.car, m.horn, m.car.vehicle.diesel ? 'hornLow' : 'horn', 1, 0, now);
 
     // the city
-    const out = 1 - around.tunnel, hour = by({ morning: 0.8, noon: 1, dusk: 1, night: 0.6 });
+    const out = 1 - around.tunnel, dry = 1 - 0.85 * m.rain, hour = by({ morning: 0.8, noon: 1, dusk: 1, night: 0.6 });
     L.sea.gain.turn(LOUD.sea * around.sea * out, now, 0.8); L.river.gain.turn(LOUD.river * around.river * out, now, 0.8);
     L.city.gain.turn(LOUD.city * (0.35 + 0.65 * around.town) * hour * out, now, 0.6);
-    L.crickets.gain.turn(LOUD.crickets * by({ morning: 0, noon: 0, dusk: 0.35, night: 1 }) * clamp(around.green * 1.4) * out, now, 0.8);
-    if (out && this.random() < dt * day * (0.09 * around.sea + 0.07 * around.river + 0.012)) this.once(`gull${Math.floor(this.random() * 3)}` as SoundName, this.world, LOUD.gull * (0.25 + 0.75 * this.random() ** 2), this.random() * 1.6 - 0.8, 0.88 + 0.24 * this.random());
-    if (out && this.random() < dt * around.green * by({ morning: 0.6, noon: 0.3, dusk: 0.35, night: 0 })) this.once(`bird${Math.floor(this.random() * 4)}` as SoundName, this.world, LOUD.bird * (0.2 + 0.8 * this.random() ** 2), this.random() * 1.8 - 0.9, 0.9 + 0.2 * this.random());
+    L.crickets.gain.turn(LOUD.crickets * by({ morning: 0, noon: 0, dusk: 0.35, night: 1 }) * clamp(around.green * 1.4) * out * dry, now, 0.8);
+    L.rain.gain.turn(LOUD.rain * m.rain * out * (ear.inside ? 1.15 : 1), now, 0.25); L.rain.rate.turn(ear.inside ? 0.72 : 1, now);
+    this.warn(dt, m, out);
+    if (out && this.random() < dt * day * dry * (0.09 * around.sea + 0.07 * around.river + 0.012)) this.once(`gull${Math.floor(this.random() * 3)}` as SoundName, this.world, LOUD.gull * (0.25 + 0.75 * this.random() ** 2), this.random() * 1.6 - 0.8, 0.88 + 0.24 * this.random());
+    if (out && this.random() < dt * dry * around.green * by({ morning: 0.6, noon: 0.3, dusk: 0.35, night: 0 })) this.once(`bird${Math.floor(this.random() * 4)}` as SoundName, this.world, LOUD.bird * (0.2 + 0.8 * this.random() ** 2), this.random() * 1.8 - 0.9, 0.9 + 0.2 * this.random());
     for (const b of m.birds) {
       const dx = b.x - ear.x, dz = b.z - ear.z, d = Math.hypot(dx, dz) || 1, wing = b.what === 'wings';
       this.once(`${b.what}${Math.floor(this.random() * 2)}` as SoundName, this.road, (wing ? LOUD.wings * Math.min(1, 0.35 + 0.09 * b.many) : LOUD.coo) / (1 + (d / 13) ** 1.6), this.side(ear, dx, dz, d), 0.92 + 0.16 * this.random());
@@ -316,6 +322,14 @@ export class Sound {
     this.horns.set(who, { source, gain, loud: knob, pan: new Knob(pan.pan, side) });
   }
   private hush(who: object, h: Horn) { h.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.025); h.source.stop(this.ctx.currentTime + 0.25); this.horns.delete(who); }
+
+  /** In fog a horn sounds at the mouth of the river, twice in a row. Far from the water it is only just there. */
+  private warn(dt: number, m: Moment, out: number) {
+    if (!m.fog || (this.quietHorn -= dt) > 0) return;
+    this.quietHorn = 38 + 22 * this.random();
+    const loud = LOUD.foghorn * out * (0.12 + 0.88 * Math.max(m.around.sea, 0.6 * m.around.river)) * (0.35 + 0.65 * m.fog), side = -0.6 * m.ear.rx; // it is in the west
+    for (const later of [0, 5.2]) this.once('foghorn', this.world, loud, side, 1, later);
+  }
 
   /** Now and then a church nearby rings a few times. */
   private ringBells(dt: number, m: Moment, now: number, out: number) {

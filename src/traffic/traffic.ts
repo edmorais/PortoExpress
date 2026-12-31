@@ -282,7 +282,7 @@ export class Traffic {
   /** Fills the streets at once, for example after the loading screen. */
   fill(player: Body) {
     this.cars.length = 0;
-    this.far = NEAR;
+    this.far = NEAR; this.poolAt.x = Infinity;
     for (let i = 0; i < this.wanted * 8 && this.cars.length < this.wanted; i++) this.add(player, (x, _, z) => Math.hypot(x - player.x, z - player.z) < 25);
   }
 

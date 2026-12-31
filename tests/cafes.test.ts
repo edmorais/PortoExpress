@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { MAKES } from '../src/city/breakable.ts';
 import { Cafes, gap, HALF, isCart, pack, type CafeSet } from '../src/city/cafes.ts';
 import type { InstancedMesh, Scene } from 'three';
-import { Furniture, sizes } from '../src/city/furniture.ts';
+import { cafeKit, Furniture, sizes } from '../src/city/furniture.ts';
 import { SignPosts } from '../src/city/signPosts.ts';
 import { Wrecks } from '../src/city/wrecks.ts';
 import { seeded } from '../src/game/shift.ts';
@@ -69,7 +69,7 @@ test('they stand where there is room: clear of streets, walls, posts, rails and 
 });
 
 test('everything close to the player is drawn, standing or lying there', () => {
-  const meshes: InstancedMesh[] = [], furniture = new Furniture({ add: (m: InstancedMesh) => meshes.push(m) } as unknown as Scene, cafes), wrecks = new Wrecks(ground, walls, seeded(2));
+  const meshes: InstancedMesh[] = [], furniture = new Furniture({ add: (m: InstancedMesh) => meshes.push(m) } as unknown as Scene, cafeKit(cafes)), wrecks = new Wrecks(ground, walls, seeded(2));
   const drawn = (x: number, z: number, reach: number) => { let n = 0; for (const m of meshes) if (m.visible) for (let i = 0; i < m.count; i++) if (Math.hypot(m.instanceMatrix.array[i * 16 + 12] - x, m.instanceMatrix.array[i * 16 + 14] - z) < reach) n++; return n; };
   for (const low of [false, true]) {
     furniture.setLowDetail(low);

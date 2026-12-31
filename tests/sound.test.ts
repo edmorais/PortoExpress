@@ -39,7 +39,7 @@ test('the gears change up and down once each, and never hunt', () => {
 });
 
 test('every sound is clean: no clicks, no distortion, equally loud loops', () => {
-  const single = new Set<string>(['rooster', 'cluck', 'squelch', 'jangle', 'step0', 'step1', 'step2', 'man0', 'man1', 'man2', 'man3', 'woman0', 'woman1', 'woman2', 'woman3', 'thud', 'bump', 'crash', 'clang', 'clatter', 'gull0', 'gull1', 'gull2', 'bird0', 'bird1', 'bird2', 'bird3', 'bell', 'start', 'collected', 'delivered', 'ruined', 'late', 'hurry', 'over']);
+  const single = new Set<string>(['rooster', 'cluck', 'squelch', 'jangle', 'step0', 'step1', 'step2', 'man0', 'man1', 'man2', 'man3', 'woman0', 'woman1', 'woman2', 'woman3', 'thud', 'bump', 'crash', 'clang', 'clatter', 'gull0', 'gull1', 'gull2', 'bird0', 'bird1', 'bird2', 'bird3', 'bell', 'foghorn', 'start', 'collected', 'delivered', 'ruined', 'late', 'hurry', 'over']);
   for (const name of Object.keys(RECIPES) as SoundName[]) {
     for (const s of RECIPES[name]().channels) {
       let power = 0, top = 0, sum = 0, step = 0;

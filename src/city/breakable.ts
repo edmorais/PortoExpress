@@ -11,9 +11,15 @@ export const MAKES = {
   table: { sturdy: 2.8, tall: 0.74, thick: 0.36, flies: 5, lies: [0.22, 0.36] },
   chair: { sturdy: 1.3, tall: 0.86, thick: 0.22, flies: 3.5, lies: [0.21, 0.08] },
   parasol: { sturdy: 2.5, tall: 2.4, thick: 0.05, flies: 7, lies: [0.1, 0.75] },
+  barrier: { sturdy: 4.2, tall: 1.05, thick: 0.34, flies: 8, lies: [0.16, 0.2] },
+  cone: { sturdy: 0.8, tall: 0.7, thick: 0.17, flies: 3, lies: [0.17, 0.06] },
   cart: { sturdy: 6.5, tall: 1.5, thick: 0.58, flies: 15, lies: [0.4, 0.5] },
 } as const;
 export type Make = keyof typeof MAKES;
+/** Who they belong to, and sends the bill. */
+export const OWNERS = { city: ['lamp', 'sign'], cafe: ['table', 'chair', 'parasol', 'cart'], works: ['barrier', 'cone'] } as const satisfies Record<string, readonly Make[]>;
+export type Owner = keyof typeof OWNERS;
+export const ownerOf = (make: Make) => (Object.keys(OWNERS) as Owner[]).find((o) => (OWNERS[o] as readonly Make[]).includes(make))!;
 
 /** dx, dz: where its front points. down: it has been knocked over, and is in nobody's way until it stands again. */
 export interface Breakable { make: Make; x: number; y: number; z: number; dx: number; dz: number; down: boolean }

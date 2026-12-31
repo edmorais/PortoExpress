@@ -1,4 +1,6 @@
 import type { RequestKind } from '../game/boss.ts';
+import type { Owner } from '../city/breakable.ts';
+import type { Unusual } from '../game/days.ts';
 import type { SpecialId } from '../game/items.ts';
 import type { RegularId } from '../game/regulars.ts';
 import type { DepotId } from '../places.ts';
@@ -17,8 +19,10 @@ interface Boss {
   requestDone: ((bonus: string) => string)[];
   ruined: string[];
   splash: string[];
-  /** The first thing that is knocked over on a day: a lamp post or a sign, or what belongs to a café or a cart. */
-  broke: string[]; cafe: string[];
+  /** On a day with rain, fog or roadworks. The first line explains it, and comes the first time. */
+  kinds: Record<Unusual, string[]>;
+  /** The first thing that is knocked over on a day, by whose it was: a lamp post or a sign, what belongs to a café or a cart, or a barrier. */
+  broke: Record<Owner, string[]>;
   /** The first time on a day that daring driving earns a tip. */
   daring: string[];
   /** When a special package comes on board (the first line explains it, and comes only once), and how it went. */
@@ -94,8 +98,16 @@ export const en: Talk = {
       'I told them it was the seagulls. They didn’t believe me.',
     ],
     splash: ['A car is not a boat. I’ve checked the papers.', 'If you see my umbrella down there, bring it back.'],
-    broke: ['The city council has just phoned. They count their lamp posts, you know. Every single one.', 'Something fell over, I heard it from here. The city sends the bill, and I pass it on.', 'Streets are for driving on. The furniture stays where it is.'],
-    cafe: ['A café owner has just phoned. They asked whether the car would like a coffee too.', 'A table is for putting a cup on. It is not for putting a car on.', 'Chairs are flying through the streets, says the radio. I do hope it’s the wind.'],
+    kinds: {
+      rain: ['It’s raining. The tyres will slide and the brakes will take their time, so take yours as well.', 'Rain again. The cat looked out of the window and called in sick. Brake early.', 'It’s pouring. Today the city is a mirror: lovely to look at, terrible to stop on.'],
+      fog: ['There’s fog on the river. Up in the hills it clears, but down there you’ll need the map more than your eyes.', 'Fog again. The foghorn kept me up all night. Look at the map, because you won’t see the corners.', 'This morning I couldn’t find the office. I was in it. Mind the fog by the river.'],
+      works: ['They’re digging up some streets today. A yellow sign on your map means closed. Find a way around, and leave the barriers alone.', 'Roadworks again. Last week they buried a pipe, and today they want to know where. The map shows which streets are closed.', 'More holes in the streets. The city calls it progress. Progress has closed a few streets, so look at the map.'],
+    },
+    broke: {
+      city: ['The city council has just phoned. They count their lamp posts, you know. Every single one.', 'Something fell over, I heard it from here. The city sends the bill, and I pass it on.', 'Streets are for driving on. The furniture stays where it is.'],
+      cafe: ['A café owner has just phoned. They asked whether the car would like a coffee too.', 'A table is for putting a cup on. It is not for putting a car on.', 'Chairs are flying through the streets, says the radio. I do hope it’s the wind.'],
+      works: ['The roadworks people have just phoned. The barrier was there for a reason. The reason is a hole.', '“Closed” means closed. It doesn’t mean “closed for everybody else”.', 'They want a new barrier, and they want you to pay for it. I told them that the old one was very old.'],
+    },
     daring: ['A customer says that you fly. I told them it was the wind. They paid extra, so let it be the wind.', 'You got a tip for going round a corner sideways? In my day we got tips for arriving.', 'I don’t want to know how you earned that tip. The cat does. The cat wants every detail.'],
     special: {
       francesinha: {

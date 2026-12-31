@@ -10,6 +10,8 @@ export interface RoadPoint { x: number; y: number; z: number; distance: number; 
 
 /** heights: of the points that are in a car park, where the floors lie above each other. null: on a street. */
 export interface Plan { points: [number, number][]; heights: (number | null)[]; metres: number; seconds: number }
+/** edges: every piece of road on the way. */
+export interface Route extends Plan { edges: number[] }
 /** y: the height, where it matters which floor of a car park it is. */
 export interface Place { x: number; z: number; y?: number }
 
@@ -21,6 +23,8 @@ const SPEED: Record<string, number> = {
 /** Routes only go against the traffic if there is hardly another way: it counts as this many times the distance, on
  *  motorways and on streets. */
 const WRONG_WAY = 15, WRONG_STREET = 4;
+/** And through a street that is closed because of roadworks only if one is in there already. */
+const SHUT = 60;
 /** Up and down the ramps of a car park, in m/s. */
 const RAMP = 6;
 
@@ -48,6 +52,8 @@ export class Roads {
   private raised = new Map<number, number[]>();
   /** How level the road is at each node: 0 leans with the ground, 1 is as level as a bridge. */
   private firm: Float32Array;
+  /** Pieces of road that are closed today because of roadworks. Changed by Lanes.close. */
+  readonly closed = new Set<number>();
   /** One-way streets, lanes, roundabouts and slip roads, and rows of parked cars. Network.traffic in tools/road_network.py. */
   private flow: Uint8Array;
   private rows: Uint8Array;
@@ -232,14 +238,16 @@ export class Roads {
   }
 
   /** Closest point on a road, preferring roads near height y. With connected set, only roads
-   *  you can reach the rest of the city from. Car parks are among them if there is a height, which tells their floors apart. */
-  nearest(x: number, z: number, reach: number, connected = false, y?: number): RoadPoint | null {
+   *  you can reach the rest of the city from. Car parks are among them if there is a height, which tells their floors apart.
+   *  open: none that is closed because of roadworks. */
+  nearest(x: number, z: number, reach: number, connected = false, y?: number, open = false): RoadPoint | null {
     let best: RoadPoint | null = null, bestD = reach;
     for (let cx = Math.floor((x - reach) / CELL); cx <= Math.floor((x + reach) / CELL); cx++) {
       for (let cz = Math.floor((z - reach) / CELL); cz <= Math.floor((z + reach) / CELL); cz++) {
         for (const e of this.grid.get(key(cx, cz)) ?? []) {
           const a = this.edges[e * 2], b = this.edges[e * 2 + 1];
           if (connected && (!this.main[a] || (this.speed[this.kinds[e]] < 5 && !(y !== undefined && this.carPark(e))))) continue;
+          if (open && this.closed.has(e)) continue;
           const x0 = this.nodes[a * 3], z0 = this.nodes[a * 3 + 1];
           const raised = this.nodes[a * 3 + 2] !== 0 || this.nodes[b * 3 + 2] !== 0;
           const ex = this.nodes[b * 3] - x0, ez = this.nodes[b * 3 + 1] - z0, len2 = ex * ex + ez * ez;
@@ -279,16 +287,16 @@ export class Roads {
   }
 
   /** Quickest route (A* search), with its length and the time it takes at typical speeds. */
-  plan(from: Place, to: Place): Plan | null {
+  plan(from: Place, to: Place): Route | null {
     const start = this.nearest(from.x, from.z, 400, true, from.y), goal = this.nearest(to.x, to.z, 400, true, to.y);
     if (!start || !goal) return null;
     const { nodes, edges } = this, gx = goal.x, gz = goal.z;
     /** Seconds along an edge for each metre, when it is left at a node. */
-    const slow = (e: number, n: number) => (this.allows(e, this.other(e, n)) ? 1 : this.against[this.kinds[e]]) / this.typicalSpeed(e);
+    const slow = (e: number, n: number) => ((this.allows(e, this.other(e, n)) ? 1 : this.against[this.kinds[e]]) * (this.closed.has(e) ? SHUT : 1)) / this.typicalSpeed(e);
     const reach = (p: RoadPoint, n: number, leave: number) => Math.hypot(nodes[n * 3] - p.x, nodes[n * 3 + 1] - p.z) * slow(p.edge, leave);
     if (start.edge === goal.edge) {
       const metres = Math.hypot(gx - start.x, gz - start.z);
-      return { points: [[start.x, start.z], [gx, gz]], heights: this.carPark(goal.edge) ? [start.y, goal.y] : [null, null], metres, seconds: metres / this.typicalSpeed(start.edge) };
+      return { points: [[start.x, start.z], [gx, gz]], heights: this.carPark(goal.edge) ? [start.y, goal.y] : [null, null], metres, seconds: metres / this.typicalSpeed(start.edge), edges: [start.edge] };
     }
     const cost = new Float64Array(nodes.length / 3).fill(Infinity);
     const came = new Int32Array(nodes.length / 3).fill(-1), via = new Int32Array(nodes.length / 3).fill(-1);
@@ -330,7 +338,7 @@ export class Roads {
       seconds += d / this.typicalSpeed(used[i - 1]);
     }
     const inside = used.map((e) => this.carPark(e)), heights = levels.map((y, i) => (inside[i - 1] || inside[i] ? y : null));
-    return { points, heights, metres, seconds };
+    return { points, heights, metres, seconds, edges: used };
   }
 }
 

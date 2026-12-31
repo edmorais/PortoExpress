@@ -29,11 +29,31 @@ varying vec3 vLocal;
 uniform sampler2D grainMap;
 float spots(vec2 p, float times) { return texture2D(grainMap, p * times / 500.0).r; }
 uniform vec3 mirror;
+uniform float wet, moment;
 float worn(float g) { return 1.0 + 0.16 * (smoothstep(0.46, 0.54, g) - 0.5); } // lighter and darker spots with clear edges`;
 
 /** Direction a surface faces. Measured from the camera, because places far from the middle of a tile are too rough for it. */
 const FACING = /* glsl */ `
 vec3 facing() { return inverseTransformDirection(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix); }`;
+
+/** Rain on the ground. */
+const GLEAM = /* glsl */ `
+// What wet ground shows of the sky, 0 to 1: more in puddles, and the flatter one looks at it. smooth: asphalt and stone, not grass
+float gleam(float smoothness) {
+  float low = 1.0 - max(0.0, dot(normalize(vViewPosition), hemisphereLights[0].direction));
+  float puddle = smoothstep(0.6, 0.62, spots(vLocal.xz, 3.0) * 0.72 + spots(vLocal.xz, 11.0) * 0.28) * smoothness;
+  low *= low; low *= low;
+  float shine = mix(0.09 + 0.6 * low, 0.32 + 0.58 * low, puddle) * mix(0.3, 1.0, smoothness);
+  if (inked > 0.5 && vFogDepth < 34.0) { // rings where drops fall
+    vec2 q = vLocal.xz * 2.3, cell = floor(q);
+    ivec2 at = ivec2(mod(cell, 256.0));
+    float a = texelFetch(grainMap, at, 0).r, b = texelFetch(grainMap, at.yx, 0).r, life = moment * 1.7 + (a + b) * 9.0, t = fract(life);
+    vec2 luck = fract(vec2(a, b) * 37.0 + floor(life) * vec2(0.37, 0.71)), middle = 0.25 + 0.5 * luck;
+    float r = length(fract(q) - middle), line = max(0.05, fwidth(q.x));
+    shine += smoothstep(line, line * 0.4, abs(r - 0.24 * t)) * (1.0 - t) * smoothness * step(luck.x + luck.y, 0.95) * 0.5 * smoothstep(34.0, 18.0, vFogDepth);
+  }
+  return shine;
+}`;
 
 function patch(material: MeshLambertMaterial, colour: string) {
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
@@ -43,7 +63,7 @@ function patch(material: MeshLambertMaterial, colour: string) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position * 0.02;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${NOISE}`)
-      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${FACING}`)
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${FACING}\n${GLEAM}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${colour}`);
   };
   return material;
@@ -90,9 +110,17 @@ const paint = patch(new MeshLambertMaterial({ vertexColors: true, ...FILL_GAPS }
   float g = spots(vLocal.xz, 40.0) * 0.6 + spots(vLocal.xz, 7.0) * 0.4;
   #endif
   diffuseColor.rgb *= worn(g);
+  float hard = vColor.g > vColor.r * 1.15 ? 0.0 : 1.0, shine = 0.0;
+  if (wet > 0.0) shine = gleam(hard) * wet;
   if (vLocal.y < -1.9 || vColor.b > vColor.r * 3.0) { // water shows the sky, also where the rough ground in the distance lets it slope up to the bank
     totalEmissiveRadiance = mirror * (0.6 + 0.5 * (worn(g) - 1.0));
     diffuseColor.rgb *= 0.35;
+  } else if (wet > 0.0) {
+    diffuseColor.rgb *= 1.0 - wet * mix(0.1, 0.22, hard);
+    totalEmissiveRadiance += mirror * shine;
+    #ifdef NIGHT
+    totalEmissiveRadiance += dot(texture2D(pools, vPool).rg, vec2(1.0)) * lamp * shine * 0.5;
+    #endif
   }
 `);
 const pattern = paint.onBeforeCompile;
@@ -126,6 +154,14 @@ farLandMaterial.customProgramCacheKey = () => 'far';
  */
 const structure = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 }), /* glsl */ `
   diffuseColor.rgb *= worn(spots(vLocal.xz + vLocal.y * 0.75, 32.0));
+  if (wet > 0.0) { // on top, but not in tunnels
+    float open = vColor.a > 0.75 && facing().y > 0.9 ? wet : 0.0, shine = gleam(1.0) * open;
+    diffuseColor.rgb *= 1.0 - 0.22 * open;
+    totalEmissiveRadiance += mirror * shine;
+    #ifdef NIGHT
+    totalEmissiveRadiance += dot(texture2D(pools, vPool).rg, vec2(1.0)) * lamp * shine * 0.5;
+    #endif
+  }
 `);
 const grain = structure.onBeforeCompile;
 /** up: how high above the road a surface is (GLSL). */

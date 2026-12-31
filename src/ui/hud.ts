@@ -1,3 +1,4 @@
+import { kindOf, type DayKind } from '../game/days.ts';
 import type { Make } from '../city/breakable.ts';
 import type { Move, MoveKind } from '../game/daring.ts';
 import { RULES, type Job, type Shift, type ShiftEvent } from '../game/shift.ts';
@@ -187,7 +188,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, words = '', props: 
 
 /** The menu of the garage: cars and vans, colours and upgrades. look: the one that is shown. The buttons say what they do in data-car, data-own
  *  (buys it), data-colour and data-buy. */
-export function showGarage(p: Progress, look: VehicleId, from: DepotId) {
+export function showGarage(p: Progress, look: VehicleId, from: DepotId, kind: DayKind) {
   const t = text(), tall = Math.max(...IDS.map((v) => VEHICLES[v].roof)) + 0.3;
   $('garage-savings').textContent = t.savings(money(p.savings));
   $('fleet').replaceChildren(...IDS.map((v) => {
@@ -236,6 +237,7 @@ export function showGarage(p: Progress, look: VehicleId, from: DepotId) {
     }
     return row;
   }));
+  $('forecast').textContent = kind === 'fair' ? '' : t.forecast[kind];
   // with one in sight that is not the player's, they still set off in their own car
   $('start-day').textContent = t.startDay(p.days + 1, t.depots[from]) + (bought ? '' : ` · ${t.vehicles[p.vehicle].name}`);
 }
@@ -268,10 +270,10 @@ export function showStreet(name: string) { put('street', name); $('street').hidd
 
 /** after: what is saved after this shift, or null if it does not count. */
 export function showResults(shift: Shift, newBest: boolean, after: Progress | null) {
-  const t = text();
+  const t = text(), next = kindOf(shift.day + 1);
   $('over-title').textContent = t.dayOver(shift.day);
   $('savings').textContent = after ? t.savings(money(after.savings)) : '';
-  $('tomorrow').textContent = after ? [t.tomorrow[shift.day - 1], t.startsAt(t.depots[depotOf(shift.day + 1).id])].filter(Boolean).join(' ') : '';
+  $('tomorrow').textContent = after ? [t.tomorrow[shift.day - 1], t.startsAt(t.depots[depotOf(shift.day + 1).id]), next === 'fair' ? '' : t.forecast[next]].filter(Boolean).join(' ') : '';
   $('takings').textContent = money(shift.money);
   const { name, verdicts } = talk().boss, said = verdicts[verdict(shift.money, shift.results)];
   $('verdict-face').innerHTML = face('boss');
