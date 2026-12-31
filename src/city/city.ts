@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, Sphere, Vector3, type DirectionalLight, type Material, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { Ground } from './ground.ts';
 import { buildingMaterial } from './facades.ts';
+import { load } from './load.ts';
 import { buildingShape, groundMaterial, landMaterial, railings, structureMaterials, terrainShape } from './materials.ts';
 import { Pieces, sidesOf, type Part } from './pieces.ts';
 import { setPoints, type Terrain } from './terrain.ts';
@@ -160,9 +161,7 @@ export class City {
     s.state = 'loading';
     this.loading++;
     try {
-      const r = await fetch(`./city/${s.key}.bin`);
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      s.data = parseTile(await r.arrayBuffer(), this.manifest.tileSize);
+      s.data = parseTile(await load(`${s.key}.bin`), this.manifest.tileSize);
       s.state = 'ready';
     } catch (error) {
       console.warn(`Tile ${s.key} failed, trying again soon`, error);

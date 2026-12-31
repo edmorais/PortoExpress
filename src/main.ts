@@ -20,6 +20,7 @@ import { Debris } from './city/debris.ts';
 import { Lamps } from './city/lamps.ts';
 import { FULL_REACH, LOW_REACH, setTreeReach, treesSeenFrom } from './city/trees.ts';
 import { Limit } from './city/limit.ts';
+import { load, loadJson } from './city/load.ts';
 import { Roads, Water } from './city/roads.ts';
 import { Terrain } from './city/terrain.ts';
 import { Tracks, type TrackData } from './city/tracks.ts';
@@ -92,8 +93,10 @@ const VIEW_DISTANCE = LEVELS[0].view;
 const SIGNALS: Partial<Record<ShiftEvent['type'], SoundName>> = { collected: 'collected', delivered: 'delivered', ruined: 'ruined', late: 'late', lastMinute: 'hurry', overtime: 'hurry', tipLost: 'tipLost' };
 const HAPPENS: Record<Happening['what'], SoundName | null> = { cooling: 'tipLost', waking: 'cluck', awake: 'rooster', leaned: 'squelch', woken: null };
 
-function recall(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
-function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* private browsing */ } }
+/** On itch.io many games share one address, so what is kept has names of its own. While the game is being made, what was saved under the short names before still counts. */
+const OURS = 'porto-delivery-ace.';
+function recall(key: string) { try { return localStorage.getItem(OURS + key) ?? (import.meta.env.DEV ? localStorage.getItem(key) : null); } catch { return null; } }
+function remember(key: string, value: string) { try { localStorage.setItem(OURS + key, value); } catch { /* private browsing */ } }
 
 const params = new URLSearchParams(location.search);
 let progress = readProgress(recall('progress'), recall('best'));
@@ -164,29 +167,23 @@ scene.add(sun, sun.target, new HemisphereLight());
 const sky = cartoonSky(FILL_GAPS, grainMap.value);
 scene.add(sky);
 
-const file = async (name: string) => {
-  const r = await fetch(`./city/${name}`);
-  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-  return r;
-};
-
 async function start() {
   const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData, trackData, busData, signData, crossingData, cafeData, bustleData, tunnelData, quarterData] = await Promise.all([
-    file('manifest.json').then((r) => r.json() as Promise<Manifest>),
-    file('roads.bin').then((r) => r.arrayBuffer()),
-    file('water.bin').then((r) => r.arrayBuffer()),
-    file('terrain.bin').then((r) => r.arrayBuffer()),
-    file('distant.bin').then((r) => r.arrayBuffer()),
-    file('walks.bin').then((r) => r.arrayBuffer()),
-    file('streets.json').then((r) => r.json() as Promise<StreetData>),
-    file('tracks.json').then((r) => r.json() as Promise<TrackData>),
-    file('buses.json').then((r) => r.json() as Promise<{ stops: number[] }>),
-    file('signs.json').then((r) => r.json() as Promise<SignData>),
-    file('crossings.json').then((r) => r.json() as Promise<{ crossings: number[] }>),
-    file('cafes.json').then((r) => r.json() as Promise<CafeData>),
-    file('bustle.bin').then((r) => r.arrayBuffer()),
-    file('tunnels.json').then((r) => r.json() as Promise<TunnelData>),
-    file('quarters.json').then((r) => r.json() as Promise<QuarterData>),
+    loadJson<Manifest>('manifest.json'),
+    load('roads.bin'),
+    load('water.bin'),
+    load('terrain.bin'),
+    load('distant.bin'),
+    load('walks.bin'),
+    loadJson<StreetData>('streets.json'),
+    loadJson<TrackData>('tracks.json'),
+    loadJson<{ stops: number[] }>('buses.json'),
+    loadJson<SignData>('signs.json'),
+    loadJson<{ crossings: number[] }>('crossings.json'),
+    loadJson<CafeData>('cafes.json'),
+    load('bustle.bin'),
+    loadJson<TunnelData>('tunnels.json'),
+    loadJson<QuarterData>('quarters.json'),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), tracks = new Tracks(trackData), roads = new Roads(roadData, manifest.classes, terrain, water, tracks);
   const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit, manifest.carPark), markers = Array.from({ length: Math.max(...RULES.rounds.flat()) + MOST_ROOM }, () => new Marker());

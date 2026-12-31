@@ -1,5 +1,7 @@
 node_modules/
 dist/
+release/game/
+release/*.zip
 public/city/
 public/city.new/
 *.blend[0-9]*
