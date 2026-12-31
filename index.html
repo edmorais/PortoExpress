@@ -63,7 +63,7 @@
     <section id="talk" role="status" hidden><div id="talk-face"></div><div><p id="talk-name"></p><p id="talk-words"></p></div></section>
     <div id="around">
       <canvas id="minimap" aria-hidden="true"></canvas>
-      <p id="street"></p>
+      <div id="where"><p id="street"></p><p id="quarter" hidden></p></div>
     </div>
     <p id="speed"><span id="speed-value">0</span> <small data-t="speed"></small></p>
     <pre id="stats" hidden></pre>
@@ -198,9 +198,16 @@
   </dialog>
 
   <dialog id="customers" data-back aria-labelledby="customers-title">
-    <h1 id="customers-title" data-t="customers"></h1>
-    <p data-t="customersHow"></p>
-    <ul id="customers-list"></ul>
+    <header>
+      <h1 id="customers-title" data-t="customers"></h1>
+      <div id="customers-pages" role="group" aria-labelledby="customers-title"><button data-page="regulars" data-t="regularCustomers"></button><button data-page="quarters" data-t="nameIn"></button></div>
+    </header>
+    <section id="page-regulars"><p data-t="customersHow"></p><ul id="customers-list"></ul></section>
+    <!-- filled in by src/ui/quarters.ts -->
+    <section id="page-quarters" hidden>
+      <div><canvas id="names-map" role="img" data-label="nameIn"></canvas><p id="names-sum"></p><p id="names-how"></p><p id="names-prize"></p></div>
+      <ul id="names-list"></ul>
+    </section>
     <footer><button data-do="back" class="main" data-t="back" autofocus></button></footer>
   </dialog>
 

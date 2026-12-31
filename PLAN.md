@@ -205,19 +205,19 @@ Several packages at once, upgrades including the GPS, saved progress, free roam,
 
 | Upgrade | Price | What it does |
 |---|---|---|
-| Padded boxes, for every car | €60, then €140 | A crash does 35% less damage, then 60% less |
+| Padded boxes, for every car | €60, then €180 | A crash does 35% less damage, then 60% less |
 | GPS | €50 | Draws a route to the chosen package on both maps, and a new one after a wrong turn |
-| Better tyres and brakes | €70, then €140 | At the second level the car stops from 50 km/h in 5.8 m, not 7.1, and turns tighter |
-| Tuned engine | €80, then €160 | At the second level it reaches 50 km/h in 1.5 s, not 2.1. The top speed goes from 146 to 156 km/h |
-| Roof rack | €150 | One more package in every round, 75 to 240 m from another one. The boxes can be seen on the roof |
+| Better tyres and brakes | €70, then €200 | At the second level the car stops from 50 km/h in 5.8 m, not 7.1, and turns tighter |
+| Tuned engine | €80, then €240 | At the second level it reaches 50 km/h in 1.5 s, not 2.1. The top speed goes from 146 to 156 km/h |
+| Roof rack | €220 | One more package in every round, 75 to 240 m from another one. The boxes can be seen on the roof |
 
 The figures are for the hatchback.
 
-- **Every car and van has its own upgrades,** as Eduardo asked. Only the padded boxes work in all of them, and they come first on the list. The larger the car, the more its parts cost: €520 for everything in the city car, €650 in the hatchback, €715 in the estate, €780 in the small van and €910 in the large one.
+- **Every car and van has its own upgrades,** as Eduardo asked. Only the padded boxes work in all of them, and they come first on the list. The larger the car, the more its parts cost: €685 for everything in the city car, €860 in the hatchback, €945 in the estate, €1,035 in the small van and €1,205 in the large one.
 - **In the garage** the list belongs to the car on the turntable. For one that is still for sale the prices can be seen, but only the boxes can be bought. “Upgrade ready” in the menu counts what the player's current car can get, and cars that the savings are enough for.
 - **Games saved before this change go on:** what was bought stays in the car that the player drove last, and the boxes work everywhere. Whoever drove the estate when it was free keeps it.
 
-- **How long it takes (estimate):** everything for the hatchback costs €850 with the boxes. At the €84 a day of an earlier model, with the boss's bonuses and the regular customers, that is about 10 days of work. A large van with everything in it is another €1,470. All five cars with everything cost €4,795, which is nearly two months of work, for those who want it all. The first upgrade is possible after one or two days.
+- **How long it takes (estimate):** everything for the hatchback costs €1,100 with the boxes, about two weeks of work. A large van with everything in it is another €2,105, about three weeks. All five cars with everything cost €6,600, which is more than two months of work, for those who want it all. The first upgrade is possible after one or two days.
 - **What the rack is worth:** in the model of the third day, at typical speeds, the best order earns about €91 with it and €69 without. With a package as far away as the others it was worth almost nothing, because the drive took too long.
 - **The GPS chooses streets, not the order.** Which package comes next is still up to the player.
 - **Checks:** buying, saving and old saves, how the car drives, the GPS on 35 trips with wrong turns, and that the fastest car cannot break out at any of the 162 road ends. The computer also played whole days with everything fitted, with and without traffic. On built-in Intel graphics the route costs less than 1 ms per frame.
@@ -243,6 +243,7 @@ The figures are for the hatchback.
 - **How it plays:** in a model of six careers of 45 days, 1.6 to 1.8 packages a day are for a regular customer. By day 45 all fourteen have been met, and 6 to 11 of the stories have ended, the first between day 9 and day 25. The seven starts earn about the same, €84 to €97 a day.
 - **The list of customers** begins with those the player knows, opens at the top, and keeps its Back button in sight.
 - **Checks:** a road to start on, packages and customers near every start, the words in both languages (213 lines each, none longer than 140 letters), and that all fourteen wait at their door, are never hit and come back. The computer also works shifts from all seven places, with and without traffic.
+- **Since then** there are nine starting points and sixteen regular customers, see “A name in every quarter”.
 - **Next:** Eduardo judges the new customers and their words.
 
 ### 6. Landmarks and finish
@@ -331,9 +332,9 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 |---|---|---|---|---|---|---|
 | City car | free | up to 3 | 2.0 s | 129 km/h | 5.2 m | Short and nimble. Packages feel every bump |
 | Hatchback | free | up to 3 | 2.1 s | 146 km/h | 6.7 m | A bit of everything. The game starts with it |
-| Estate | €180 | up to 3 | 2.3 s | 150 km/h | 7.4 m | Long and calm. Packages suffer less |
-| Small van | €280 | up to 4 | 2.5 s | 134 km/h | 7.0 m | One more package, and weight matters less |
-| Large van | €560 | up to 5 | 2.8 s | 124 km/h | 7.9 m | Two more packages. Wide in the old streets |
+| Estate | €280 | up to 3 | 2.3 s | 150 km/h | 7.4 m | Long and calm. Packages suffer less |
+| Small van | €450 | up to 4 | 2.5 s | 134 km/h | 7.0 m | One more package, and weight matters less |
+| Large van | €900 | up to 5 | 2.8 s | 124 km/h | 7.9 m | Two more packages. Wide in the old streets |
 
 - **With the roof rack** each takes one more, so the large van can carry six. The extra packages go to places near the others. Keys 5 and 6 choose them.
 - **What they earn:** the computer worked nine shifts of the third day with each, without traffic and without other upgrades. The hatchback made about €96 a shift, the small van €119 and the large van €131. The city car and the estate make about as much as the hatchback, so the choice between the cars is one of taste.
@@ -358,9 +359,9 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 **Title screen, garage and credits**
 
-- **The way through:** title screen, garage, then a shift, a timed run or a free drive. The album of lost tiles opens from the title screen too. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
+- **The way through:** title screen, garage, then a shift, a timed run or a free drive. The album of lost tiles and the customers open from the title screen too. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
 - **Title screen (`src/ui/titleView.ts`):** the player's own car stands on the riverside of Gaia at dusk, with the Dom Luís I bridge and Ribeira behind it. It is the real city of the game, with people walking by. The credit for the map and the heights is here.
-- **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours or in a pattern earned with lost tiles, buys cars, vans and upgrades, and starts the day.
+- **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours or in a pattern earned with lost tiles or with a name in the whole city, buys cars, vans and upgrades, and starts the day.
 - **Credits:** a page of its own, with the full notice for the map and the heights.
 - **Settings:** from the title screen and the pause menu. The difficulty, which is how much traffic there is, the volume, the player's own engine, and the graphics: automatic, or one of four levels that then stays. The picture behind the panel shows the change at once. The graphics do not change the traffic, only how many people walk around.
 - **Keys and gamepad:** all menus work without a mouse. The arrows go to the nearest button in that direction (`src/ui/steps.ts`), and going back returns to the button you came from.
@@ -535,7 +536,7 @@ Asked for by Eduardo on 29 December 2026.
 
 **Upgrades for each car, and the estate for sale: built**
 
-- The rules and prices are under “Upgrades” above. The estate costs €180. The boss has something to say about it, and new lines for the second and third car that gets the same upgrade.
+- The rules and prices are under “Upgrades” above. The estate costs €280. The boss has something to say about it, and new lines for the second and third car that gets the same upgrade.
 - **To judge while playing:** the prices, and whether the estate is worth its own. The computer earns about as much with it as with the hatchback. What the player pays for is that packages suffer a quarter less, and that weight matters less.
 - **A fault seen on the way:** a bus that stopped right behind the player hid the car, because the camera was then inside the bus or behind its roof. Fixed, see below.
 
@@ -612,12 +613,12 @@ Asked for by Eduardo on 29 December 2026.
 **Different days: built (first version, `src/game/days.ts`)**
 
 - **What Eduardo chose:** rain, river fog and roadworks. A match at the stadium and the night of São João were offered and not wanted.
-- **When they come:** the days follow a round of 21, and about half of them are ordinary. Days 1 and 2 always are. Rain comes first on day 3, roadworks on day 5 and fog on day 7. The same kind never comes twice in a row. Fog only comes when the day starts by the river or the sea.
+- **When they come:** the days follow a round of 27, three for each starting place, and about half of them are ordinary. Days 1 and 2 always are. Rain comes first on day 3, roadworks on day 5 and fog on day 7. The same kind never comes twice in a row. Fog only comes when the day starts by the river or the sea.
 - **How the player knows:** the results of the day before and the garage say what is coming. Dona Odete talks about it in the morning, and explains each kind the first time.
 - **Rain** (`src/city/weather.ts`, `src/city/rain.ts`): tyres hold 30% less and the brakes are 30% weaker. From 54 km/h the car needs 11.7 m to stop instead of 8.3 m. Streets are dark and shiny with puddles, lamps are on, drops run down the picture, and most people carry umbrellas. Nobody sits at the café tables, and there are fewer birds. It is dry in tunnels.
 - **River fog:** thick at the height of the river, thin at the Aliados, and gone in Boavista and Antas. From the hills one looks down on it. A foghorn sounds now and then.
 - **Roadworks** (`src/city/roadworks.ts`, `src/city/worksKit.ts`): 14 to 24 streets are closed, on the ways that packages would take that day. The same day always has the same ones. Barriers with signs and blinking lamps stand at both ends, with a small digger, a trench, sand, pipes and people in helmets between them. Both maps show the closed streets.
-- **Never annoying:** a street only closes if there is a way around it that takes about two minutes at most. Main roads, bridges, tunnels, streets with buses or trams, depots, landmarks and the streets of regular customers always stay open. Packages never go to a closed street, and the GPS knows the way around.
+- **Never annoying:** a street only closes if there is a way around it that takes about two minutes at most. Main roads, bridges, tunnels, streets with buses or trams, depots, landmarks, shops and the streets of regular customers always stay open. Packages never go to a closed street, and the GPS knows the way around.
 - **Going through anyway:** barriers give way like café tables, from about 17 km/h in the city car and 11 km/h in the large van. Each costs €1, and Dona Odete has something to say about it. The digger, the sand and the pipes don't give way.
 - **Checked by a test:** `tests/days.test.ts`.
 - **Measured with the computer driving, without traffic:** a day earns the same on each kind of day, give or take €2, and no package came late. About one route in six meets a closed street. The way around then takes 10 seconds longer in the middle, and 101 seconds at most.
@@ -661,9 +662,20 @@ Asked for by Eduardo on 29 December 2026.
 - **Checked by a test:** in `tests/tiles.test.ts` the computer drives up to every tile, with the hatchback or the large van.
 - **Still open:** whether the clues are too easy or too hard, to be seen after Eduardo has played. Some clues mention local history, such as the cannons at Vitória or the old lighthouse at Monte da Luz. They were written from general knowledge, and Eduardo should say if one is wrong. Nobody has listened to the sound of a found tile yet.
 
-**Gameplay proposed by Claude (not chosen yet)**
+**A name in every quarter: built (first version, `src/game/quarters.ts`)**
 
-- **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
+- **Eleven quarters:** Ribeira, Baixa, Cedofeita, Bonfim, Campanhã, Paranhos, Ramalde, Lordelo, Foz, Matosinhos and Gaia. Their borders are the real ones of the parishes, from OpenStreetMap: in Porto those from before 2013, which people still use. Small parishes are joined, such as Sé, São Nicolau and Miragaia in Ribeira. Rio Tinto, Pedrouços and Valbom, at the edge of the map, belong to none. That is 865 of 12,019 addresses.
+- **Good words:** a package that arrives in time and in good condition brings one, and two if it is for a regular customer. They are never lost. The stars come at 1, 3 and 7 good words.
+- **What stars bring:** each adds 7% of the pay to the tip in that quarter. With two, a shop there sends its packages with the player, once a day at most, and pays a quarter more. The third brings a present of €25. Three stars in all eleven bring a paint for the cars: golden filigree hearts.
+- **Eleven shops**, all invented: a guitar maker, a stationer, a gallery, a pottery, a bakery, a pharmacy, a repair shop, a florist, a pastry shop, a cannery and a port cellar. Six of the names were looked up on the web, and no real shop turned up. Port wine and tinned sardines are new packages.
+- **On the street:** people on the pavements wave when the player is known in their quarter, and more of them with every star.
+- **On the screen:** the quarter and its stars stand beside the name of the street. A new star brings a card, a jingle and a line from Dona Odete. The results of the day say where people are talking. “Customers” has a second page with a map of the city, coloured by stars, and what is missing for the next one.
+- **Work everywhere:** before, packages hardly ever went to Ramalde, Campanhã, Paranhos or Cedofeita. Now half of the ordinary ones go to the quarter around where the player is least known. There are two more places to start, Paranhos and Ramalde, which makes nine. And there are two more regular customers, sixteen in all: Lurdes runs the lost property office at the station with a parrot, and Nelo is a night watchman with a fox.
+- **How long it takes:** in a model of three careers of 50 days, with one package in five damaged, the first shop comes on day 2 to 5 and the first third star on day 11 to 16. Two of the three have the whole city by day 40 and 44, and the third is one star short.
+- **Higher prices, asked for by Eduardo:** in a model of 30 days a day now brings about €77 with the hatchback, up from €55, and about €99 with the large van, up from €82. Tips for daring driving and the €5 for each lost tile come on top. So the estate went from €180 to €280, the small van from €280 to €450 and the large van from €560 to €900. The roof rack and the second level of boxes, tyres and engine cost more too. The GPS and all first levels cost the same, so that there is something to buy after a day or two.
+- **What is kept:** the good words, with the savings. Starting again from day 1 deletes them, and the button says so.
+- **Checked by a test:** `tests/quarters.test.ts` looks at known places in all quarters, the rules for stars, shops, tips and presents, and 27 days of packages, which reach every quarter.
+- **Still open:** the prices, the pace and the words, to be seen after Eduardo has played. Nobody has listened to the jingle for a star yet.
 
 Eduardo decided against a rival courier.
 

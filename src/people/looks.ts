@@ -28,6 +28,8 @@ const CAST: Record<RegularId, typeof plain & { tall: number; wide: number; skin:
   valdemar: { ...plain, tall: 1.08, wide: 0.94, skin: 0, hair: 5, top: 6, bottom: 1, hat: true },
   rosario: { ...plain, woman: true, tall: 0.98, wide: 1.04, skin: 1, hair: 2, top: 4, bottom: 6, long: true, skirt: true },
   martim: { ...plain, tall: 1.04, wide: 1, skin: 2, hair: 3, top: 6, bottom: 1 },
+  lurdes: { ...plain, woman: true, tall: 0.94, wide: 1.08, skin: 1, hair: 2, top: 2, bottom: 0, skirt: true },
+  nelo: { ...plain, tall: 1.03, wide: 1.12, skin: 2, hair: 0, top: 6, bottom: 1, hat: true },
 };
 /** The number of a regular customer. */
 export const lookOf = (id: RegularId) => LOOKS + REGULARS.findIndex((r) => r.id === id);

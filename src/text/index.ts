@@ -35,4 +35,4 @@ const tenths = (seconds: number) => new Intl.NumberFormat(now.locale, { minimumF
 export const racing = (seconds: number) => { const s = Math.max(0, Math.ceil(seconds * 10 - 1e-6)), rest = tenths((s % 600) / 10); return `${Math.floor(s / 600)}:${s % 600 < 100 ? '0' : ''}${rest}`; };
 /** How much quicker or slower: −1.4 s, +0.3 s. */
 export const apart = (seconds: number) => `${seconds < 0 ? '−' : '+'}${tenths(Math.abs(seconds))} s`;
-export const address = (s: Stop) => (s.regular ? `${talk().regulars[s.regular].name}, ${s.street}` : s.landmark ? now.landmarks[s.landmark] : `${s.street}, ${s.number}`);
+export const address = (s: Stop) => (s.regular ? `${talk().regulars[s.regular].name}, ${s.street}` : s.shop ? `${now.shops[s.shop].name}, ${s.street}` : s.landmark ? now.landmarks[s.landmark] : `${s.street}, ${s.number}`);

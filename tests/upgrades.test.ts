@@ -12,12 +12,13 @@ import { buy, buyCar, canBuy, canBuyAny, canBuyCar, drive, fit, inside, mayDrive
 import { manifest, roads } from './city.ts';
 
 test('an upgrade costs its price, once for each level', () => {
-  let p = { ...NOTHING, savings: 205 };
-  assert.equal(canBuy({ ...p, savings: 149 }, 'rack'), false);
-  p = { ...p, savings: 59 };
+  const [first, second] = UPGRADES[0].prices;
+  let p = { ...NOTHING, savings: 0 };
+  assert.deepEqual([-1, 0].map((more) => canBuy({ ...p, savings: priceOf(p, 'rack')! + more }, 'rack')), [false, true]);
+  p = { ...p, savings: first - 1 };
   assert.equal(buy(p, 'boxes'), p, 'nothing happens without the money');
-  p = buy({ ...p, savings: 205 }, 'boxes');
-  assert.deepEqual([p.savings, p.upgrades, priceOf(p, 'boxes')], [145, { all: { boxes: 1 } }, 140]);
+  p = buy({ ...p, savings: first + second + 5 }, 'boxes');
+  assert.deepEqual([p.savings, p.upgrades, priceOf(p, 'boxes')], [second + 5, { all: { boxes: 1 } }, second]);
   p = buy(p, 'boxes');
   assert.deepEqual([p.savings, p.upgrades, priceOf(p, 'boxes')], [5, { all: { boxes: 2 } }, null]);
   assert.equal(buy({ ...p, savings: 9999 }, 'boxes').savings, 9999, 'there is no third level');
@@ -31,7 +32,7 @@ test('every car has its own upgrades, and only the boxes are in all of them', ()
   assert.deepEqual([p.savings, p.upgrades], [400 - 60 - 50 - 70, { all: { boxes: 1 }, hatch: { gps: 1, tyres: 1 } }]);
   assert.deepEqual([inside(p, 'hatch'), inside(p, 'city')], [{ boxes: 1, gps: 1, tyres: 1 }, { boxes: 1 }]);
   p = buy(buy(drive(p, 'city'), 'gps'), 'boxes');
-  assert.deepEqual([p.savings, p.upgrades], [220 - 40 - 140, { all: { boxes: 2 }, hatch: { gps: 1, tyres: 1 }, city: { gps: 1 } }], 'the parts of a small car cost less');
+  assert.deepEqual([p.savings, p.upgrades], [220 - 40 - 180, { all: { boxes: 2 }, hatch: { gps: 1, tyres: 1 }, city: { gps: 1 } }], 'the parts of a small car cost less');
   assert.deepEqual([timesBought(p, 'gps'), timesBought(p, 'boxes'), timesBought(p, 'rack')], [2, 2, 0]);
   // one that is still for sale: only what works in all of them
   const rich = { ...NOTHING, savings: 9999 };
@@ -48,23 +49,24 @@ test('every car has its own upgrades, and only the boxes are in all of them', ()
 });
 
 test('two cars are free to choose, and the others have to be bought once', () => {
-  let p = { ...NOTHING, savings: 300 };
+  const { estate, van, bigVan } = VEHICLES;
+  let p = { ...NOTHING, savings: van.price + estate.price };
   assert.deepEqual(IDS.filter((id) => mayDrive(p, id)), ['city', 'hatch']);
   assert.equal(drive(p, 'estate'), p);
   assert.equal(drive(buyCar(drive(buyCar(p, 'estate'), 'hatch'), 'van'), 'estate').vehicle, 'estate', 'and it stays');
-  assert.ok(VEHICLES.estate.price < VEHICLES.van.price && VEHICLES.van.price < VEHICLES.bigVan.price);
+  assert.ok(estate.price < van.price && van.price < bigVan.price);
   assert.equal(drive(p, 'van'), p, 'not without buying it');
   assert.equal(buyCar(p, 'bigVan'), p, 'nothing happens without the money');
   assert.equal(buyCar(p, 'city'), p);
   p = buyCar(p, 'van');
-  assert.deepEqual([p.savings, p.vehicle, p.fleet], [300 - VEHICLES.van.price, 'van', ['van']]);
+  assert.deepEqual([p.savings, p.vehicle, p.fleet], [estate.price, 'van', ['van']]);
   assert.equal(canBuyCar({ ...p, savings: 9999 }, 'van'), false, 'one is enough');
   p = drive(p, 'city');
   assert.equal(drive(p, 'van').vehicle, 'van', 'it stays in the garage');
   assert.deepEqual([NOTHING.vehicle, NOTHING.fleet], ['hatch', []]);
   assert.deepEqual([49, 50].map((savings) => canBuyAny({ ...NOTHING, savings })), [false, true]);
   const upgrades = only('hatch', readOwned('all')), fleet: VehicleId[] = ['estate', 'van', 'bigVan'];
-  assert.deepEqual([179, 180].map((savings) => canBuyAny({ ...NOTHING, upgrades, savings })), [false, true]);
+  assert.deepEqual([estate.price - 1, estate.price].map((savings) => canBuyAny({ ...NOTHING, upgrades, savings })), [false, true]);
   assert.equal(canBuyAny({ ...NOTHING, upgrades, fleet, savings: 9999 }), false, 'the menu says nothing about cars that stand still');
   assert.equal(canBuyAny({ ...NOTHING, upgrades, fleet, vehicle: 'van', savings: 9999 }), true);
 });

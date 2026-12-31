@@ -18,7 +18,7 @@ export interface Item {
 /** hot: it cools down. corners: it does not like them. asleep: it wakes up when the car stops. big: it needs a van, and suffers most from a crash. */
 export type Rule = 'hot' | 'corners' | 'asleep' | 'big';
 export type SpecialId = 'francesinha' | 'weddingCake' | 'rooster' | 'piano';
-export type ItemId = SpecialId | 'books' | 'cake' | 'flowers' | 'medicine' | 'tiles' | 'crockery' | 'guitar' | 'computer' | 'bread' | 'painting' | 'washer' | 'papers' | 'fish';
+export type ItemId = SpecialId | 'books' | 'cake' | 'flowers' | 'medicine' | 'tiles' | 'crockery' | 'guitar' | 'computer' | 'bread' | 'painting' | 'washer' | 'papers' | 'fish' | 'port' | 'tins';
 
 export const ITEMS: Item[] = [
   { id: 'books', fragile: 0.4, weight: 0.6, pay: 1, time: 1.05 },
@@ -34,6 +34,12 @@ export const ITEMS: Item[] = [
   { id: 'washer', fragile: 0.6, weight: 1, pay: 1.35, time: 1.12 },
   { id: 'papers', fragile: 0.15, weight: 0, pay: 1.15, time: 0.88 },
   { id: 'fish', fragile: 0.3, weight: 0.4, pay: 1.2, time: 0.9 },
+];
+
+/** Only the shops have these: see shops.ts. */
+export const SHOP_ITEMS: Item[] = [
+  { id: 'port', fragile: 1.4, weight: 0.45, pay: 1.35, time: 1.05 },
+  { id: 'tins', fragile: 0.2, weight: 0.3, pay: 1.2, time: 1 },
 ];
 
 /** At most one of them comes with each round. New ones come in this order. */

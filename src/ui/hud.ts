@@ -14,6 +14,7 @@ import { swatch } from '../car/patterns.ts';
 import { complete, type Found } from '../game/tiles.ts';
 import { IDS, ratings, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import { verdict } from '../game/boss.ts';
+import { famous, QUARTER_IDS, starsIn } from '../game/quarters.ts';
 import { PARTS, REGULARS } from '../game/regulars.ts';
 import { depotOf, type DepotId } from '../places.ts';
 import { face } from './faces.ts';
@@ -219,10 +220,10 @@ export function showGarage(p: Progress, look: VehicleId, from: DepotId, kind: Da
   const mine = colourOf(p, look);
   $('colour-name').textContent = t.colours[mine];
   $('colours').replaceChildren(...COLOUR_IDS.map((c) => {
-    const area = SPECIAL[c]?.area, locked = !!area && c !== mine && !complete(tiles, area), name = locked ? t.paintLocked(t.colours[c], t.areas[area]) : t.colours[c];
+    const paint = SPECIAL[c], area = paint?.area, locked = !!paint && c !== mine && !(area ? complete(tiles, area) : famous(p.fame)), name = !locked ? t.colours[c] : area ? t.paintLocked(t.colours[c], t.areas[area]) : t.paintFamous(t.colours[c]);
     const b = make('button', '', { ariaLabel: name, title: name, ariaPressed: String(c === mine) });
-    // the way to a paint that the player does not have yet leads to the album
-    if (locked) { b.dataset.do = 'tiles'; b.className = 'locked'; } else b.dataset.colour = c;
+    // the way to a paint that the player does not have yet leads to the album, or to the map with their name
+    if (locked) { b.dataset.do = area ? 'tiles' : 'names'; b.className = 'locked'; } else b.dataset.colour = c;
     b.style.background = swatch(c);
     return b;
   }));
@@ -296,6 +297,9 @@ export function showResults(shift: Shift, newBest: boolean, after: Progress | nu
   }
   const dared = shift.results.reduce((sum, r) => sum + r.daring, 0);
   if (dared) row(body, 'td', [t.daring, (Object.keys(shift.dared) as MoveKind[]).filter((k) => shift.dared[k]).map((k) => t.dared[k](shift.dared[k])).join(', '), '', '', money(dared)]);
+  // where people have said something good, and the stars there
+  const told = QUARTER_IDS.filter((q) => (shift.fame[q] ?? 0) > (shift.before[q] ?? 0));
+  if (told.length) row(body, 'td', [t.nameToday, told.map((q) => `${t.quarters[q]} ${'★'.repeat(starsIn(shift.fame, q))}`.trim()).join(', '), '', '', '']);
   if (shift.requested) row(body, 'td', [t.request, talk().boss.name, '', '', money(shift.request!.bonus)]);
   if (shift.bill) row(body, 'td', [t.bill, (Object.keys(RULES.bill) as Make[]).filter((m) => RULES.bill[m] && shift.broken[m]).map((m) => t.broken[m](shift.broken[m])).join(', '), '', '', `−${money(shift.bill)}`]);
   $('results').replaceChildren(table);

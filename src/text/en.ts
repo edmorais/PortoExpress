@@ -3,6 +3,7 @@ import type { ItemId, SpecialId } from '../game/items.ts';
 import type { Happening } from '../game/special.ts';
 import type { BridgeId, Medal, RunId } from '../game/runs.ts';
 import type { AreaId, TileId } from '../game/tiles.ts';
+import type { QuarterId } from '../game/quarters.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { ColourId } from '../car/colours.ts';
 import type { VehicleId } from '../car/vehicles.ts';
@@ -121,12 +122,28 @@ export const en = {
   startsAt: (where: string) => `Tomorrow you start ${where}.`,
   forecast: { rain: 'Forecast: rain and slippery streets.', fog: 'Forecast: fog by the river and the sea.', works: 'Roadworks: some streets will be closed.' },
   mapWorks: 'The yellow signs mark streets that are closed today.',
-  reset: 'Start again from day 1', resetSure: 'This deletes your savings, cars, upgrades and customers. Press again to confirm',
+  reset: 'Start again from day 1', resetSure: 'This deletes your savings, cars, upgrades, customers and your good name. Press again to confirm',
   // the boss's request, and the regular customers
   request: 'Today’s request', requestDone: (bonus: string) => `done! +${bonus}`,
   requests: { onTime: (done: string, many: string) => `${done} of ${many} on time`, packages: (done: string, many: string) => `${done} of ${many} packages`, perfect: (done: string, many: string) => `${done} of ${many} without a scratch`, money: (done: string, many: string) => `${done} of ${many}` },
   customers: 'Customers', customersHow: 'Deliver on time and in good condition, and they tell you more and tip better.',
   unknown: 'Somebody you haven’t met yet', trust: (known: number, of: number) => `${known} of ${of} parts of the story`, present: 'with a present',
+  regularCustomers: 'Regular customers',
+  // a name in every quarter. Every star has its own word
+  quarters: {
+    ribeira: 'Ribeira', baixa: 'Baixa', cedofeita: 'Cedofeita', bonfim: 'Bonfim', campanha: 'Campanhã', paranhos: 'Paranhos', ramalde: 'Ramalde', lordelo: 'Lordelo', foz: 'Foz', matosinhos: 'Matosinhos', gaia: 'Gaia',
+  } satisfies Record<QuarterId, string> as Record<QuarterId, string>,
+  nameIn: 'Your name in the city', nameHow: (tip: string, gift: string) => `Good deliveries make people talk. Every star adds ${tip} to your tips in that quarter. With two, a shop there sends you its packages, and they pay better. The third brings a present of ${gift}.`,
+  known: ['Nobody knows you yet', 'A known face', 'A good name', 'One of us'], stars: (n: number, of: number) => `${n} of ${of} stars`,
+  toNext: (n: number) => (n === 1 ? '1 good delivery to the next star' : `${n} good deliveries to the next star`),
+  toGo: (n: number) => `${n} to go`,
+  starTip: (percent: string) => `${percent} more in tips here`, starShop: (shop: string) => `New customer: ${shop}`, starGift: (gift: string) => `A present: +${gift}`,
+  nameToday: 'People are talking',
+  shops: {
+    ribeira: { name: 'A Quinta Corda', what: 'guitar maker' }, baixa: { name: 'Papel Avulso', what: 'stationer' }, cedofeita: { name: 'Galeria Torta', what: 'art gallery' }, bonfim: { name: 'Barro & Filhos', what: 'pottery' },
+    campanha: { name: 'Pão das Seis', what: 'bakery' }, paranhos: { name: 'Farmácia Ai Jesus', what: 'pharmacy' }, ramalde: { name: 'Parafuso a Menos', what: 'repair shop' }, lordelo: { name: 'Flores do Costume', what: 'florist' },
+    foz: { name: 'Mais Uma Fatia', what: 'pastry shop' }, matosinhos: { name: 'Muita Lata', what: 'tinned fish' }, gaia: { name: 'Caves Soneca', what: 'port cellar' },
+  } satisfies Record<QuarterId, { name: string; what: string }> as Record<QuarterId, { name: string; what: string }>,
   // timed runs
   runs: 'Timed runs', runsHow: 'From one place to another against the clock, by any way you like. The weather is fair and the traffic light every time. Your best try drives along as a ghost.',
   youDrive: (car: string) => `You drive: ${car}`,
@@ -146,6 +163,7 @@ export const en = {
   gotTile: (name: string) => `Lost tile: ${name}`,
   showRoughly: 'Show me roughly where', mapTile: 'A lost tile hangs somewhere in the blue circle.',
   paintLater: (paint: string) => `All six: “${paint}” paint for your cars`, paintNow: (paint: string) => `“${paint}” paint is in the garage`, paintLocked: (paint: string, area: string) => `${paint}: find all six lost tiles of “${area}”`,
+  paintFamous: (paint: string) => `${paint} paint: three stars in every quarter`,
   areas: { old: 'The old town', east: 'The north and the east', sea: 'Down to the sea', gaia: 'Gaia' } satisfies Record<AreaId, string> as Record<AreaId, string>,
   lost: {
     sunset: { name: 'The sunset', clue: 'A street called Virtues, and a wall to sit on. The sun goes down here every day, and people still clap.' },
@@ -186,7 +204,7 @@ export const en = {
   colour: 'Colour',
   colours: {
     red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', turquoise: 'Turquoise', blue: 'Blue', wine: 'Port wine', pink: 'Pink', white: 'White', graphite: 'Graphite',
-    azulejo: 'Tiles', calcada: 'Pavement', beach: 'Beach tent', grapes: 'Grapes',
+    azulejo: 'Tiles', calcada: 'Pavement', beach: 'Beach tent', grapes: 'Grapes', filigree: 'Filigree',
   } satisfies Record<ColourId, string> as Record<ColourId, string>,
   // the workshop
   upgradesTitle: 'Upgrades', forAll: 'for every car', notYet: (car: string) => `${car} · once you own it`,
@@ -206,14 +224,14 @@ export const en = {
   items: {
     books: 'Books', cake: 'Birthday cake', flowers: 'Flowers', medicine: 'Medicine', tiles: 'Hand-painted tiles', crockery: 'Crockery', guitar: 'Portuguese guitar',
     computer: 'Computer', bread: 'Fresh bread', painting: 'Painting', washer: 'Washing machine', papers: 'Urgent papers', fish: 'Fresh fish',
-    francesinha: 'Francesinha', weddingCake: 'Wedding cake', rooster: 'Sleeping rooster', piano: 'Piano',
+    francesinha: 'Francesinha', weddingCake: 'Wedding cake', rooster: 'Sleeping rooster', piano: 'Piano', port: 'Port wine', tins: 'Tinned sardines',
   } satisfies Record<ItemId, string> as Record<ItemId, string>,
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',
   } satisfies Record<PlaceId, string> as Record<PlaceId, string>,
   // where a day of work starts
   depots: {
-    office: 'at the office', campanha: 'in Campanhã', boavista: 'in Boavista', gaia: 'in Gaia', antas: 'in Antas', foz: 'in Foz', matosinhos: 'in Matosinhos',
+    office: 'at the office', campanha: 'in Campanhã', boavista: 'in Boavista', gaia: 'in Gaia', antas: 'in Antas', foz: 'in Foz', matosinhos: 'in Matosinhos', paranhos: 'in Paranhos', ramalde: 'in Ramalde',
   } satisfies Record<DepotId, string> as Record<DepotId, string>,
   landmarks,
 };

@@ -73,6 +73,8 @@ export const DEPOTS = [
   { id: 'antas', lat: 41.1625, lon: -8.587 },
   { id: 'foz', lat: 41.1515, lon: -8.6745 },
   { id: 'matosinhos', lat: 41.18, lon: -8.688 },
+  { id: 'paranhos', lat: 41.1757, lon: -8.6001 },
+  { id: 'ramalde', lat: 41.1655, lon: -8.644 },
 ] as const satisfies Place[];
 export type DepotId = (typeof DEPOTS)[number]['id'];
 /** Where a day starts. The first day is 1. */

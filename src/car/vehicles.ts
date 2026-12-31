@@ -42,15 +42,15 @@ export const VEHICLES: Record<VehicleId, Vehicle> = {
     power: 1, topSpeed: 1, grip: 1, braking: 1, care: 1, room: 0, space: 1, inside: 1, pitch: 1, view: { far: 5.6, up: 2.35, eye: [0.55, 1.22] },
   },
   estate: {
-    id: 'estate', price: 180, parts: 1.1, body: [0.84, 2.19], roof: 1.45, radius: 0.84, circles: [-1.34, -0.45, 0.45, 1.34], weight: 1.2, inertia: 2, wheelbase: 2.64, maxSteer: 0.62,
+    id: 'estate', price: 280, parts: 1.1, body: [0.84, 2.19], roof: 1.45, radius: 0.84, circles: [-1.34, -0.45, 0.45, 1.34], weight: 1.2, inertia: 2, wheelbase: 2.64, maxSteer: 0.62,
     power: 0.91, topSpeed: 1.03, grip: 0.96, braking: 0.96, care: 0.75, room: 0, space: 1.5, inside: 2, pitch: 0.95, view: { far: 5.9, up: 2.4, eye: [0.62, 1.22] },
   },
   van: {
-    id: 'van', price: 280, parts: 1.2, body: [0.83, 2.05], roof: 1.86, radius: 0.83, circles: [-1.22, -0.41, 0.41, 1.22], weight: 1.35, inertia: 1.8, wheelbase: 2.56, maxSteer: 0.63,
+    id: 'van', price: 450, parts: 1.2, body: [0.83, 2.05], roof: 1.86, radius: 0.83, circles: [-1.22, -0.41, 0.41, 1.22], weight: 1.35, inertia: 1.8, wheelbase: 2.56, maxSteer: 0.63,
     power: 0.85, topSpeed: 0.92, grip: 0.92, braking: 0.93, care: 0.88, room: 1, space: 2, inside: 3, pitch: 0.92, diesel: true, view: { far: 6.2, up: 2.75, eye: [0.72, 1.32] },
   },
   bigVan: {
-    id: 'bigVan', price: 560, parts: 1.4, body: [0.92, 2.45], roof: 2.24, radius: 0.92, circles: [-1.53, -0.51, 0.51, 1.53], weight: 1.9, inertia: 2.5, wheelbase: 3, maxSteer: 0.65,
+    id: 'bigVan', price: 900, parts: 1.4, body: [0.92, 2.45], roof: 2.24, radius: 0.92, circles: [-1.53, -0.51, 0.51, 1.53], weight: 1.9, inertia: 2.5, wheelbase: 3, maxSteer: 0.65,
     power: 0.77, topSpeed: 0.86, grip: 0.85, braking: 0.88, care: 0.85, room: 2, space: 3, inside: 4, pitch: 0.82, diesel: true, view: { far: 7, up: 3.2, eye: [1.3, 1.72] },
   },
 };

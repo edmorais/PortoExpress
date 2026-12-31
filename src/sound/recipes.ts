@@ -440,6 +440,8 @@ export const RECIPES = {
   ruined: () => mono(phrase([[0, 8], [0.2, 5], [0.4, 2], [0.7, -4]], 1.2)),
   talk: () => mono(phrase([[0, 17], [0.09, 21]], 0.4)),
   dared: () => mono(phrase([[0, 12, 0.7], [0.06, 17, 0.8], [0.12, 24]], 0.5)), tipLost: () => mono(phrase([[0, 6], [0.13, 0]], 0.6)),
+  // a star in one of the quarters
+  star: () => mono(phrase([[0, 7], [0.1, 12], [0.2, 16], [0.3, 19], [0.42, 16], [0.52, 24]], 1.1)),
   // a lost tile
   tile: () => mono(together(clink(), phrase([[0, 12], [0.09, 16], [0.18, 19], [0.27, 24], [0.45, 19], [0.54, 24]], 1.2), 0.09)),
   // before a timed run: once for every second, and then off you go

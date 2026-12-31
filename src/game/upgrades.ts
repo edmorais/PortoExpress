@@ -8,13 +8,13 @@ export type Owned = Partial<Record<UpgradeId, number>>;
 /** Every car and van has its own. What works in all of them is under "all". */
 export type Upgrades = Partial<Record<VehicleId | 'all', Owned>>;
 
-/** A normal shift earns €40 to €80. prices: one for each level, for the hatchback. all: bought once for every car and van. */
+/** A normal shift earns €55 to €105, more with a good name in the city. The first things are cheap, so that there is something to buy after a day or two. prices: one for each level, for the hatchback. all: bought once for every car and van. */
 export const UPGRADES: { id: UpgradeId; prices: number[]; all?: boolean }[] = [
-  { id: 'boxes', prices: [60, 140], all: true },
+  { id: 'boxes', prices: [60, 180], all: true },
   { id: 'gps', prices: [50] },
-  { id: 'tyres', prices: [70, 140] },
-  { id: 'engine', prices: [80, 160] },
-  { id: 'rack', prices: [150] },
+  { id: 'tyres', prices: [70, 200] },
+  { id: 'engine', prices: [80, 240] },
+  { id: 'rack', prices: [220] },
 ];
 const kind = (id: UpgradeId) => UPGRADES.find((u) => u.id === id)!;
 /** Everything that is in one of them. */

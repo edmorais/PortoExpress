@@ -1,5 +1,6 @@
 import { timesBefore, type DayKind } from '../game/days.ts';
 import type { SpecialId } from '../game/items.ts';
+import { famous, MOST_STARS, NAME, QUARTER_IDS, starsIn } from '../game/quarters.ts';
 import { PARTS, pleases, REGULARS, type Friends } from '../game/regulars.ts';
 import type { Shift, ShiftEvent } from '../game/shift.ts';
 import { complete, TILES, type Found, type TileId } from '../game/tiles.ts';
@@ -93,6 +94,17 @@ export function comments(e: ShiftEvent, shift: Shift, before: Friends): Line[] {
     if (!id) return [];
     const { length } = talk().boss.special[id].on, line = shift.known.includes(id) ? some(Array.from({ length: length - 1 }, (_, i) => i + 1), shift.day) : 0;
     return [boss(() => talk().boss.special[id].on[line])];
+  }
+  if (e.type === 'known') {
+    const { quarter, stars } = e, { names } = talk().boss, lines: Line[] = [];
+    // not after the very first package: then there is enough to say already
+    if (stars === 1 && QUARTER_IDS.filter((q) => starsIn(shift.fame, q)).length === 2) lines.push(boss(() => talk().boss.names.first));
+    if (stars === NAME.shop) {
+      if (QUARTER_IDS.filter((q) => starsIn(shift.fame, q) >= NAME.shop).length === 1) lines.push(boss(() => talk().boss.names.shop));
+      lines.push(boss(() => talk().boss.names.shops[quarter]));
+    }
+    if (stars === MOST_STARS) { const line = some(names.third.map((_, i) => i), shift.day); lines.push(boss(() => (famous(shift.fame) ? talk().boss.names.all : talk().boss.names.third[line]))); }
+    return lines;
   }
   if (e.type !== 'delivered') return [];
   const bold: Line[] = [], { condition, item } = e.result.job;

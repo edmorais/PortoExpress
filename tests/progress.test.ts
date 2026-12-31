@@ -10,7 +10,7 @@ const shift = { left: -4, money: 42.5, results: [result(10, 1), result(-5, 1), r
 
 test('a finished shift adds a day, its money and its packages', () => {
   const one = afterShift(NOTHING, shift);
-  assert.deepEqual(one, { days: 1, savings: 42.5, best: 42.5, packages: 3, good: 1, upgrades: {}, regulars: {}, vehicle: 'hatch', fleet: [], paint: {}, specials: [] });
+  assert.deepEqual(one, { days: 1, savings: 42.5, best: 42.5, packages: 3, good: 1, upgrades: {}, regulars: {}, fame: {}, vehicle: 'hatch', fleet: [], paint: {}, specials: [] });
   const two = afterShift(one, { ...shift, money: 20.1 });
   assert.deepEqual([two.days, two.savings, two.best, two.packages], [2, 62.6, 42.5, 6]);
   assert.deepEqual(NOTHING.days, 0, 'nothing is changed in place');

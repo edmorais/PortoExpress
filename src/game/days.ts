@@ -7,12 +7,12 @@ export type DayKind = (typeof KINDS)[number];
 /** The ones worth a word. */
 export type Unusual = Exclude<DayKind, 'fair'>;
 
-/** Three rounds of the seven places where a day can start (see places.ts), and then again from the beginning. The first two
+/** Three rounds of the nine places where a day can start (see places.ts), and then again from the beginning. The first two
  *  days are for learning the game. Fog lies low, so it comes when the day starts by the river or the sea. */
 const ROUND: DayKind[] = [
-  'fair', 'fair', 'rain', 'fair', 'works', 'fair', 'fog',
-  'works', 'fair', 'rain', 'fog', 'fair', 'fair', 'works',
-  'rain', 'fair', 'fair', 'works', 'rain', 'fog', 'fair',
+  'fair', 'fair', 'rain', 'fair', 'works', 'fair', 'fog', 'fair', 'works',
+  'rain', 'fair', 'fair', 'fog', 'fair', 'works', 'fair', 'rain', 'fair',
+  'works', 'fair', 'rain', 'fair', 'works', 'fog', 'fair', 'rain', 'fair',
 ];
 
 /** day: the first is 1. */

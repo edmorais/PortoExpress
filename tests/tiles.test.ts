@@ -89,8 +89,9 @@ test('the circle on the map has the tile in it, but never in the middle', () => 
 
 test('every part of the city is worth a paint of its own', () => {
   const special = COLOUR_IDS.filter((c) => SPECIAL[c]);
-  assert.deepEqual(special.map((c) => SPECIAL[c]!.area).sort(), [...AREAS].sort());
-  assert.equal(new Set(special.map((c) => SPECIAL[c]!.number)).size, AREAS.length);
+  assert.deepEqual(special.flatMap((c) => SPECIAL[c]!.area ?? []).sort(), [...AREAS].sort());
+  assert.deepEqual(special.filter((c) => !SPECIAL[c]!.area), ['filigree'], 'and one is for a name in the whole city');
+  assert.equal(new Set(special.map((c) => SPECIAL[c]!.number)).size, special.length);
   for (const c of special) {
     const { fill, defs } = cloth(c);
     assert.match(fill, /^url\(#cloth\d+\)$/);

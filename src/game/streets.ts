@@ -1,6 +1,8 @@
 import type { Roads } from '../city/roads.ts';
 import { LANDMARKS, position, type LandmarkId } from '../places.ts';
+import type { QuarterId } from './quarters.ts';
 import { REGULARS, type RegularId } from './regulars.ts';
+import { SHOPS } from './shops.ts';
 
 /** Written by tools/streets.py. */
 export interface StreetData {
@@ -10,7 +12,7 @@ export interface StreetData {
 }
 
 /** Somewhere to collect or deliver a package. The car stops at x, z; the door is where the customer is. y: the height, if it is not on the ground. */
-export interface Stop { x: number; z: number; y?: number; doorX: number; doorZ: number; street: string; number: number; landmark?: LandmarkId; regular?: RegularId }
+export interface Stop { x: number; z: number; y?: number; doorX: number; doorZ: number; street: string; number: number; landmark?: LandmarkId; regular?: RegularId; shop?: QuarterId; quarter?: QuarterId }
 
 /** Street names and addresses. */
 export class Streets {
@@ -19,6 +21,8 @@ export class Streets {
   readonly landmarks: Stop[] = [];
   /** Where the regular customers live. */
   readonly regulars: Stop[] = [];
+  /** The shops. Somebody may live above them: their addresses are among the others too. */
+  readonly shops: Stop[] = [];
   /** Which name every piece of road has. 0 is none. */
   readonly name: Uint16Array;
 
@@ -30,14 +34,19 @@ export class Streets {
       const [x, z, doorX, doorZ, name, number] = data.stops.slice(i, i + 6);
       if (roads.nearest(x / 10, z / 10, 9, true)) this.stops.push({ x: x / 10, z: z / 10, doorX: doorX / 10, doorZ: doorZ / 10, street: data.names[name], number });
     }
+    /** The address of a street that is closest to a point. */
+    const find = (place: { street: string; lat: number; lon: number }) => {
+      const at = position(place, origin), away = (s: Stop) => Math.hypot(s.x - at.x, s.z - at.z);
+      return this.stops.filter((s) => s.street === place.street).reduce<Stop | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
+    };
     for (const r of REGULARS) {
-      const at = position(r, origin), away = (s: Stop) => Math.hypot(s.x - at.x, s.z - at.z);
-      const home = this.stops.filter((s) => s.street === r.street).reduce<Stop | null>((a, b) => (a && away(a) < away(b) ? a : b), null);
+      const home = find(r);
       if (!home) continue;
       home.regular = r.id;
       this.regulars.push(home);
       this.stops.splice(this.stops.indexOf(home), 1);
     }
+    for (const s of SHOPS) { const door = find(s); if (door) this.shops.push({ ...door, shop: s.id }); }
     for (const l of LANDMARKS) {
       const high = data.above?.[l.id];
       if (high) {

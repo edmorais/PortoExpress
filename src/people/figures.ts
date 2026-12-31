@@ -72,7 +72,7 @@ const MOVE = /* glsl */ `
   int what = int(part.x + 0.5), limb = int(part.y + 0.5), has = int(wear.w + 0.5);
   vec3 p = position;
   float shown = what == ${LONG_HAIR} ? float(has & 1) : what == ${SKIRT} ? float((has >> 1) & 1) : what == ${BAG} ? float((has >> 2) & ~(has >> 5) & 1) : what == ${HAT} ? float((has >> 3) & 1) : what == ${PACK} ? float((has >> 4) & 1) : what >= ${CLOTH} ? float((has >> 5) & 1) : 1.0;
-  float turn = pose.x * 6.2832, quick = pose.y, fear = pose.z, lean = min(0.32, 0.03 * quick);
+  float turn = pose.x * 6.2832, quick = pose.y, fear = pose.z, waves = max(0.0, pose.w - 1.0), talks = waves > 0.0 ? 0.0 : pose.w, lean = min(0.32, 0.03 * quick);
   bool leg = limb == ${LEG_L} || limb == ${LEG_R}, arm = limb == ${ARM_L} || limb == ${ARM_R};
   float sits = smoothstep(0.8, 1.4, min(legLeft.x, legRight.x)); // both thighs forward
   float hand = limb == ${LEG_L} || limb == ${ARM_L} ? -1.0 : 1.0;
@@ -83,12 +83,15 @@ const MOVE = /* glsl */ `
     p.yz = swung(p.yz, ${HIP.toFixed(3)}, bend.x);
   } else if (arm) {
     float a = -hand * legRight.w + fear * (2.5 + 0.35 * sin(turn * 3.0 + hand));
-    a += sits * (0.75 - 0.5 * pose.w * step(0.0, hand)); // hands on the table
-    if (hand > 0.0) a += pose.w * (0.55 + 0.4 * sin(turn)); // talking with one hand
+    a += sits * (0.75 - 0.5 * talks * step(0.0, hand)); // hands on the table
+    if (hand > 0.0) a += talks * (0.55 + 0.4 * sin(turn)); // talking with one hand
+    float hello = hand == ((has & 36) == 0 ? 1.0 : -1.0) ? waves : 0.0; // waving, with the other hand if there is a bag or an umbrella in this one
+    a = mix(a, 2.75 + 0.22 * sin(turn * 2.0), hello);
     bool holds = hand > 0.0 && (has >> 5 & 1) == 1;
     if (holds) a = ${HOLD};
     p.yz = swung(p.yz, 1.33, a);
     if (fear > 0.0 && !holds) p.x += hand * fear * max(0.0, p.y - 1.33) * 0.35;
+    p.x += hand * hello * max(0.0, p.y - 1.33) * (0.28 + 0.42 * sin(turn * 2.0));
   }
   if (what == ${SKIRT}) { p.z *= 1.0 + 0.6 * abs(legLeft.x - legRight.x) * (0.87 - p.y); p.yz = swung(p.yz, ${HIP.toFixed(3)}, sits * 1.35); }
   p.y += legLeft.w;
@@ -169,11 +172,11 @@ export class Figures {
       let d = this.known.get(p.look);
       if (!d) this.known.set(p.look, (d = dress(p.look)));
       const size = Math.max(0, Math.min(1, (reach + 2 - Math.hypot(p.x - x, p.z - z)) / FADE)), k = p.leap;
-      const v = p.speed, talks = p.chatting && v < 0.2, o = n++ * EACH;
+      const v = p.speed, waves = Math.min(1, p.wave * 4), talks = p.chatting && v < 0.2, still = talks || (waves && v < 0.2), o = n++ * EACH;
       out[o + 32] = Math.min(1.7, 0.9 * Math.hypot(p.hx, p.hz)) * Math.sin(Math.PI * k);
       out[o] = p.x + p.hx * k; out[o + 1] = p.y + out[o + 32]; out[o + 2] = p.z + p.hz * k; out[o + 3] = size;
       out[o + 4] = d.tall; out[o + 5] = d.wide; out[o + 6] = p.yaw; out[o + 7] = (d.long ? 1 : 0) + (d.skirt ? 2 : 0) + (d.bag ? 4 : 0) + (d.hat ? 8 : 0) + (d.pack ? 16 : 0) + (d.helmet ? HELMET : 0) + (this.rain && !p.friend && umbrella(p.look) ? 32 + 64 * (p.look % UMBRELLAS.length) : 0);
-      out[o + 8] = talks ? (performance.now() / 2600 + p.look * 0.37) % 1 : p.stride; out[o + 9] = v < 0.15 ? 0 : v; out[o + 10] = p.fear; out[o + 11] = talks ? 1 : 0;
+      out[o + 8] = still ? (performance.now() / (waves ? 1100 : 2600) + p.look * 0.37) % 1 : p.stride; out[o + 9] = v < 0.15 ? 0 : v; out[o + 10] = p.fear; out[o + 11] = waves ? 1 + waves : talks ? 1 : 0;
       skins[d.skin].toArray(out, o + 12); tops[d.top].toArray(out, o + 15); bottoms[d.bottom].toArray(out, o + 18); hairs[d.hair].toArray(out, o + 21);
       pose(p.stride, p.going / d.wide, out, o + 24);
       if (p.sit > 0.01) seated(p.sit, out, o + 24);

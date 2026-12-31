@@ -66,11 +66,13 @@ import { MIDDLE, Trams } from './traffic/trams.ts';
 import { Funicular } from './city/funicular.ts';
 import { HangingTiles } from './city/hangingTiles.ts';
 import { circleOf, HUNT, reached, readFound, spots, TILES, writeFound, type TileId } from './game/tiles.ts';
+import { fameFrom, Quarters, starsIn, type QuarterData } from './game/quarters.ts';
 import { address, apart, money, racing, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap, type Goal } from './ui/cityMap.ts';
 import { Garage } from './ui/garage.ts';
 import { announce, showMove, onBoard, fillWords, notice, showGarage, showResults, showSettings, showShift, showSpeed, showStreet, showCustomers, showTime, type Setting } from './ui/hud.ts';
 import { Marker } from './ui/marker.ts';
+import { pageNow, showNames, showQuarter, showStar, turnTo } from './ui/quarters.ts';
 import { count, showRun, showRunOver, showRuns } from './ui/runs.ts';
 import { next } from './ui/steps.ts';
 import { chosenTile, chooseTile, showCount, showFound, showTiles } from './ui/tiles.ts';
@@ -95,11 +97,11 @@ function remember(key: string, value: string) { try { localStorage.setItem(key, 
 
 const params = new URLSearchParams(location.search);
 let progress = readProgress(recall('progress'), recall('best'));
-/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1, ?car=city, hatch, estate, van or bigVan, ?colour=blue, ?today=rain, fog, works or fair, ?tiles=all, 5 or cat,boat, and ?regulars=4 or graca2,bia5 try things out. Nothing is saved then. */
-const trial = ['day', 'today', 'savings', 'upgrades', 'regulars', 'tiles', 'car', 'colour'].some((key) => params.has(key));
+/** ?day=3, ?savings=500, ?upgrades=all or gps,tyres1, ?car=city, hatch, estate, van or bigVan, ?colour=blue, ?today=rain, fog, works or fair, ?tiles=all, 5 or cat,boat, ?regulars=4 or graca2,bia5, and ?fame=5 or bonfim9,foz2 try things out. Nothing is saved then. */
+const trial = ['day', 'today', 'savings', 'upgrades', 'regulars', 'fame', 'tiles', 'car', 'colour'].some((key) => params.has(key));
 if (trial) {
   const number = (key: string, otherwise: number) => (params.has(key) ? Math.max(0, Number(params.get(key)) || 0) : otherwise);
-  progress = { ...progress, days: Math.max(1, Math.floor(number('day', progress.days + 1))) - 1, savings: number('savings', progress.savings), regulars: params.has('regulars') ? readFriends(params.get('regulars')!) : progress.regulars };
+  progress = { ...progress, days: Math.max(1, Math.floor(number('day', progress.days + 1))) - 1, savings: number('savings', progress.savings), regulars: params.has('regulars') ? readFriends(params.get('regulars')!) : progress.regulars, fame: params.has('fame') ? fameFrom(params.get('fame')!) : progress.fame };
   const id = IDS.find((v) => v === params.get('car'));
   if (id) progress = { ...progress, vehicle: id, fleet: mayDrive(progress, id) ? progress.fleet : [...progress.fleet, id] };
   if (params.has('upgrades')) progress = { ...progress, upgrades: only(progress.vehicle, readOwned(params.get('upgrades')!)) };
@@ -169,7 +171,7 @@ const file = async (name: string) => {
 };
 
 async function start() {
-  const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData, trackData, busData, signData, crossingData, cafeData, bustleData, tunnelData] = await Promise.all([
+  const [manifest, roadData, waterData, terrainData, distantData, walkData, streetData, trackData, busData, signData, crossingData, cafeData, bustleData, tunnelData, quarterData] = await Promise.all([
     file('manifest.json').then((r) => r.json() as Promise<Manifest>),
     file('roads.bin').then((r) => r.arrayBuffer()),
     file('water.bin').then((r) => r.arrayBuffer()),
@@ -184,9 +186,12 @@ async function start() {
     file('cafes.json').then((r) => r.json() as Promise<CafeData>),
     file('bustle.bin').then((r) => r.arrayBuffer()),
     file('tunnels.json').then((r) => r.json() as Promise<TunnelData>),
+    file('quarters.json').then((r) => r.json() as Promise<QuarterData>),
   ]);
   const water = new Water(waterData, manifest), terrain = new Terrain(terrainData, distantData, manifest, water), tracks = new Tracks(trackData), roads = new Roads(roadData, manifest.classes, terrain, water, tracks);
   const limit = new Limit(manifest), streets = new Streets(streetData, roads, manifest.origin, manifest.classes), map = new CityMap(roads, water, streets, manifest.classes, limit, manifest.carPark), markers = Array.from({ length: Math.max(...RULES.rounds.flat()) + MOST_ROOM }, () => new Marker());
+  const quarters = new Quarters(quarterData);
+  quarters.mark(streets.stops, streets.regulars, streets.landmarks, streets.shops);
   const surfaces = new Ground(manifest.tileSize, terrain, water, roads), city = new City(scene, manifest, terrain, surfaces, VIEW_DISTANCE);
   const land = new Mesh(terrain.far(), farLandMaterial);
   land.renderOrder = 11;
@@ -216,7 +221,7 @@ async function start() {
   const lamps = new Lamps(scene, roads, terrain, city.walls, manifest.classes), signPosts = new SignPosts(signData), signs = new Signs(scene, signPosts), lampPosts = city.walls.posts!;
   const cafes = new Cafes(cafeData), furniture = new Furniture(scene, cafeKit(cafes));
   const crossings = new Crossings(crossingData), depots = DEPOTS.map((d) => position(d, manifest.origin));
-  const works = new Roadworks(lanes, limit, (x, z) => terrain.at(x, z), [...depots, ...streets.landmarks, ...streets.regulars], crossings), site = new Furniture(scene, worksKit(works));
+  const works = new Roadworks(lanes, limit, (x, z) => terrain.at(x, z), [...depots, ...streets.landmarks, ...streets.regulars, ...streets.shops], crossings), site = new Furniture(scene, worksKit(works));
   city.walls.posts = (x, z, reach, visit) => { lampPosts(x, z, reach, visit); signPosts.near(x, z, reach, visit); cafes.near(x, z, reach, visit); works.near(x, z, reach, visit); };
   const wrecks = new Wrecks(surfaces, city.walls, Math.random), debris = new Debris(scene, lamps, signs), smashed: Make[] = [];
   const crowds = sights(manifest.origin);
@@ -460,7 +465,7 @@ async function start() {
 
   // ---------------------------------------------------------------- the shift
   const random = params.has('seed') ? seeded(Number(params.get('seed'))) : Math.random;
-  const world: World = { stops: streets.stops, landmarks: streets.landmarks, regulars: streets.regulars, plan: (a, b) => roads.plan(a, b), random };
+  const world: World = { stops: streets.stops, landmarks: streets.landmarks, regulars: streets.regulars, shops: streets.shops, plan: (a, b) => roads.plan(a, b), random };
 
   const gps = new Gps((a, b) => roads.plan(a, b));
   const talking = new Talking(() => speaker.jingle('talk'));
@@ -489,7 +494,7 @@ async function start() {
     const from = depot();
     setKind(kindToday(), position(from, manifest.origin));
     await toDepot(from);
-    shift = new Shift(world, car, day(), fittings, progress.regulars, progress.specials);
+    shift = new Shift(world, car, day(), fittings, progress.regulars, progress.specials, progress.fame);
     talking.hush();
     talking.say(...goodMorning(shift, bought, from.id, kind));
     bought = [];
@@ -568,6 +573,12 @@ async function start() {
   function tileStreet(id: TileId) {
     const s = hunt.spots.find((t) => t.id === id)!, p = roads.nearest(s.x, s.z, 12, false, s.y);
     return p ? streets.of(p.edge) : '';
+  }
+  /** The two pages about the customers: the people, and the map with the player's name. */
+  function showPage(to = pageNow()) {
+    turnTo(to);
+    if (to === 'regulars') showCustomers(progress);
+    else { const fame = shift?.fame ?? progress.fame; showNames(fame); map.quarters($<HTMLCanvasElement>('names-map'), quarterData, fame, (id) => text().quarters[id]); }
   }
   function takeTile(id: TileId) {
     found = [...found, id];
@@ -750,7 +761,8 @@ async function start() {
   const toDepot = (d: (typeof DEPOTS)[number]) => travel(() => { const p = position(d, manifest.origin); toRoad(p.x, p.z); });
   const actions: Record<string, () => void> = {
     garage: () => { look = progress.vehicle; visit('garage'); words(); },
-    customers: () => { showCustomers(progress); visit('customers'); },
+    customers: () => { turnTo(pageNow()); visit('customers'); showPage(); },
+    names: () => { turnTo('quarters'); visit('customers'); showPage(); },
     runs: () => { showRuns(bests, progress.vehicle, lengthOf); visit('runs'); $('runs-list').querySelector<HTMLElement>(`[data-run=${again}]`)!.focus(); },
     tiles: () => { showTiles(found, tileStreet); visit('tiles'); $('wall').querySelector<HTMLElement>(`[data-tile=${chosenTile()}]`)!.focus(); },
     search: () => { wanted = chosenTile(); visit('big-map'); drawMap(); },
@@ -803,13 +815,14 @@ async function start() {
     showOptions();
   }
   document.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-run], [data-place], [data-buy], [data-car], [data-own], [data-colour], [data-set], [data-tile]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-run], [data-place], [data-buy], [data-car], [data-own], [data-colour], [data-set], [data-tile], [data-page]');
     if (!b || performance.now() - openedAt < 350) return; // not a key pressed for driving
     if (b.dataset.buy) purchase(b.dataset.buy as UpgradeId);
     else if (b.dataset.car) pick(b.dataset.car as VehicleId);
     else if (b.dataset.own) purchaseCar(b.dataset.own as Exclude<VehicleId, 'city' | 'hatch'>);
     else if (b.dataset.colour) spray(b.dataset.colour as ColourId);
     else if (b.dataset.tile) { if (!found.includes(b.dataset.tile as TileId)) $('tile-search').focus(); }
+    else if (b.dataset.page) showPage(b.dataset.page as ReturnType<typeof pageNow>);
     else if (b.dataset.run) startRun(b.dataset.run as RunId);
     else if (b.dataset.place) goTo(b.dataset.place);
     else if (b.dataset.set) set(b.dataset.set as Setting, Number(b.dataset.value));
@@ -1029,6 +1042,7 @@ async function start() {
       for (const e of announce(shift)) {
         const name = e.type === 'special' ? HAPPENS[e.what] : e.type === 'knock' && shift.jobs.some((j) => j.item.rule === 'big') ? 'jangle' : SIGNALS[e.type], lines = comments(e, shift, progress.regulars);
         if (name) speaker.jingle(name);
+        if (e.type === 'known') { showStar(e.quarter, e.stars); speaker.jingle('star'); }
         if (lines.length) talking.say(...lines);
       }
       if (shift.phase === 'over') { endShift(); return; }
@@ -1053,7 +1067,7 @@ async function start() {
     showTime(hour);
     if (fittings.gps) gps.update(dt, car, target);
     if (log.frames % 2 === 0) { markTiles(); map.small($<HTMLCanvasElement>('minimap'), car, goals(), gps.path); }
-    if (log.frames % 20 === 0) { const p = roads.nearest(car.x, car.z, 12, false, car.y); showStreet(p ? streets.of(p.edge) : ''); }
+    if (log.frames % 20 === 0) { const p = roads.nearest(car.x, car.z, 12, false, car.y); showStreet(p ? streets.of(p.edge) : ''); const q = quarters.at(car.x, car.z), fame = shift?.fame ?? progress.fame; people.known = starsIn(fame, q); showQuarter(q, fame); }
 
     log.add(real * 1000, city.readiness(car.x, car.z, SAFE_DISTANCE) === 1);
     adapt();

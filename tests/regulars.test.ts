@@ -163,9 +163,11 @@ test('the right person says the right thing', () => {
   assert.deepEqual(morning(1), [boss.mornings[0]]);
   assert.deepEqual(morning(2).slice(0, 2), [boss.mornings[1], boss.depots.campanha[0]]);
   assert.equal(morning(2).length, 3);
-  assert.equal(morning(9).length, 2);
-  assert.equal(morning(9)[0], boss.depots.campanha[1], 'something else the second time');
-  assert.equal(morning(8)[0], boss.depots.office[0]);
+  // everywhere once, and then again
+  const again = DEPOTS.length + 2;
+  assert.equal(morning(again).length, 2);
+  assert.equal(morning(again)[0], boss.depots.campanha[1], 'something else the second time');
+  assert.equal(morning(again - 1)[0], boss.depots.office[0]);
   const gps = [1, 2, 3, 4].map((times) => morning(9, [{ what: 'gps', times }])[1]);
   assert.deepEqual(gps, [...boss.upgrades.gps, boss.upgrades.gps[0]], 'something else for the next car');
   assert.deepEqual(morning(9, [{ what: 'gps', times: 1 }, { what: 'bigVan', times: 1 }])[1], boss.upgrades.bigVan[0], 'the last thing that was bought');

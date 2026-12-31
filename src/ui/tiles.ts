@@ -17,6 +17,7 @@ export function showFound(id: TileId, found: Found) {
   $('found-picture').innerHTML = tilePicture(id);
   $('found-name').textContent = t.gotTile(t.lost[id].name);
   $('found-count').textContent = `${t.tilesFound(found.length, TILES.length)} · +${price(HUNT.fee)}`;
+  card.classList.remove('star');
   card.hidden = false;
   for (const a of card.getAnimations({ subtree: true })) { a.cancel(); a.play(); }
 }

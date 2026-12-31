@@ -79,6 +79,18 @@ const FACES: Record<Speaker, { back: string; draw: string }> = {
     P('M88 120C78 90 82 40 100 14C118 40 116 92 108 120Z', '#f6e3b8') + P('M97 118C94 88 95 48 100 20', 'none', ' stroke="#c8452f" stroke-width="4"') + shoulders('#23262d') + P('M22 96L34 128M98 96L86 128', 'none', ' stroke="#2fb5b0" stroke-width="6"') + neck('#cf9468') + P('M47 84Q60 93 73 84V93Q60 101 47 93Z', '#23262d') + head('#cf9468') +
     P('M32 58C24 46 28 26 40 22C46 10 62 14 66 17C80 12 92 24 90 38C96 44 92 54 88 58C86 48 82 42 78 40L74 46L66 36L58 46L50 37L42 47Q35 48 32 58Z', '#d9b25a') + eyes(58) + P('M43 47L55 51M65 51L77 47', 'none', ' transform="matrix(1 0 0 -1 0 99)"') + P('M58 54L62 54L64.5 63Q61 66.5 56.5 64Z', '#fffdf7', FLAT) + nose +
     P('M48 73Q60 71 72 73Q71 82 60 82T48 73Z', '#fffdf7') + P('M48.6 76.5H71.4M55 73V81M61 73V82M67 73V80', 'none', ' stroke-width="1.6"') + P('M82 46Q86 51 83 53Q79 52 82 46Z', '#bfe6f0') },
+  // short hair, a tag on her collar, and a parrot on her shoulder
+  lurdes: { back: '#e59a6b', draw:
+    P('M32 66C22 40 36 16 60 16S98 40 88 66L80 70H40Z', '#7a4f2a') + shoulders('#2f5f9e') + P('M44 90L60 106L76 90L71 87Q60 97 49 87Z', '#fff6e9') + neck('#e3b08a') + head('#e3b08a') +
+    P('M34 56C32 36 44 25 60 25S88 36 86 56C80 50 74 44 70 36C62 45 44 45 34 56Z', '#7a4f2a') + eyes(57) + brows(48, 1, '#5c3a20') + cheeks('#eb9f86') + nose + smile(72, 9) + C(34, 71, 3, '#f6d34a') +
+    P('M26 104L40 100L43 111L29 115Z', '#f3dc9a') + C(30.5, 107, 1.4, INK, FLAT) +
+    P('M88 128C84 116 86 104 92 98L104 100L106 128Z', '#c8452f') + P('M81 92C78 76 86 66 96 67C108 68 111 80 108 92C106 104 98 110 90 107C85 105 82 99 81 92Z', '#3fa35a') + P('M97 86C106 86 110 94 107 106C101 106 96 98 97 86Z', '#2f7fb8') + P('M84 76C74 76 74 88 81 91C82 86 85 84 88 82Z', '#f6d34a') + C(91, 77, 4.6, '#fffdf7') + C(90.4, 77, 1.9, INK, FLAT) },
+  // the cap of a watchman, tired eyes, and a torch
+  nelo: { back: '#5c6b96', draw:
+    shoulders('#2f3440') + P('M46 89L60 104L74 89Q60 98 46 89Z', '#a9cbd6') + P('M60 101L55 110L60 128L65 110Z', '#1c1a1c') + P('M80 104H94V113H80Z', '#f6d34a') + neck('#c98f64') + head('#c98f64') + P('M35 58C33 50 34 44 36 42H42Q39 50 39 58ZM85 58C87 50 86 44 84 42H78Q81 50 81 58Z', '#2a1c14') +
+    P('M38 68C42 82 50 85 60 85S78 82 82 68C76 76 70 77 60 77S44 76 38 68Z', '#a06f4b', FLAT) + eyes(58) + P('M44 54.5H54M66 54.5H76') + P('M44 65Q49 68 54 65M66 65Q71 68 76 65', 'none', ' stroke="#8a5a3b"') + P('M60 57Q67 66 57 66') + P('M46 72Q60 64 74 72Q67 77 60 74Q53 77 46 72Z', '#2a1c14') +
+    P('M30 38C22 20 42 12 60 12S98 20 90 38Q60 29 30 38Z', '#2f3440') + P('M32 36Q60 27 88 36V45Q60 36 32 45Z', '#1c1a1c') + P('M37 44Q60 35 83 44Q73 51 60 50T37 44Z', '#1c1a1c') + P('M60 17L64 20V25Q63 29 60 30Q57 29 56 25V20Z', '#c9ccd4') +
+    P('M16 128V108H30V128Z', '#c9ccd4') + P('M12 98H34L30 108H16Z', '#c9ccd4') + P('M12 98L4 66H42L34 98Z', 'rgb(255 236 150 / .6)', FLAT) },
 };
 
 /** A round portrait. unknown: only the outline of somebody the player has not met yet. */

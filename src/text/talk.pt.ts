@@ -16,6 +16,8 @@ export const pt: Talk = {
       antas: ['Hoje começas nas Antas, perto do estádio. Se ouvires cinquenta mil pessoas aos gritos, não é contigo.', 'Hoje é nas Antas. Se houver jogo, não digas a ninguém de que clube é o gato.'],
       foz: ['Hoje começas na Foz. Dividimos um quiosque com o homem dos gelados. Se a encomenda estiver fria, não é nossa.', 'Hoje é na Foz. O ar do mar é de graça. Traz o que couber no carro.'],
       matosinhos: ['Hoje começas em Matosinhos, onde há peixe. O gato ofereceu-se para ir no teu lugar.', 'Hoje é em Matosinhos. Se alguma coisa se mexer no carro, deve ser o almoço.'],
+      paranhos: ['Hoje começas em Paranhos, ao lado da universidade. Os estudantes emprestam-nos um canto. Não perguntes há quanto tempo lá andam.', 'Hoje é em Paranhos. Se te derem uma tese para entregar, não te apresses. Já vem atrasada desde 2019.'],
+      ramalde: ['Hoje começas em Ramalde. Uma oficina empresta-nos um canto. Se faltar uma roda ao carro, foram eles.', 'Hoje é em Ramalde. Metade das ruas dá a volta a uma fábrica. A outra metade dá a volta à primeira.'],
     },
     requests: {
       onTime: [
@@ -82,6 +84,25 @@ export const pt: Talk = {
     noVan: 'Alguém quer mudar um piano de casa. Eu disse que sim. Depois olhei para o teu carro e disse que não. Pianos, só de furgoneta.',
     regulars: 'É cliente da casa. Trata bem quem é da casa: a gorjeta vai subindo, e contam-te coisas que a mim nunca contam.',
     everyone: 'Todos os clientes habituais já perguntam por ti. Eu e o gato estivemos a conversar. Podes ficar.',
+    names: {
+      first: 'Perguntaram-me por «quem conduz para a Dona Odete». És tu! Entrega bem, e a cidade inteira há de saber o teu nome.',
+      shop: 'Com bom nome, são as lojas que vêm ter contigo. Pagam melhor do que o resto, mas só há encomendas de uma por dia.',
+      shops: {
+        ribeira: 'Uma oficina de guitarras só quer trabalhar contigo. Ouviram-te fazer as curvas. Dizem que são em ré menor.',
+        baixa: 'Uma papelaria só manda papel por ti. Precisam da tua assinatura três vezes. Depois vendem-te a caneta.',
+        cedofeita: 'Uma galeria contratou-nos! Se um quadro parecer torto, deixa-o estar. Da última vez endireitaram um, e perdeu metade do valor.',
+        bonfim: 'Uma olaria quer que leves os pratos. Viram-te a conduzir e ninguém chorou. Nunca tivemos melhor referência.',
+        campanha: 'Uma padaria quer trabalhar contigo! Abre às seis. O gato já anda de avental.',
+        paranhos: 'Uma farmácia contratou-nos. Contei-lhes como conduzes. Também têm qualquer coisa para isso.',
+        ramalde: 'Uma casa de reparações quer trabalhar connosco. Arranjam tudo, e sobra sempre um parafuso. Não perguntes de onde veio.',
+        lordelo: 'Uma florista quer que sejas tu a levar as flores! É a rival da minha cunhada. Ao almoço de domingo, nem uma palavra.',
+        foz: 'Uma pastelaria da Foz confia-te os bolos. Conta-os à saída. À chegada contam eles.',
+        matosinhos: 'Uma conserveira de Matosinhos quer trabalhar contigo. O gato leu o contrato duas vezes e assinou com a pata.',
+        gaia: 'Uma cave de Gaia quer que leves as garrafas. Desta vez são mesmo para entregar. Perguntei duas vezes.',
+      },
+      third: ['Um presente da zona inteira! A mim, a única coisa que me deram lá foi uma multa.', 'Quando passas, dizem-te adeus. Quando passo eu, mandam as crianças para dentro.', 'Falam de ti no café, e só dizem bem. Fui confirmar. Duas vezes, com bolo.'],
+      all: 'A cidade inteira já sabe o teu nome. Até o gato. Tens uma pintura nova na garagem, ouro sobre preto: filigrana, como manda a lei.',
+    },
     upgrades: {
       boxes: [
         'Caixas almofadadas! Experimentei uma com um ovo, do segundo andar. Deu omelete na mesma, mas mais pequena.',
@@ -318,6 +339,32 @@ export const pt: Talk = {
       later: ['Hoje nadei até à boia. Alguém a tinha trazido mais para perto. Fingi que não dei por isso.', 'Lição dez! Diz: «Agora esqueça o livro.» Eu tinha sublinhado tudo.'],
       late: 'Sem stress, as ondas também se atrasam. Até podes ficar mais um bocado. Os alunos querem que eu entre.',
       battered: 'Isto parece-se comigo depois da segunda lição.',
+    },
+    lurdes: {
+      name: 'Lurdes', about: 'Trata dos perdidos e achados da estação. Nunca lá vai ninguém.',
+      story: [
+        'As etiquetas, até que enfim! Trato dos perdidos e achados da estação. Tenho 412 guarda-chuvas e um papagaio, e ninguém pergunta por ele.',
+        'As gotas são para o papagaio. Constipou-se na estação, com as correntes de ar. Tosse em três línguas.',
+        'Come pão e anuncia os comboios. Ontem anunciou um que não existe. Foram sessenta pessoas para a linha.',
+        'Uma carta da direção! Desde que o papagaio começou, há menos queixas. Querem fazer-lhe um contrato. A mim nunca fizeram.',
+        'O bolo é para a festa: agora a voz da estação é ele! E vieram buscar um guarda-chuva. Um! É a tua recompensa.',
+      ],
+      later: ['Já só faltam 411 guarda-chuvas. Na quinta-feira vai chover. Estou cheia de esperança.', 'O papagaio pediu uma linha só para ele. Deram-lhe a sete.'],
+      late: 'Estava quase a pôr-te uma etiqueta: «encomenda perdida, sem dono».',
+      battered: 'Recebo malas que caíram do comboio. Estão melhores do que isto.',
+    },
+    nelo: {
+      name: 'Nelo', about: 'Guarda-noturno numa fábrica. Nunca acontece nada.',
+      story: [
+        'Romances policiais! Sou guarda-noturno na fábrica. Dezanove anos, e nunca aconteceu nada. Nos livros, o culpado é sempre o guarda.',
+        'É para a câmara nova. De noite, alguém me rouba as sandes. Suspeito de todos os que lá estavam. Era só eu.',
+        'As fotografias do ladrão! Ruivo, quatro patas e cauda. É uma raposa! Olhou para a câmara com o meu fiambre na boca.',
+        'Agora faço sandes para dois. Ela vigia até às três, e eu faço o resto. Desde então, ninguém roubou nada.',
+        'Empregada do mês! É o retrato dela. A moldura é para ela, e o prémio foi para mim. Metade é para ti.',
+      ],
+      later: ['Ontem à noite não deixou entrar o diretor. Tinha-se esquecido do cartão. Ela é muito rigorosa.', 'Trouxe duas estagiárias. São deste tamanho e dormem em serviço. Vão longe.'],
+      late: 'Vi na câmara que vinhas tarde. Já vi quatro vezes. É o melhor filme da semana.',
+      battered: 'Amolgada do lado esquerdo e sem testemunhas. Vou abrir um inquérito.',
     },
   },
 };

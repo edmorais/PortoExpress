@@ -104,11 +104,26 @@ export const pt: Text = {
   startsAt: (where) => `Amanhã começa ${where}.`,
   forecast: { rain: 'Previsão: chuva e ruas escorregadias.', fog: 'Previsão: nevoeiro junto ao rio e ao mar.', works: 'Obras: algumas ruas vão estar fechadas.' },
   mapWorks: 'Os sinais amarelos marcam as ruas que estão fechadas hoje.',
-  reset: 'Recomeçar do dia 1', resetSure: 'Isto apaga as poupanças, os carros, as melhorias e os clientes. Carregue outra vez para confirmar',
+  reset: 'Recomeçar do dia 1', resetSure: 'Isto apaga as poupanças, os carros, as melhorias, os clientes e o bom nome. Carregue outra vez para confirmar',
   request: 'Pedido do dia', requestDone: (bonus) => `cumprido! +${bonus}`,
   requests: { onTime: (done, many) => `${done} de ${many} a horas`, packages: (done, many) => `${done} de ${many} encomendas`, perfect: (done, many) => `${done} de ${many} sem um arranhão`, money: (done, many) => `${done} de ${many}` },
   customers: 'Clientes', customersHow: 'Se entregar a horas e em bom estado, contam mais e dão melhores gorjetas.',
   unknown: 'Alguém que ainda não conhece', trust: (known, of) => `${known} de ${of} partes da história`, present: 'com um presente',
+  regularCustomers: 'Clientes habituais',
+  quarters: {
+    ribeira: 'Ribeira', baixa: 'Baixa', cedofeita: 'Cedofeita', bonfim: 'Bonfim', campanha: 'Campanhã', paranhos: 'Paranhos', ramalde: 'Ramalde', lordelo: 'Lordelo', foz: 'Foz', matosinhos: 'Matosinhos', gaia: 'Gaia',
+  },
+  nameIn: 'O seu nome na cidade', nameHow: (tip, gift) => `As boas entregas dão que falar. Cada estrela aumenta em ${tip} as gorjetas nessa zona. Com duas, uma loja de lá passa a mandar-lhe encomendas, e paga melhor. A terceira traz um presente de ${gift}.`,
+  known: ['Por conhecer', 'Cara conhecida', 'Bom nome', 'Gente da casa'], stars: (n, of) => `${n} de ${of} estrelas`,
+  toNext: (n) => (n === 1 ? 'Falta 1 boa entrega para a próxima estrela' : `Faltam ${n} boas entregas para a próxima estrela`),
+  toGo: (n) => (n === 1 ? 'falta 1' : `faltam ${n}`),
+  starTip: (percent) => `Mais ${percent} de gorjeta nesta zona`, starShop: (shop) => `Novo cliente: ${shop}`, starGift: (gift) => `Um presente: +${gift}`,
+  nameToday: 'Já se fala de si',
+  shops: {
+    ribeira: { name: 'A Quinta Corda', what: 'oficina de guitarras' }, baixa: { name: 'Papel Avulso', what: 'papelaria' }, cedofeita: { name: 'Galeria Torta', what: 'galeria de arte' }, bonfim: { name: 'Barro & Filhos', what: 'olaria' },
+    campanha: { name: 'Pão das Seis', what: 'padaria' }, paranhos: { name: 'Farmácia Ai Jesus', what: 'farmácia' }, ramalde: { name: 'Parafuso a Menos', what: 'reparações' }, lordelo: { name: 'Flores do Costume', what: 'florista' },
+    foz: { name: 'Mais Uma Fatia', what: 'pastelaria' }, matosinhos: { name: 'Muita Lata', what: 'conservas' }, gaia: { name: 'Caves Soneca', what: 'vinho do Porto' },
+  },
   runs: 'Contra o relógio', runsHow: 'De um sítio a outro contra o relógio, pelo caminho que quiser. Há sempre bom tempo e pouco trânsito. A sua melhor tentativa vai consigo, como um fantasma.',
   youDrive: (car) => `Ao volante: ${car}`,
   courses: {
@@ -126,6 +141,7 @@ export const pt: Text = {
   gotTile: (name) => `Azulejo perdido: ${name}`,
   showRoughly: 'Mostrar mais ou menos onde', mapTile: 'Há um azulejo perdido algures no círculo azul.',
   paintLater: (paint) => `Com os seis: pintura «${paint}» para os carros`, paintNow: (paint) => `A pintura «${paint}» está na garagem`, paintLocked: (paint, area) => `${paint}: encontre os seis azulejos perdidos de «${area}»`,
+  paintFamous: (paint) => `Pintura «${paint}»: três estrelas em todas as zonas`,
   areas: { old: 'O centro antigo', east: 'O norte e o oriente', sea: 'A caminho do mar', gaia: 'Gaia' },
   lost: {
     sunset: { name: 'O pôr do sol', clue: 'Uma rua chamada Virtudes e um muro para nos sentarmos. O sol põe-se aqui todos os dias, e ainda lhe batem palmas.' },
@@ -165,7 +181,7 @@ export const pt: Text = {
   colour: 'Cor',
   colours: {
     red: 'Vermelho', orange: 'Laranja', yellow: 'Amarelo', green: 'Verde', turquoise: 'Turquesa', blue: 'Azul', wine: 'Vinho do Porto', pink: 'Rosa', white: 'Branco', graphite: 'Grafite',
-    azulejo: 'Azulejo', calcada: 'Calçada', beach: 'Barraca de praia', grapes: 'Uvas',
+    azulejo: 'Azulejo', calcada: 'Calçada', beach: 'Barraca de praia', grapes: 'Uvas', filigree: 'Filigrana',
   },
   upgradesTitle: 'Melhorias', forAll: 'para todos os carros', notYet: (car) => `${car} · depois de comprar`,
   back: 'Voltar',
@@ -184,13 +200,13 @@ export const pt: Text = {
   items: {
     books: 'Livros', cake: 'Bolo de aniversário', flowers: 'Flores', medicine: 'Medicamentos', tiles: 'Azulejos pintados à mão', crockery: 'Loiça', guitar: 'Guitarra portuguesa',
     computer: 'Computador', bread: 'Pão fresco', painting: 'Quadro', washer: 'Máquina de lavar', papers: 'Documentos urgentes', fish: 'Peixe fresco',
-    francesinha: 'Francesinha', weddingCake: 'Bolo de noiva', rooster: 'Galo a dormir', piano: 'Piano',
+    francesinha: 'Francesinha', weddingCake: 'Bolo de noiva', rooster: 'Galo a dormir', piano: 'Piano', port: 'Vinho do Porto', tins: 'Sardinhas em lata',
   },
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',
   },
   depots: {
-    office: 'no escritório', campanha: 'em Campanhã', boavista: 'na Boavista', gaia: 'em Gaia', antas: 'nas Antas', foz: 'na Foz', matosinhos: 'em Matosinhos',
+    office: 'no escritório', campanha: 'em Campanhã', boavista: 'na Boavista', gaia: 'em Gaia', antas: 'nas Antas', foz: 'na Foz', matosinhos: 'em Matosinhos', paranhos: 'em Paranhos', ramalde: 'em Ramalde',
   },
   landmarks,
 };

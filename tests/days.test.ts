@@ -20,9 +20,9 @@ import { crossings, ground, limit, manifest, roads, terrain, walls, water } from
 
 const DT = 1 / 60, lanes = new Lanes(roads, limit, walls);
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
-const depots = DEPOTS.map((d) => position(d, manifest.origin)), works = new Roadworks(lanes, limit, (x, z) => terrain.at(x, z), [...depots, ...streets.landmarks, ...streets.regulars], crossings);
+const depots = DEPOTS.map((d) => position(d, manifest.origin)), works = new Roadworks(lanes, limit, (x, z) => terrain.at(x, z), [...depots, ...streets.landmarks, ...streets.regulars, ...streets.shops], crossings);
 const from = (day: number) => position(depotOf(day), manifest.origin);
-const DAYS = Array.from({ length: 21 }, (_, i) => i + 1), DIGS = DAYS.filter((d) => kindOf(d) === 'works');
+const DAYS = Array.from({ length: 27 }, (_, i) => i + 1), DIGS = DAYS.filter((d) => kindOf(d) === 'works');
 /** Metres from the middle of a piece of road. */
 function away(e: number, x: number, z: number) {
   const n = roads.nodes, a = roads.edges[e * 2] * 3, b = roads.edges[e * 2 + 1] * 3, ex = n[b] - n[a], ez = n[b + 1] - n[a + 1], u = Math.max(0, Math.min(1, ((x - n[a]) * ex + (z - n[a + 1]) * ez) / (ex * ex + ez * ez || 1)));

@@ -3,6 +3,7 @@ import type { Owner } from '../city/breakable.ts';
 import type { Unusual } from '../game/days.ts';
 import type { SpecialId } from '../game/items.ts';
 import type { RegularId } from '../game/regulars.ts';
+import type { QuarterId } from '../game/quarters.ts';
 import type { DepotId } from '../places.ts';
 import type { Medal } from '../game/runs.ts';
 import type { AreaId } from '../game/tiles.ts';
@@ -33,6 +34,8 @@ interface Boss {
   noVan: string;
   /** After the first meeting with a regular customer, and when all the stories have been told. */
   regulars: string; everyone: string;
+  /** A name in every quarter: when the player is known in a second one, when the first shop comes (and then each of the shops), after a third star, and when there are no more stars to get. */
+  names: { first: string; shop: string; shops: Record<QuarterId, string>; third: string[]; all: string };
   /** On the day after something was bought. The first line is for the first time, and the others for the same thing again, better or in another car. */
   upgrades: Record<UpgradeId | Extract<VehicleId, 'estate' | 'van' | 'bigVan'>, string[]>;
   /** At the end of a day, from poor to excellent. */
@@ -70,6 +73,8 @@ export const en: Talk = {
       antas: ['Today you start in Antas, near the stadium. If you hear fifty thousand people shouting, it isn’t about you.', 'It’s Antas today. If there’s a match, don’t tell anybody which club the cat supports.'],
       foz: ['Today you start in Foz. We share a kiosk with the ice-cream man. If a parcel is cold, it isn’t ours.', 'It’s Foz today. The sea air is free. Bring back as much as fits in the car.'],
       matosinhos: ['Today you start in Matosinhos, where the fish is. The cat offered to go in your place.', 'It’s Matosinhos today. If something moves in the car, it’s probably lunch.'],
+      paranhos: ['Today you start in Paranhos, beside the university. The students lend us a corner. Don’t ask how long they’ve been there.', 'It’s Paranhos today. If they give you a thesis to deliver, don’t hurry. It has been late since 2019.'],
+      ramalde: ['Today you start in Ramalde. A garage lends us a corner. If the car is missing a wheel, it was them.', 'It’s Ramalde today. Half of the streets go round a factory. The other half go round the first half.'],
     },
     requests: {
       onTime: [
@@ -136,6 +141,25 @@ export const en: Talk = {
     noVan: 'Somebody wants a piano moved. I said yes. Then I looked at your car and said no. Pianos only travel by van.',
     regulars: 'That was one of our regulars. Treat them well: they tip better every time, and they’ll tell you things that they never tell me.',
     everyone: 'All our regulars now ask for you by name. The cat and I have talked about it. You can stay.',
+    names: {
+      first: 'Somebody asked me for “the one who drives for Dona Odete”. That’s you! Deliver well, and the whole city will learn your name.',
+      shop: 'With a good name, the shops come to you. They pay better than the rest, but only one of them has packages each day.',
+      shops: {
+        ribeira: 'A guitar maker will only work with you. He listened to you taking the corners. He says they’re in D minor.',
+        baixa: 'A stationer will only send paper with you. They need your signature three times. Then they’ll sell you the pen.',
+        cedofeita: 'A gallery has hired us! If a painting looks crooked, leave it. Last time somebody straightened one, and it lost half its value.',
+        bonfim: 'A pottery wants you to carry its plates. They watched you drive, and nobody cried. We’ve never had a better reference.',
+        campanha: 'A bakery wants to work with you! They open at six. The cat is already wearing an apron.',
+        paranhos: 'A pharmacy has hired us. I told them how you drive. They sell something for that, too.',
+        ramalde: 'A repair shop wants to work with us. They mend everything, and there’s always one screw left over. Don’t ask where it came from.',
+        lordelo: 'A florist wants you to bring the flowers! It’s my sister-in-law’s rival. Not a word at Sunday lunch.',
+        foz: 'A pastry shop in Foz trusts you with its cakes. Count them when you leave. When you arrive, they count them.',
+        matosinhos: 'A cannery in Matosinhos wants to work with you. The cat read the contract twice, and signed it with his paw.',
+        gaia: 'A port cellar in Gaia wants you to take the bottles. This time they really are for delivery. I asked twice.',
+      },
+      third: ['A present from the whole quarter! All that I ever got from them was a parking ticket.', 'They wave when you drive past. When I drive past, they take their children inside.', 'They talk about you at the café, and they only say nice things. I checked. Twice, with cake.'],
+      all: 'The whole city knows your name now. Even the cat does. There’s a new paint in the garage, gold on black: filigree, as is only right.',
+    },
     upgrades: {
       boxes: [
         'Padded boxes! I tested one with an egg, from the second floor. We still had an omelette, but a smaller one.',
@@ -372,6 +396,32 @@ export const en: Talk = {
       later: ['Today I swam to the buoy. Somebody had brought it closer. I pretended not to notice.', 'Lesson ten! It says: “Now forget the book.” I’d underlined everything.'],
       late: 'No stress, the waves are late too. Stay a bit longer, actually. My pupils want me to go in.',
       battered: 'This looks like me after lesson two.',
+    },
+    lurdes: {
+      name: 'Lurdes', about: 'Runs the lost property office at the station. Nobody ever comes.',
+      story: [
+        'Labels, at last! I run the lost property office at the station. I have 412 umbrellas and a parrot. Nobody asks for the parrot.',
+        'The drops are for the parrot. He caught a cold on the platform, in the draught. He coughs in three languages.',
+        'He eats bread and announces the trains. Yesterday he announced one that doesn’t exist. Sixty people went to the platform.',
+        'A letter from the management! Since the parrot started, there are fewer complaints. They want to give him a contract. I never got one.',
+        'The cake is for the party: he’s the voice of the station now! And somebody came for an umbrella. One! This is your reward.',
+      ],
+      later: ['Only 411 umbrellas left. It’s going to rain on Thursday. I’m full of hope.', 'The parrot asked for a platform of his own. They gave him number seven.'],
+      late: 'I was about to put a label on you: “parcel, lost, no owner”.',
+      battered: 'I get suitcases that have fallen off a train. They look better than this.',
+    },
+    nelo: {
+      name: 'Nelo', about: 'Night watchman at a factory. Nothing ever happens.',
+      story: [
+        'Crime novels! I’m the night watchman at the factory. Nineteen years, and nothing has ever happened. In the books it’s always the watchman.',
+        'It’s for the new camera. At night, somebody steals my sandwiches. I suspect everybody who was there. That was only me.',
+        'The photos of the thief! Red hair, four legs and a tail. It’s a fox! She looked straight at the camera, with my ham in her mouth.',
+        'I make sandwiches for two now. She keeps watch until three, and I do the rest. Since then, nobody has stolen anything.',
+        'Employee of the month! It’s her portrait. She gets the frame, and I got the bonus. Half of it is for you.',
+      ],
+      later: ['Last night she wouldn’t let the director in. He’d forgotten his card. She’s very strict.', 'She has brought two trainees. They’re this big, and they sleep on duty. They’ll go far.'],
+      late: 'I saw on the camera that you were late. I’ve watched it four times. It’s the best film of the week.',
+      battered: 'Dented on the left, and no witnesses. I’m opening an investigation.',
     },
   },
 };

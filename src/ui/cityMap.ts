@@ -1,10 +1,13 @@
 import type { Limit } from '../city/limit.ts';
 import type { Roads, Water } from '../city/roads.ts';
 import type { Streets } from '../game/streets.ts';
+import { QUARTER_IDS, starsIn, type Fame, type QuarterData } from '../game/quarters.ts';
 
 const LETTERS = "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif";
 
 const LAND = '#efe2cb', CLOSED = '#8a7d6b', BARRIER = '#b8472f', RIVER = '#8fb8c6', TILE = '#2458a6', EDGE = '#c9b594', INK = '#2b2430', CAR = '#b8472f', GOAL = '#1f6f78', TRAM = '#7a4a63', PICKUP = '#b36b00', ROUTE = '#2467c9';
+/** What the quarters are tinted with: nobody knows the player, and then for each star. */
+const TINTS = ['#e3d6be', '#f6dc93', '#f5bd4e', '#e8852f'];
 /** Colour and least width in pixels, per class of road, from the bottom up. */
 const LOOK: [name: string, colour: string, least: number][] = [
   ['service', '#e0d0b4', 0.7], ['residential', '#fffaf0', 1.2], ['unclassified', '#fffaf0', 1.2], ['tertiary', '#fffaf0', 2],
@@ -40,11 +43,12 @@ export class CityMap {
   /** Other streets are closed now: see closed in roads.ts. */
   digUp(works: readonly { x: number; z: number }[]) { this.works = works; this.patchAt.x = Infinity; }
 
-  /** North up. scale is in pixels per metre. */
-  private paint(c: CanvasRenderingContext2D, x0: number, z0: number, width: number, height: number, scale: number, pixel: number) {
+  /** North up. scale is in pixels per metre. tint: draws something on the land. Then nothing else is on the map but the streets. */
+  private paint(c: CanvasRenderingContext2D, x0: number, z0: number, width: number, height: number, scale: number, pixel: number, tint?: () => void) {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = LAND;
     c.fillRect(0, 0, width, height);
+    tint?.();
     c.fillStyle = RIVER;
     const cell = Math.max(2, Math.round(1.5 * pixel));
     for (let j = 0; j < height; j += cell) {
@@ -75,6 +79,7 @@ export class CityMap {
       c.strokeStyle = l.colour; c.lineWidth = l.width; c.stroke(l.path);
     }
     c.globalAlpha = 1;
+    if (tint) return;
     this.trams(c, x0, z0, width, height, scale, pixel);
     this.closed(c, x0, z0, scale, pixel);
     this.shade(c, x0, z0, width, height, scale, pixel);
@@ -242,6 +247,35 @@ export class CityMap {
     }
   }
 
+  /** The whole city, with the quarters in the colour of the player's stars there. */
+  quarters(canvas: HTMLCanvasElement, data: QuarterData, fame: Fame, name: (id: (typeof QUARTER_IDS)[number]) => string) {
+    const pixel = Math.min(2, devicePixelRatio), width = Math.round(canvas.clientWidth * pixel), height = Math.round(canvas.clientHeight * pixel);
+    if (!width) return;
+    canvas.width = width; canvas.height = height;
+    const l = this.limit.line, xs = l.filter((_, i) => i % 2 === 0), zs = l.filter((_, i) => i % 2), west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...zs), south = Math.max(...zs);
+    const scale = Math.min(width / (east - west), height / (south - north)), x0 = (west + east) / 2 - width / 2 / scale, z0 = (north + south) / 2 - height / 2 / scale;
+    const c = canvas.getContext('2d', { alpha: false })!, areas = QUARTER_IDS.map((id) => {
+      const path = new Path2D();
+      for (const r of data[id].rings) { for (let i = 0; i < r.length; i += 2) path.lineTo((r[i] - x0) * scale, (r[i + 1] - z0) * scale); path.closePath(); path.moveTo(0, 0); }
+      return { id, path, stars: starsIn(fame, id), x: (data[id].middle[0] - x0) * scale, y: (data[id].middle[1] - z0) * scale };
+    });
+    this.paint(c, x0, z0, width, height, scale, pixel, () => { for (const a of areas) { c.fillStyle = TINTS[a.stars]; c.fill(a.path, 'evenodd'); } });
+    c.lineJoin = 'round';
+    c.strokeStyle = INK; c.lineWidth = 1.8 * pixel;
+    c.globalAlpha = 0.75;
+    for (const a of areas) c.stroke(a.path);
+    c.globalAlpha = 1;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `600 ${15 * pixel}px ${LETTERS}`;
+    for (const a of areas) {
+      c.strokeStyle = '#fff'; c.lineWidth = 4 * pixel;
+      c.strokeText(name(a.id), a.x, a.y);
+      c.fillStyle = INK;
+      c.fillText(name(a.id), a.x, a.y);
+      for (let i = 0; i < a.stars; i++) star(c, a.x + (i - (a.stars - 1) / 2) * 13 * pixel, a.y + 14 * pixel, 6.5 * pixel, pixel);
+    }
+  }
+
   /** The number of the package whose address is at a point of the large map, or 0. */
   spotAt(x: number, y: number) {
     const near = this.spots.map((s) => ({ ...s, d: Math.hypot(s.x - x, s.y - y) })).sort((a, b) => a.d - b.d)[0];
@@ -346,6 +380,13 @@ function area(c: CanvasRenderingContext2D, x: number, y: number, r: number, pixe
 }
 
 /** The sign for roadworks. */
+function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, pixel: number) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5, k = i % 2 ? r * 0.45 : r; c.lineTo(x + k * Math.sin(a), y - k * Math.cos(a)); }
+  c.closePath();
+  c.lineWidth = 2.4 * pixel; c.strokeStyle = INK; c.stroke();
+  c.fillStyle = '#ffd34d'; c.fill();
+}
 function warning(c: CanvasRenderingContext2D, x: number, y: number, r: number, pixel: number) {
   c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath();
   c.lineJoin = 'round';

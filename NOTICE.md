@@ -5,7 +5,8 @@ The MIT License in [LICENSE](LICENSE) covers the code and original artwork. It d
 ## Map data
 
 `blender/Porto.blend`, `data/porto-roads.json`, `data/porto-green.json`, `data/porto-buildings.json`,
-`data/porto-small.json`, `data/porto-rails.json`, `data/porto-buses.json`, `data/porto-signs.json` and everything generated from them in `public/city/` contain data from OpenStreetMap,
+`data/porto-small.json`, `data/porto-rails.json`, `data/porto-buses.json`, `data/porto-signs.json`, `data/porto-cafes.json`,
+`data/porto-parishes.json` and everything generated from them in `public/city/` contain data from OpenStreetMap,
 © OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0.
 
 - Credit and terms: https://www.openstreetmap.org/copyright

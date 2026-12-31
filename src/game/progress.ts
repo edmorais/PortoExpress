@@ -2,6 +2,7 @@ import { COLOUR_IDS, FACTORY, type ColourId } from '../car/colours.ts';
 import { FIRST, IDS, VEHICLES, type VehicleId } from '../car/vehicles.ts';
 import { SPECIALS, type SpecialId } from './items.ts';
 import type { Result } from './shift.ts';
+import { hear, readFame, type Fame } from './quarters.ts';
 import { friends, pleases, type Friends } from './regulars.ts';
 import { only, readUpgrades, type Upgrades } from './upgrades.ts';
 
@@ -17,6 +18,8 @@ export interface Progress {
   good: number;
   upgrades: Upgrades;
   regulars: Friends;
+  /** How well known the player is in each quarter of the city. */
+  fame: Fame;
   /** What the player drives, and the cars and vans they have bought. */
   vehicle: VehicleId;
   fleet: VehicleId[];
@@ -26,7 +29,7 @@ export interface Progress {
   specials: SpecialId[];
 }
 export type Paint = Partial<Record<VehicleId, ColourId>>;
-export const NOTHING: Progress = { days: 0, savings: 0, best: 0, packages: 0, good: 0, upgrades: {}, regulars: {}, vehicle: FIRST, fleet: [], paint: {}, specials: [] };
+export const NOTHING: Progress = { days: 0, savings: 0, best: 0, packages: 0, good: 0, upgrades: {}, regulars: {}, fame: {}, vehicle: FIRST, fleet: [], paint: {}, specials: [] };
 /** In the first one, all cars shared their upgrades, and the estate was free. */
 const VERSION = 2;
 
@@ -55,7 +58,7 @@ export function readProgress(words: string | null, best: string | null = null): 
       const vehicle = IDS.find((id) => id === saved.vehicle && (!VEHICLES[id].price || fleet.includes(id))) ?? FIRST;
       // and what was in all cars is now in the one that the player drove
       const upgrades = old ? only(vehicle, saved.upgrades) : readUpgrades(saved.upgrades);
-      return { days: Math.floor(number('days')), savings: cents(number('savings')), best: cents(number('best')), packages: Math.floor(number('packages')), good: Math.floor(number('good')), upgrades, regulars: friends(saved.regulars), vehicle, fleet, paint: painted(saved.paint), specials: SPECIALS.map((s) => s.id).filter((id) => Array.isArray(saved.specials) && saved.specials.includes(id)) };
+      return { days: Math.floor(number('days')), savings: cents(number('savings')), best: cents(number('best')), packages: Math.floor(number('packages')), good: Math.floor(number('good')), upgrades, regulars: friends(saved.regulars), fame: readFame(saved.fame), vehicle, fleet, paint: painted(saved.paint), specials: SPECIALS.map((s) => s.id).filter((id) => Array.isArray(saved.specials) && saved.specials.includes(id)) };
     }
   } catch { /* nothing saved yet, or not by this game */ }
   const earned = Number(best);
@@ -74,7 +77,7 @@ export function afterShift(p: Progress, shift: { left: number; money: number; re
   const regulars = { ...p.regulars };
   for (const r of shift.results) if (r.job.to.regular && isGood(r)) regulars[r.job.to.regular] = (regulars[r.job.to.regular] ?? 0) + 1;
   return {
-    ...p, regulars, specials: SPECIALS.map((s) => s.id).filter((id) => p.specials.includes(id) || shift.special?.includes(id)), days: p.days + 1, savings: cents(p.savings + shift.money), best: Math.max(p.best, shift.money),
+    ...p, regulars, fame: shift.results.reduce(hear, p.fame), specials: SPECIALS.map((s) => s.id).filter((id) => p.specials.includes(id) || shift.special?.includes(id)), days: p.days + 1, savings: cents(p.savings + shift.money), best: Math.max(p.best, shift.money),
     packages: p.packages + shift.results.filter((r) => !r.ruined).length, good: p.good + shift.results.filter(isGood).length,
   };
 }

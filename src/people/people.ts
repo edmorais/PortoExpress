@@ -48,6 +48,8 @@ const BUSTLE = 0.25, MORE = 1.2, SEATED = 0.4, CLOSER = 0.3, NEAREST = 75;
 const TABLES = 0.68, CHAIRS = 0.72, CUSTOMERS = 0.55;
 /** Guests look this many seconds further ahead, and get up when the car will pass this close to the middle of their table. */
 const SOONER = 0.5, TABLE = 1.15;
+/** How likely somebody is to wave to a player with so many stars in this quarter, and for how many seconds. */
+const GREET = [0, 0.16, 0.32, 0.55], WAVE = 2;
 /** For those who have not walked anywhere yet. */
 const NOWHERE: Place = { edge: -1, side: 1, at: 0, x: 0, y: 0, z: 0, nx: 0, nz: 0, room: 0 };
 
@@ -76,6 +78,8 @@ export class Person implements Body, Walker {
   friend: Person | null = null;
   place = 0;
   chatting = false;
+  /** Seconds left of waving to the player, and whether somebody has seen them come: that happens once. */
+  wave = 0; saw = false;
   /** Waits for the player with a package, and looks at the car. */
   waits = false;
   /** Where they work, until something frightens them away. */
@@ -126,6 +130,8 @@ export class People {
   /** How busy the parts of the city are, and the hour. */
   bustle?: Bustle;
   hour = 13;
+  /** How many stars the player has in this quarter. The more, the more people wave. */
+  known = 0;
   /** In the rain nobody sits outside, and those without an umbrella hurry. */
   rain = false;
   /** For the tests: how often the last resort was needed, and jumps into houses. */
@@ -513,7 +519,18 @@ export class People {
   }
 
   // ---------------------------------------------------------------- everyday life
+  private greet(p: Person, dt: number, car: Driver) {
+    if (p.wave > 0) { p.wave = p.state === 'flee' || p.state === 'shock' ? 0 : p.wave - dt; return; }
+    if (p.saw || !this.known || p.waits || p.post || p.fear > 0.05 || (p.state !== 'walk' && p.state !== 'stand' && p.state !== 'guest' && p.state !== 'wait')) return;
+    const dx = car.x - p.x, dz = car.z - p.z, d = Math.hypot(dx, dz);
+    // those who look the other way do not see the car
+    if (d > 24 || d < 3 || Math.abs(car.y - p.y) > 3 || -(dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw)) < -0.15 * d) return;
+    p.saw = true;
+    if (this.random() < GREET[this.known]) p.wave = WAVE * (0.8 + 0.5 * this.random());
+  }
+
   private act(p: Person, dt: number, car: Driver, cars: readonly Vehicle[]) {
+    this.greet(p, dt, car);
     p.time += p.state === 'stand' || p.state === 'inside' || p.state === 'shock' ? -dt : dt;
     const f = p.friend;
     switch (p.state) {
