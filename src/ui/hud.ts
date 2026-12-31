@@ -2,6 +2,7 @@ import type { Make } from '../city/breakable.ts';
 import type { Move, MoveKind } from '../game/daring.ts';
 import { RULES, type Job, type Shift, type ShiftEvent } from '../game/shift.ts';
 import { address, clock, distance, money, price, percent, talk, text, type Language } from '../text/index.ts';
+import type { SpecialId } from '../game/items.ts';
 import type { Text } from '../text/en.ts';
 import type { Device } from '../input.ts';
 import type { Progress } from '../game/progress.ts';
@@ -13,6 +14,7 @@ import { verdict } from '../game/boss.ts';
 import { PARTS, REGULARS } from '../game/regulars.ts';
 import { depotOf, type DepotId } from '../places.ts';
 import { face } from './faces.ts';
+import { POOR } from './talk.ts';
 import { picture } from './pictures.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -83,21 +85,29 @@ function pop(seconds: number, bad: boolean, again: boolean) {
   if (again) for (const a of e.getAnimations()) { a.cancel(); a.play(); }
 }
 
-/** What has just come into the car. */
-export const onBoard = (jobs: Job[]) => (jobs.length > 1 ? text().several(jobs.length) : text().collected(text().items[jobs[0].item.id]));
+/** The rule of a special package, if it is one. */
+const special = (job: Job) => (job.item.rule ? job.item.id as SpecialId : null);
+/** What has just come into the car. A special package goes first. */
+export const onBoard = (jobs: Job[]) => {
+  const id = jobs.map(special).find(Boolean), t = text();
+  return id ? `${t.items[id]}! ${t.rules[id]}.` : packages(jobs);
+};
+const packages = (jobs: Job[]) => (jobs.length > 1 ? text().several(jobs.length) : text().collected(text().items[jobs[0].item.id]));
 
 /** Announces what has happened in the shift since the last frame, and returns it. */
 export function announce(shift: Shift): ShiftEvent[] {
   const t = text(), events = shift.events.splice(0);
   for (const e of events) {
-    if (e.type === 'collected') notice(onBoard(e.jobs), false, 4);
+    if (e.type === 'collected') notice(onBoard(e.jobs), false, e.jobs.some(special) ? 6 : 4);
+    else if (e.type === 'special') notice(t.happens[e.what](percent(e.loss)), true, e.what === 'waking' ? 1.6 : 2.6);
     else if (e.type === 'ruined') notice(t.ruined(t.items[e.result.job.item.id]), true, 4);
     else if (e.type === 'knock') { if (e.loss > 0.01) notice(t.knock(percent(e.loss)), true, 1.6); }
     else if (e.type === 'tipLost') { put('move-what', t.daringLost(money(e.lost))); put('move-money', ''); pop(2.6, true, true); }
     else if (e.type === 'broke') notice(`${t.broke[e.make]}: −${money(e.cost)}`, true, 1.8);
     else if (e.type === 'delivered') {
       const { job, pay, tip, gift, daring } = e.result;
-      notice((job.left < 0 ? t.deliveredLate : job.condition < 0.7 ? t.deliveredBroken : t.delivered)(money(pay + tip + gift + daring) + (gift ? `, ${t.present}` : '')), false, 4);
+      const poor = job.condition < POOR, id = special(job);
+      notice((job.left < 0 ? t.deliveredLate : poor ? (id ? t.arrived[id] : t.deliveredBroken) : t.delivered)(money(pay + tip + gift + daring) + (gift ? `, ${t.present}` : '')), false, 4);
       if (daring) { put('move-what', t.daring); put('move-money', `+${money(daring)}`); pop(4, false, true); }
     } else if (e.type === 'late') notice(shift.jobs.length > 1 ? t.lateOne(t.items[e.job.item.id]) : t.late, true, 4);
     else if (e.type === 'overtime') notice(e.packages > 1 ? t.overtimeSeveral : t.overtime, false, 4);
@@ -130,13 +140,18 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
   put('job-number', String(job.number));
   $('job-number').hidden = !carrying || !several;
   put('job-what', carrying || !several ? t.items[job.item.id] : `${t.packages(shift.jobs.length)}: ${shift.jobs.map((j) => t.items[j.item.id]).join(', ')}`);
+  const own = carrying && special(job);
+  $('job-rule').hidden = !own;
+  if (own) put('job-rule', t.rules[own]);
   $('job-state').hidden = !carrying;
   if (carrying) {
     put('job-time-label', job.left < 0 ? t.lateBy : t.timeLeft);
     put('job-time', clock(job.left));
     $('job-time').classList.toggle('bad', job.left < 15);
+    const id = special(job), bar = $('condition-bar').firstElementChild as HTMLElement;
+    put('job-condition-label', id ? t.states[id] : t.package);
     put('job-condition', percent(job.condition));
-    const bar = $('condition-bar').firstElementChild as HTMLElement;
+    $('condition-bar').classList.toggle('hurt', !!job.care?.hurt);
     bar.style.scale = `${job.condition.toFixed(3)} 1`;
     bar.classList.toggle('low', job.condition < 0.5);
     $('daring').hidden = !shift.pot;
@@ -150,9 +165,12 @@ export function showShift(shift: Shift | null, car: { x: number; z: number; yaw:
       row.hidden = !j;
       if (!j) continue;
       put(`other-${i}-number`, String(j.number));
-      put(`other-${i}-where`, `${address(j.to)} · ${distance(Math.hypot(j.to.x - car.x, j.to.z - car.z))}`);
+      put(`other-${i}-where`, `${address(j.to)} · ${distance(Math.hypot(j.to.x - car.x, j.to.z - car.z)).replace(' ', '\u00a0')}`);
       put(`other-${i}-time`, j.left < 0 ? `${t.lateBy} ${clock(j.left)}` : clock(j.left));
       $(`other-${i}-time`).classList.toggle('bad', j.left < 15);
+      const id = special(j);
+      $(`other-${i}-what`).hidden = !id;
+      if (id) put(`other-${i}-what`, `${t.items[id]} · ${percent(j.condition)}`);
     }
   }
   put('shift-time', clock(Math.max(0, shift.left)));

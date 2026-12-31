@@ -29,6 +29,7 @@ html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--i
 #arrow { width: 3.5rem; height: 3.5rem; fill: #35d0c5; }
 #job.collect #arrow { fill: var(--fetch); }
 #job-do, #job-what { font-size: 1.1rem; line-height: 1.25; }
+#job-rule { color: var(--fetch); font-size: 1.1rem; line-height: 1.25; }
 #job-where { font: italic 700 1.35rem/1.2 var(--display); text-wrap: balance; }
 #job-state { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; padding-top: .5rem; border-top: 1px solid rgb(255 246 233 / .25); }
 #job-state strong, #others strong, #day dd { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -36,12 +37,15 @@ html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--i
 #condition-bar { grid-column: 1 / -1; height: .4rem; border-radius: 1rem; overflow: hidden; background: rgb(255 246 233 / .25); }
 #condition-bar i { display: block; height: 100%; background: #8fd19e; transform-origin: left; }
 #condition-bar i.low { background: #ff9d85; }
+/* the rule of a special package is being broken */
+#condition-bar.hurt { outline: 2px solid #ff9d85; outline-offset: 2px; }
 .number { display: inline-grid; place-content: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: #35d0c5; color: var(--ink); font-size: .85em; line-height: 1; font-weight: 600; font-style: normal; font-family: var(--text); }
 #job-number { margin-right: .45rem; vertical-align: .08em; }
 #daring { grid-column: 1 / -1; display: flex; justify-content: space-between; color: var(--fetch); }
 #others { grid-column: 1 / -1; padding-top: .5rem; border-top: 1px solid rgb(255 246 233 / .25); font-size: 1.1rem; }
 #others ul { list-style: none; padding: 0; display: grid; gap: .35rem; }
 #others li { display: grid; grid-template-columns: auto 1fr auto; gap: .55rem; align-items: center; }
+#others small { grid-column: 2 / -1; color: var(--fetch); font-size: 1rem; line-height: 1.1; }
 #others .number { background: rgb(53 208 197 / .3); color: inherit; }
 #switch { margin-top: .4rem; font-size: 1rem; }
 #day { right: 1.3rem; display: flex; gap: 1.5rem; }
@@ -54,10 +58,13 @@ html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--i
 .face { display: block; width: 100%; border-radius: 50%; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #speed { position: absolute; right: 1.75rem; bottom: 1.75rem; font: italic 700 1.3rem/1 var(--display); text-shadow: var(--outline); }
 #speed-value { font-weight: 900; font-size: 4.75rem; letter-spacing: -.02em; text-shadow: 0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink), 5px 7px 0 var(--deep); }
-#notice { position: absolute; left: 50%; top: 24%; translate: -50%; width: max-content; max-width: 90vw; padding: .3rem 1.3rem; background: var(--accent); box-shadow: var(--sign); color: #fff; font: italic 700 1.45rem/1.35 var(--display); text-align: center; text-shadow: none; transform: skewX(-8deg); }
+/* long messages take two lines rather than cover the card beside them */
+#news { position: absolute; left: 50%; top: 24%; translate: -50%; width: max-content; max-width: max(22rem, min(90vw, 100vw - 58rem)); display: grid; justify-items: center; gap: .6rem; }
+#notice { padding: .3rem 1.3rem; background: var(--accent); box-shadow: var(--sign); color: #fff; font: italic 700 1.45rem/1.35 var(--display); text-align: center; text-wrap: balance; text-shadow: none; transform: skewX(-8deg); }
 #notice:empty { display: none; }
+#hud #notice.bad { background: var(--deep); color: #fff; }
 /* close passes, slides and jumps */
-#move { position: absolute; left: 50%; top: calc(24% + 3.6rem); translate: -50%; width: max-content; max-width: 90vw; color: var(--fetch); font: italic 700 1.7rem/1.2 var(--display); text-shadow: var(--outline); transform: skewX(-8deg); }
+#move { color: var(--fetch); font: italic 700 1.7rem/1.2 var(--display); text-shadow: var(--outline); transform: skewX(-8deg); }
 #move-money { margin-left: .6rem; color: #fff; font-weight: 900; }
 #move-money:empty { display: none; }
 #around { position: absolute; left: 1.1rem; bottom: 1.2rem; width: 13rem; display: grid; gap: .65rem; justify-items: start; }

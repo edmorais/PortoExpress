@@ -1,4 +1,5 @@
 import type { RequestKind } from '../game/boss.ts';
+import type { SpecialId } from '../game/items.ts';
 import type { RegularId } from '../game/regulars.ts';
 import type { DepotId } from '../places.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
@@ -20,6 +21,10 @@ interface Boss {
   broke: string[]; cafe: string[];
   /** The first time on a day that daring driving earns a tip. */
   daring: string[];
+  /** When a special package comes on board (the first line explains it, and comes only once), and how it went. */
+  special: Record<SpecialId, { on: string[]; good: string; bad: string }>;
+  /** To somebody who has never driven a van. */
+  noVan: string;
   /** After the first meeting with a regular customer, and when all the stories have been told. */
   regulars: string; everyone: string;
   /** On the day after something was bought. The first line is for the first time, and the others for the same thing again, better or in another car. */
@@ -92,6 +97,25 @@ export const en: Talk = {
     broke: ['The city council has just phoned. They count their lamp posts, you know. Every single one.', 'Something fell over, I heard it from here. The city sends the bill, and I pass it on.', 'Streets are for driving on. The furniture stays where it is.'],
     cafe: ['A café owner has just phoned. They asked whether the car would like a coffee too.', 'A table is for putting a cup on. It is not for putting a car on.', 'Chairs are flying through the streets, says the radio. I do hope it’s the wind.'],
     daring: ['A customer says that you fly. I told them it was the wind. They paid extra, so let it be the wind.', 'You got a tip for going round a corner sideways? In my day we got tips for arriving.', 'I don’t want to know how you earned that tip. The cat does. The cat wants every detail.'],
+    special: {
+      francesinha: {
+        on: ['That’s a francesinha, and it’s hot. It won’t be for long. Take it there first, the other customers can wait.', 'Another francesinha. The sauce is a secret, so no licking the lid. And hurry, it’s getting cold.', 'A francesinha for somebody who is very hungry. They’re already at the window. Go, go, go!'],
+        good: 'Still hot! They burned their tongue and said thank you.', bad: 'Cold sauce and hard cheese. They say that it keeps the door open very well.',
+      },
+      weddingCake: {
+        on: ['A wedding cake, three floors high. Take the corners slowly, or the groom ends up in the custard.', 'Another wedding! Take the corners as if my mother were in the back, holding the cake.', 'This cake is for two hundred guests. If a floor is missing, somebody will count.'],
+        good: 'The cake arrived straight! Straighter than the groom, I’m told.', bad: 'It left with three floors and arrived with two. I told them that it’s the modern style.',
+      },
+      rooster: {
+        on: ['There’s a rooster asleep in that basket. The ride rocks him to sleep, so don’t stop. If he wakes up, the whole city will know.', 'The rooster again. He asked about you. Keep moving, and he’ll dream all the way.', 'The rooster is moving house once more. The neighbours paid for the trip. Let him sleep!'],
+        good: 'He slept all the way! The cat wants to know how you do it.', bad: 'I heard him from here. Half of Gaia got up and had breakfast.',
+      },
+      piano: {
+        on: ['A piano! That’s what vans are for. Don’t hit anything: I’ll hear about it, and so will the whole street.', 'Another piano. The customer lives on the fourth floor, of course. On the ground floor nobody ever plays.', 'This piano is older than I am, so treat it with respect. Small knocks count as well.'],
+        good: 'Perfectly in tune! They played me something over the phone. The cat left the room.', bad: 'That piano only knows sad songs now. And it knows them badly.',
+      },
+    },
+    noVan: 'Somebody wants a piano moved. I said yes. Then I looked at your car and said no. Pianos only travel by van.',
     regulars: 'That was one of our regulars. Treat them well: they tip better every time, and they’ll tell you things that they never tell me.',
     everyone: 'All our regulars now ask for you by name. The cat and I have talked about it. You can stay.',
     upgrades: {

@@ -1,5 +1,6 @@
 import type { DepotId, LandmarkId, PlaceId } from '../places.ts';
-import type { ItemId } from '../game/items.ts';
+import type { ItemId, SpecialId } from '../game/items.ts';
+import type { Happening } from '../game/special.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { ColourId } from '../car/colours.ts';
 import type { VehicleId } from '../car/vehicles.ts';
@@ -16,7 +17,7 @@ export const en = {
   // title screen
   play: 'Play', playOn: (day: number) => `Continue: day ${day}`,
   howTitle: 'How to play', letsGo: 'Let’s go!',
-  how: ['The first delivery is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.', 'With several packages on board, you choose the order. The clock stops while you look at the map.', 'Close passes, long slides and jumps earn a tip, paid with the next delivery. Crash, and it is gone.'],
+  how: ['The first delivery is already in the car.', 'Follow the arrow, but choose your own streets: it points straight there, through walls and across the river.', 'Stop inside the ring to hand the package over. Be quick, and drive gently.', 'With several packages on board, you choose the order. The clock stops while you look at the map.', 'Close passes, long slides and jumps earn a tip, paid with the next delivery. Crash, and it is gone.', 'Some packages have a rule of their own, and pay better. The rule is on the card.'],
   startDay: (day: number, where: string) => `Start day ${day} ${where}`,
   freeDrive: 'Just drive around',
   best: (money: string) => `Best shift: ${money}`,
@@ -77,6 +78,17 @@ export const en = {
   dared: { pass: many('close pass', 'close passes'), slide: many('slide', 'slides'), jump: many('jump', 'jumps') },
   bill: 'Bill for the damage',
   broken: { lamp: many('lamp post', 'lamp posts'), sign: many('sign', 'signs'), table: many('table', 'tables'), chair: many('chair', 'chairs'), parasol: many('parasol', 'parasols'), cart: many('cart', 'carts') },
+  // special packages: what they do on the way, their rules, what the bar shows, and how they arrive in poor condition
+  happens: {
+    cooling: () => 'The francesinha is getting cold!', waking: () => 'Don’t stop! The rooster is waking up', awake: () => 'The rooster is awake! Drive on!',
+    leaned: (percent: string) => `The cake is leaning: −${percent}`, woken: (percent: string) => `He is asleep again: −${percent}`,
+  } satisfies Record<Happening['what'], (percent: string) => string> as Record<Happening['what'], (percent: string) => string>,
+  rules: { francesinha: 'It cools down: take it first', weddingCake: 'Take the corners slowly', rooster: 'Don’t stop, or he wakes up', piano: 'Heavy, and every knock puts it out of tune' } satisfies Record<SpecialId, string> as Record<SpecialId, string>,
+  states: { francesinha: 'Heat', weddingCake: 'Cake', rooster: 'Sleep', piano: 'Tuning' } satisfies Record<SpecialId, string> as Record<SpecialId, string>,
+  arrived: {
+    francesinha: (money: string) => `Delivered, but cold. +${money}`, weddingCake: (money: string) => `Delivered, but crooked. +${money}`,
+    rooster: (money: string) => `Delivered, wide awake. +${money}`, piano: (money: string) => `Delivered, but out of tune. +${money}`,
+  } satisfies Record<SpecialId, (money: string) => string> as Record<SpecialId, (money: string) => string>,
   stopHere: 'Stop inside the ring',
   splash: 'Splash! Back to the road',
   edge: 'That is the edge of the map',
@@ -106,8 +118,8 @@ export const en = {
     city: { name: 'City car', what: 'Turns in any street and stops in no time. It is so light that heavy packages slow it down.' },
     hatch: { name: 'Hatchback', what: 'A bit of everything: quick enough, small enough and tough enough.' },
     estate: { name: 'Estate', what: 'Long and calm. Packages travel softly, and it hardly notices their weight.' },
-    van: { name: 'Small van', what: 'One more package in every round, close to the others. Taller, and never in a hurry.' },
-    bigVan: { name: 'Large van', what: 'Two more packages in every round. Wide and heavy: breathe in for the old streets.' },
+    van: { name: 'Small van', what: 'One more package in every round, and pianos too. Taller, and never in a hurry.' },
+    bigVan: { name: 'Large van', what: 'Two more packages in every round, and pianos too. Wide and heavy: breathe in for the old streets.' },
   } satisfies Record<VehicleId, { name: string; what: string }> as Record<VehicleId, { name: string; what: string }>,
   colour: 'Colour',
   colours: {
@@ -131,6 +143,7 @@ export const en = {
   items: {
     books: 'Books', cake: 'Birthday cake', flowers: 'Flowers', medicine: 'Medicine', tiles: 'Hand-painted tiles', crockery: 'Crockery', guitar: 'Portuguese guitar',
     computer: 'Computer', bread: 'Fresh bread', painting: 'Painting', washer: 'Washing machine', papers: 'Urgent papers', fish: 'Fresh fish',
+    francesinha: 'Francesinha', weddingCake: 'Wedding cake', rooster: 'Sleeping rooster', piano: 'Piano',
   } satisfies Record<ItemId, string> as Record<ItemId, string>,
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',

@@ -9,9 +9,16 @@ export interface Item {
   pay: number;
   /** Time compared with a normal package. */
   time: number;
+  /** Special packages have a rule of their own, see special.ts. */
+  rule?: Rule;
+  /** It only fits in something that has this much space. */
+  needs?: number;
 }
 
-export type ItemId = 'books' | 'cake' | 'flowers' | 'medicine' | 'tiles' | 'crockery' | 'guitar' | 'computer' | 'bread' | 'painting' | 'washer' | 'papers' | 'fish';
+/** hot: it cools down. corners: it does not like them. asleep: it wakes up when the car stops. big: it needs a van, and suffers most from a crash. */
+export type Rule = 'hot' | 'corners' | 'asleep' | 'big';
+export type SpecialId = 'francesinha' | 'weddingCake' | 'rooster' | 'piano';
+export type ItemId = SpecialId | 'books' | 'cake' | 'flowers' | 'medicine' | 'tiles' | 'crockery' | 'guitar' | 'computer' | 'bread' | 'painting' | 'washer' | 'papers' | 'fish';
 
 export const ITEMS: Item[] = [
   { id: 'books', fragile: 0.4, weight: 0.6, pay: 1, time: 1.05 },
@@ -27,4 +34,12 @@ export const ITEMS: Item[] = [
   { id: 'washer', fragile: 0.6, weight: 1, pay: 1.35, time: 1.12 },
   { id: 'papers', fragile: 0.15, weight: 0, pay: 1.15, time: 0.88 },
   { id: 'fish', fragile: 0.3, weight: 0.4, pay: 1.2, time: 0.9 },
+];
+
+/** At most one of them comes with each round. New ones come in this order. */
+export const SPECIALS: (Item & { id: SpecialId; rule: Rule })[] = [
+  { id: 'piano', fragile: 2, weight: 1.4, pay: 1.8, time: 1.25, rule: 'big', needs: 2 },
+  { id: 'francesinha', fragile: 0.8, weight: 0.05, pay: 1.6, time: 1, rule: 'hot' },
+  { id: 'weddingCake', fragile: 1.8, weight: 0.15, pay: 1.7, time: 1.3, rule: 'corners' },
+  { id: 'rooster', fragile: 0.9, weight: 0.05, pay: 1.6, time: 1.05, rule: 'asleep' },
 ];

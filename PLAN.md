@@ -595,14 +595,27 @@ Asked for by Eduardo on 29 December 2026.
   - `tests/flaws.test.ts` looks for light lines near the middle of every road.
   - `tests/ledges.test.ts` looks along every street of the city.
 
+**Special packages: built (first version, `src/game/special.ts`)**
+
+- **Francesinha:** stays hot for the first 40% of its time and then cools down, to 55% when the time is up. The time for the other packages allows for taking it first.
+- **Wedding cake:** loses some of its condition in hard corners. Up to about 16 km/h even the tightest corner is safe.
+- **Sleeping rooster:** wakes up when the car stands still for more than 3.2 seconds, and loses 5% for every second until it drives on. A warning comes after 1.4 seconds.
+- **Piano:** needs a van, weighs a lot, breaks easily and pays best. It has no other rule.
+- **When they come:** from day 2, one in every round that is collected, if it fits. It is never among the packages that are in the car in the morning. The ones that are new to the player come first, and none comes twice on a day. The arrow points to it first, but the player can choose another.
+- **What breaking a rule costs:** condition, and so pay. A rule never takes a package below 20%. Only a crash can ruin one.
+- **On the screen:** each has a model on the roof that shows how it is doing: steam, a leaning cake, a rooster that sleeps or crows. The card shows the rule and names what the bar measures. Dona Odete explains each one the first time. On day 4 she mentions the pianos to those who have no van.
+- **Sounds:** a crow, a cluck, a squelch for the cake and jangling strings when the piano is knocked.
+- **Checked by a test:** `tests/special.test.ts`.
+- **Measured with the computer driving, without traffic:** a day earns the same as before, give or take €6. Most special packages arrive at 80 to 100%. In traffic, a francesinha that takes nearly all of its time arrives at about 56%.
+- **Still open:** pay and strictness are first guesses, to be tuned after Eduardo has played. Nobody has listened to the sounds yet.
+
 **Gameplay proposed by Claude (not chosen yet)**
 
-1. **Special packages with a rule of their own:** a hot francesinha that cools down, a wedding cake that hates corners, a parcel that must not stop, a piano that needs a van.
-2. **A different day every day:** rain, river fog, a match at the stadium, roadworks, and the night of São João with crowds and paper balloons.
-3. **A rival courier** who wants the same package, and drives there through the same streets.
-4. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
-5. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
-6. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
+1. **A different day every day:** rain, river fog, a match at the stadium, roadworks, and the night of São João with crowds and paper balloons.
+2. **A rival courier** who wants the same package, and drives there through the same streets.
+3. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
+4. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
+5. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
 
 ### 7. Release
 Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.

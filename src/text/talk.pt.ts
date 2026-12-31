@@ -53,6 +53,25 @@ export const pt: Talk = {
     broke: ['Ligaram agora da câmara. Eles contam os candeeiros, sabias? Um por um.', 'Caiu alguma coisa, ouvi daqui. A câmara manda a conta e eu passo-ta.', 'As ruas são para andar. A mobília fica no sítio.'],
     cafe: ['Ligaram agora de um café. Perguntaram se o carro também queria um galão.', 'Uma mesa serve para pousar o café. Não serve para pousar o carro.', 'Andam cadeiras a voar pelas ruas, diz a rádio. Espero que seja do vento.'],
     daring: ['Um cliente diz que tu voas. Eu disse que era do vento. Mas pagou mais, por isso que seja do vento.', 'Deram-te gorjeta por fazeres uma curva de lado? No meu tempo davam gorjeta por chegar.', 'Não quero saber como ganhaste essa gorjeta. O gato quer. O gato quer todos os pormenores.'],
+    special: {
+      francesinha: {
+        on: ['Isso é uma francesinha, e vai quente. Mas não por muito tempo. Leva-a primeiro, que os outros clientes esperam.', 'Outra francesinha. O molho é segredo, por isso nada de lamber a tampa. E depressa, que está a arrefecer.', 'Uma francesinha para alguém cheio de fome, que já está à janela. Vai, vai, vai!'],
+        good: 'Ainda quente! Queimaram a língua e disseram obrigado.', bad: 'Molho frio e queijo duro. Dizem que segura muito bem a porta.',
+      },
+      weddingCake: {
+        on: ['Um bolo de noiva com três andares. Devagar nas curvas, senão o noivo vai parar ao doce de ovos.', 'Outro casamento! Faz as curvas como se a minha mãe fosse lá atrás a segurar no bolo.', 'Este bolo é para duzentos convidados. Se faltar um andar, alguém vai contar.'],
+        good: 'O bolo chegou direito! Mais direito do que o noivo, segundo me dizem.', bad: 'Saiu com três andares e chegou com dois. Eu disse que é o estilo moderno.',
+      },
+      rooster: {
+        on: ['Nesse cesto vai um galo a dormir. É o andar do carro que o embala, por isso não pares. Se ele acordar, a cidade inteira fica a saber.', 'O galo outra vez. Perguntou por ti. Sempre a andar, e ele sonha o caminho todo.', 'O galo muda de casa mais uma vez. Quem pagou a viagem foram os vizinhos. Deixa-o dormir!'],
+        good: 'Dormiu o caminho todo! O gato quer saber como é que fazes.', bad: 'Ouvi-o daqui. Meia Gaia levantou-se e tomou o pequeno-almoço.',
+      },
+      piano: {
+        on: ['Um piano! É para isso que servem as furgonetas. Não batas em nada: eu fico a saber, e a rua inteira também.', 'Outro piano. O cliente mora no quarto andar, claro. No rés do chão nunca ninguém toca.', 'Este piano é mais velho do que eu, por isso trata-o com respeito. Os toques pequenos também contam.'],
+        good: 'Perfeitamente afinado! Tocaram-me uma música ao telefone. O gato saiu da sala.', bad: 'Agora esse piano só sabe músicas tristes. E sabe-as mal.',
+      },
+    },
+    noVan: 'Alguém quer mudar um piano de casa. Eu disse que sim. Depois olhei para o teu carro e disse que não. Pianos, só de furgoneta.',
     regulars: 'É cliente da casa. Trata bem quem é da casa: a gorjeta vai subindo, e contam-te coisas que a mim nunca contam.',
     everyone: 'Todos os clientes habituais já perguntam por ti. Eu e o gato estivemos a conversar. Podes ficar.',
     upgrades: {

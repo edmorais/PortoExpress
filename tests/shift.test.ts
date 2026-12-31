@@ -165,6 +165,8 @@ test('the arrow points to the package the player chooses, and never to one that 
   assert.equal(s.job, waiting, 'nothing to choose before they are in the car');
   run(s, 1, parked(s));
   const [a, b, c] = s.jobs;
+  assert.equal(s.job, s.jobs.find((j) => j.item.rule) ?? a, 'a special package goes first');
+  s.choose(1);
   assert.equal(s.job, a);
   s.choose(); assert.equal(s.job, b);
   s.choose(); s.choose(); assert.equal(s.job, a);

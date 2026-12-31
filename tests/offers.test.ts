@@ -24,7 +24,11 @@ test('three packages go to places that make a good round', () => {
       const arrive = order.map((k) => { t += roads.plan(at, jobs[k].to)!.seconds; at = jobs[k].to; return t; });
       return { order, arrive, t };
     }).sort((a, b) => a.t - b.t);
-    tours.push(orders[0].t); longer.push(orders[5].t / orders[0].t); limits.push(...jobs.map((j) => j.limit));
+    longer.push(orders[5].t / orders[0].t);
+    // something hot has to be the first
+    const hot = jobs.findIndex((j) => j.item.rule === 'hot');
+    if (hot >= 0) orders.splice(0, 6, ...orders.filter((o) => o.order[0] === hot));
+    tours.push(orders[0].t); limits.push(...jobs.map((j) => j.limit));
     // in the best order, at typical speeds and with a few seconds at every door, everything arrives in time
     for (const [n, k] of orders[0].order.entries()) if (orders[0].arrive[n] + 4 * n > jobs[k].limit) late.push(`${address(from)}: ${(orders[0].arrive[n] + 4 * n).toFixed(0)} of ${jobs[k].limit} s`);
   }

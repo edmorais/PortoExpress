@@ -2,6 +2,8 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBa
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cartoon, lampsLit, vivid } from '../city/light.ts';
 import type { Owned } from '../game/upgrades.ts';
+import type { SpecialId } from '../game/items.ts';
+import { Cargo, type State } from './cargo.ts';
 import { COLOURS as PAINTS, FACTORY } from './colours.ts';
 import { body, DESIGNS, shade, tuned, wheel } from './shapes.ts';
 import { between, Shell, type Part } from './shell.ts';
@@ -37,6 +39,9 @@ export class CarModel {
   private rack = new Group();
   private extras = new Group();
   private boxes: Group[] = [];
+  /** The special package, and how high the roof is there. */
+  private cargo = new Cargo();
+  private roof = 0;
   private roll = 0;
   private pitch = 0;
   private low = false;
@@ -52,7 +57,7 @@ export class CarModel {
       this.root.add(steer);
       this.wheels.push({ steer, spin, front: z < 0, side: x });
     }
-    this.body.add(this.shell, this.shade, this.rack, this.extras);
+    this.body.add(this.shell, this.shade, this.rack, this.extras, this.cargo.root);
     this.blob.position.y = 0.02;
     this.blob.visible = false;
     this.root.add(this.body, this.blob);
@@ -74,6 +79,8 @@ export class CarModel {
     this.boxes = [];
     this.strip(this.rack);
     const bars = new Shell(), [at, apart] = d.rack, z0 = at - apart, z1 = at + apart, roof = (d.rows[13][1] + d.rows[14][1]) / 2 + (id === 'van' || id === 'bigVan' ? 0 : 0.023), half = between(d.width, roof);
+    this.roof = roof + (id === 'van' || id === 'bigVan' ? 0.02 : 0.01);
+    this.cargo.root.position.z = at - 0.29; // the packages on the rack are behind it
     for (const z of [z0, z1]) {
       bars.box('trim', 2 * half + 0.04, 0.05, 0.08, 0, roof + 0.112, z);
       for (const s of [-1, 1]) bars.box('trim', 0.07, 0.14, 0.1, s * (half - 0.05), roof + 0.052, z);
@@ -122,11 +129,14 @@ export class CarModel {
       w.spin.scale.x = w.side;
     }
     this.rack.visible = rack > 0;
+    this.cargo.root.position.y = this.roof + (rack ? 0.15 : 0);
   }
 
-  /** packages: how many are on board. Those that do not fit inside travel on the roof, if it has a rack. */
-  carry(packages: number) {
-    for (const [i, b] of this.boxes.entries()) b.visible = i < packages - VEHICLES[this.id].inside;
+  /** packages: how many are on board. Those that do not fit inside travel on the roof, if it has a rack. A special one always does. */
+  carry(packages: number, special: SpecialId | null = null) {
+    this.cargo.show(special, this.low);
+    const outside = packages - VEHICLES[this.id].inside - (special ? 1 : 0);
+    for (const [i, b] of this.boxes.entries()) b.visible = i < outside && !(special && i === 2); // the last one has the same place
   }
 
   setLowDetail(low: boolean) {
@@ -137,10 +147,11 @@ export class CarModel {
   }
 
   /** shine: how bright the lamps of a tunnel are here, see tunnelLamps.ts. */
-  update(dt: number, s: { speed: number; slope: number; bank: number; lift: number; steer: number; forward: number; side: number; braking: boolean; shine?: number }) {
+  update(dt: number, s: { speed: number; slope: number; bank: number; lift: number; steer: number; forward: number; side: number; braking: boolean; shine?: number; special?: State | null }) {
     const ease = 1 - Math.exp(-9 * dt), tall = VEHICLES[this.id].roof / 1.44; // tall ones lean more
     this.roll += (Math.max(-0.075, Math.min(0.075, s.side * 0.007)) * tall - this.roll) * ease;
     this.pitch += (Math.max(-0.045, Math.min(0.045, s.forward * 0.004)) - this.pitch) * ease;
+    this.cargo.update(dt, s.side, s.special ?? null);
     this.root.rotation.x = Math.atan(s.slope);
     this.root.rotation.z = Math.atan(s.bank);
     this.body.position.y = s.lift;

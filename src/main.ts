@@ -24,7 +24,9 @@ import { WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
 import { Daring } from './game/daring.ts';
 import { Ink } from './ink.ts';
-import { RULES, Shift, seeded, type ShiftEvent, type World } from './game/shift.ts';
+import type { SpecialId } from './game/items.ts';
+import type { Happening } from './game/special.ts';
+import { RULES, Shift, seeded, type Job, type ShiftEvent, type World } from './game/shift.ts';
 import { Streets, type Stop, type StreetData } from './game/streets.ts';
 import { Input } from './input.ts';
 import { LEVELS, QualityPicker } from './quality.ts';
@@ -74,6 +76,7 @@ const STEP = 1 / 120;
 const VIEW_DISTANCE = LEVELS[0].view;
 /** The few notes that go with what happens in a shift. */
 const SIGNALS: Partial<Record<ShiftEvent['type'], SoundName>> = { collected: 'collected', delivered: 'delivered', ruined: 'ruined', late: 'late', lastMinute: 'hurry', overtime: 'hurry', tipLost: 'tipLost' };
+const HAPPENS: Record<Happening['what'], SoundName | null> = { cooling: 'tipLost', waking: 'cluck', awake: 'rooster', leaned: 'squelch', woken: null };
 
 function recall(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* private browsing */ } }
@@ -421,7 +424,7 @@ async function start() {
     sure = false;
     const from = depot();
     await toDepot(from);
-    shift = new Shift(world, car, day(), fittings, progress.regulars);
+    shift = new Shift(world, car, day(), fittings, progress.regulars, progress.specials);
     talking.hush();
     talking.say(...goodMorning(shift, bought, from.id));
     bought = [];
@@ -431,13 +434,16 @@ async function start() {
   }
 
   let arranged = '';
+  /** The special package on board. */
+  let onRoof: Job | null = null;
   /** Shows where to go now. */
   function aim() {
     const before = target;
     arranged = arrangement();
     target = shift && shift.phase !== 'over' ? shift.target : null;
     car.load = shift?.load ?? 0;
-    model.carry(shift?.phase === 'deliver' ? shift.jobs.length : 0);
+    onRoof = (shift?.phase === 'deliver' && shift.jobs.find((j) => j.care)) || null;
+    model.carry(shift?.phase === 'deliver' ? shift.jobs.length : 0, onRoof && onRoof.item.id as SpecialId);
     const places = goals();
     for (const [i, m] of markers.entries()) {
       m.root.visible = i < places.length;
@@ -670,7 +676,7 @@ async function start() {
     model.root.position.set(x, y, z);
     model.root.rotation.y = yaw;
     model.root.visible = rig.view !== 'bonnet';
-    model.update(dt, { speed: car.speed, slope: car.bodySlope, bank: car.bodyBank, lift: car.lift, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3, shine: tunnelLamps.shine(x, z, y) });
+    model.update(dt, { speed: car.speed, slope: car.bodySlope, bank: car.bodyBank, lift: car.lift, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3, shine: tunnelLamps.shine(x, z, y), special: onRoof && { condition: onRoof.condition, awake: !!onRoof.care?.awake } });
     rig.update(dt, x, y + car.lift, z, car.bodySlope, yaw, car.speed, input.look, city.walls, surfaces);
     paintCity(x, y, z, yaw, dt, rig.view !== 'bonnet');
   }
@@ -820,7 +826,7 @@ async function start() {
     if (daring.sliding) showMove({ kind: 'slide', size: daring.sliding }, 0, true);
     if (shift) {
       for (const e of announce(shift)) {
-        const name = SIGNALS[e.type], lines = comments(e, shift, progress.regulars);
+        const name = e.type === 'special' ? HAPPENS[e.what] : e.type === 'knock' && shift.jobs.some((j) => j.item.rule === 'big') ? 'jangle' : SIGNALS[e.type], lines = comments(e, shift, progress.regulars);
         if (name) speaker.jingle(name);
         if (lines.length) talking.say(...lines);
       }

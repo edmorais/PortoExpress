@@ -10,7 +10,7 @@ export const pt: Text = {
   speed: 'km/h',
   play: 'Jogar', playOn: (day) => `Continuar: dia ${day}`,
   howTitle: 'Como se joga', letsGo: 'Vamos a isso!',
-  how: ['A primeira entrega já está no carro.', 'Siga a seta, mas escolha as ruas: ela aponta a direito, através das paredes e do rio.', 'Pare dentro do anel para entregar a encomenda. Depressa, mas com cuidado.', 'Com várias encomendas a bordo, a ordem é à sua escolha. O relógio para enquanto vê o mapa.', 'Passagens à justa, derrapagens longas e saltos dão gorjeta, paga na entrega seguinte. Se bater, perde-a.'],
+  how: ['A primeira entrega já está no carro.', 'Siga a seta, mas escolha as ruas: ela aponta a direito, através das paredes e do rio.', 'Pare dentro do anel para entregar a encomenda. Depressa, mas com cuidado.', 'Com várias encomendas a bordo, a ordem é à sua escolha. O relógio para enquanto vê o mapa.', 'Passagens à justa, derrapagens longas e saltos dão gorjeta, paga na entrega seguinte. Se bater, perde-a.', 'Algumas encomendas têm uma regra própria e pagam melhor. A regra está no cartão.'],
   startDay: (day, where) => `Começar o dia ${day} ${where}`,
   freeDrive: 'Só passear',
   best: (money) => `Melhor turno: ${money}`,
@@ -66,6 +66,16 @@ export const pt: Text = {
   dared: { pass: many('passagem à justa', 'passagens à justa'), slide: many('derrapagem', 'derrapagens'), jump: many('salto', 'saltos') },
   bill: 'Conta dos estragos',
   broken: { lamp: many('candeeiro', 'candeeiros'), sign: many('sinal', 'sinais'), table: many('mesa', 'mesas'), chair: many('cadeira', 'cadeiras'), parasol: many('guarda-sol', 'guarda-sóis'), cart: many('carrinho', 'carrinhos') },
+  happens: {
+    cooling: () => 'A francesinha está a arrefecer!', waking: () => 'Não pare! O galo está a acordar', awake: () => 'O galo acordou! Siga viagem!',
+    leaned: (percent) => `O bolo está a tombar: −${percent}`, woken: (percent) => `Já dorme outra vez: −${percent}`,
+  },
+  rules: { francesinha: 'Arrefece: entregue-a primeiro', weddingCake: 'Devagar nas curvas', rooster: 'Não pare, senão ele acorda', piano: 'Pesado, e cada pancada desafina-o' },
+  states: { francesinha: 'Calor', weddingCake: 'Bolo', rooster: 'Sono', piano: 'Afinação' },
+  arrived: {
+    francesinha: (money) => `Entregue, mas fria. +${money}`, weddingCake: (money) => `Entregue, mas torto. +${money}`,
+    rooster: (money) => `Entregue, bem acordado. +${money}`, piano: (money) => `Entregue, mas desafinado. +${money}`,
+  },
   stopHere: 'Pare dentro do anel',
   splash: 'Ao banho! De volta à estrada',
   edge: 'O mapa acaba aqui',
@@ -91,8 +101,8 @@ export const pt: Text = {
     city: { name: 'Citadino', what: 'Dá a volta em qualquer rua e trava num instante. É tão leve que as encomendas pesadas o atrasam.' },
     hatch: { name: 'Utilitário', what: 'Um pouco de tudo: rápido, pequeno e resistente quanto baste.' },
     estate: { name: 'Carrinha', what: 'Comprida e calma. As encomendas viajam com suavidade e o peso quase não se nota.' },
-    van: { name: 'Furgoneta', what: 'Mais uma encomenda em cada recolha, perto das outras. É mais alta e nunca tem pressa.' },
-    bigVan: { name: 'Furgão', what: 'Mais duas encomendas em cada recolha. Largo e pesado: encolha a barriga nas ruas antigas.' },
+    van: { name: 'Furgoneta', what: 'Mais uma encomenda em cada recolha, e também pianos. É mais alta e nunca tem pressa.' },
+    bigVan: { name: 'Furgão', what: 'Mais duas encomendas em cada recolha, e também pianos. Largo e pesado: encolha a barriga nas ruas antigas.' },
   },
   colour: 'Cor',
   colours: {
@@ -115,6 +125,7 @@ export const pt: Text = {
   items: {
     books: 'Livros', cake: 'Bolo de aniversário', flowers: 'Flores', medicine: 'Medicamentos', tiles: 'Azulejos pintados à mão', crockery: 'Loiça', guitar: 'Guitarra portuguesa',
     computer: 'Computador', bread: 'Pão fresco', painting: 'Quadro', washer: 'Máquina de lavar', papers: 'Documentos urgentes', fish: 'Peixe fresco',
+    francesinha: 'Francesinha', weddingCake: 'Bolo de noiva', rooster: 'Galo a dormir', piano: 'Piano',
   },
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',

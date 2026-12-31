@@ -316,6 +316,27 @@ function coo(seed: number): Float32Array {
   const r = seeded(seed), hz = 300 + 60 * r();
   return fade(peak(voice([[0, hz, 0], [0.07, hz * 1.05, 0.55], [0.24, hz, 0.5], [0.3, hz * 0.95, 0.08], [0.4, hz * 1.22, 1], [0.78, hz * 1.12, 0.8], [0.88, hz, 0.1], [0.97, hz * 1.02, 0.5], [1.18, hz * 0.92, 0]], (_, k) => 0.16 ** (k - 1), 4, 0.35), 0.7), 0.05);
 }
+/** What a rooster's beak lets through. */
+const crest = (hz: number) => Math.exp(-(((hz - 1450) / 650) ** 2)) + 0.55 * Math.exp(-(((hz - 3100) / 900) ** 2)) + 0.1;
+/** Co-co-ri-cóóó. */
+function crow(): Float32Array {
+  return fade(peak(voice([[0, 430, 0], [0.03, 560, 0.7], [0.13, 530, 0.6], [0.17, 430, 0], [0.21, 520, 0], [0.24, 660, 0.8], [0.33, 620, 0.6], [0.37, 520, 0], [0.41, 640, 0], [0.46, 900, 1], [0.62, 920, 0.95], [0.69, 750, 0.7], [0.75, 840, 0.95], [1.1, 730, 0.8], [1.42, 540, 0.35], [1.62, 420, 0]], crest, 11, 0.28), 0.8), 0.1);
+}
+/** The same rooster, half asleep. */
+const cluck = () => fade(peak(voice([[0, 300, 0], [0.025, 440, 1], [0.09, 330, 0.2], [0.12, 300, 0], [0.24, 310, 0], [0.265, 470, 0.9], [0.36, 330, 0.15], [0.42, 300, 0]], crest, 11, 0.4), 0.7), 0.04);
+/** A cake slides on its board. */
+function squelch(): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 0.5));
+  for (const [i, at] of [0, 0.09, 0.2].entries()) { blow(out, at, 210 - 40 * i, 90, 0.05, 0.6); burst(out, at + 0.01, 0.035, 0.7 - 0.15 * i, 141 + i, filter('band', 700 - 150 * i, 1.4), filter('low', 1800)); }
+  return fade(peak(out, 0.75), 0.1);
+}
+/** Somebody has bumped a piano: many strings at once, and none of them the right one. */
+function jangle(): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 2.2));
+  for (const [i, n] of [-26, -21, -20, -14, -9, -8, -3, 4, 5].entries()) for (let k = 1; k < 7; k++) ring(out, 0.012 * i, 440 * 2 ** (n / 12) * k * (1 + 0.0004 * k * k), 0.55 / k ** 0.7, 0.5 / k ** 1.3);
+  blow(out, 0, 160, 70, 0.07, 1.2);
+  return fade(peak(out, 0.8), 0.5);
+}
 /** A bronze bell: its lowest tone lasts longest. */
 function bell(hz: number): Float32Array {
   const out = new Float32Array(Math.round(RATE * 6.5));
@@ -372,6 +393,7 @@ export const RECIPES = {
   bird0: () => mono(bird(2)), bird1: () => mono(bird(3)), bird2: () => mono(bird(4)), bird3: () => mono(bird(7)),
   wings0: () => mono(wings(1)), wings1: () => mono(wings(2)), coo0: () => mono(coo(1)), coo1: () => mono(coo(4)),
   bell: () => mono(bell(311)),
+  rooster: () => mono(crow()), cluck: () => mono(cluck()), squelch: () => mono(squelch()), jangle: () => mono(jangle()),
   crowd, step0: () => mono(step(301)), step1: () => mono(step(302)), step2: () => mono(step(303)),
   // ei! ui! ah! oi! by men, and higher
   man0: () => mono(cry([190, 265, 170], 'e', 'i', 1, 0.3)), man1: () => mono(cry([170, 290, 200], 'u', 'i', 1, 0.24)), man2: () => mono(cry([230, 250, 150], 'a', 'a', 1, 0.36)), man3: () => mono(cry([180, 240, 160], 'o', 'i', 1, 0.32)),

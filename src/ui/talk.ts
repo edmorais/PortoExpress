@@ -1,3 +1,4 @@
+import type { SpecialId } from '../game/items.ts';
 import { PARTS, pleases, REGULARS, type Friends } from '../game/regulars.ts';
 import type { Shift, ShiftEvent } from '../game/shift.ts';
 import { DEPOTS, type DepotId } from '../places.ts';
@@ -54,6 +55,8 @@ export class Talking {
   }
 }
 
+/** A special package in a worse condition than this did not arrive well. */
+export const POOR = 0.7;
 /** Another one every time. */
 let turn = 0;
 const some = <T>(list: T[], day: number) => list[(day + turn++) % list.length];
@@ -62,6 +65,8 @@ const boss = (words: () => string): Line => ({ who: 'boss', words });
 /** Something that was bought, and how many times by now, for all cars together. */
 export interface Bought { what: keyof ReturnType<typeof talk>['boss']['upgrades']; times: number }
 
+/** On this day she tells those without a van what they are missing. */
+const NO_VAN = 4;
 /** What the boss says at the start of a day. bought: since the last one. from: where the day starts. */
 export function goodMorning(shift: Shift, bought: Bought[], from: DepotId): Line[] {
   const { day, request } = shift, lines: Line[] = [];
@@ -70,6 +75,7 @@ export function goodMorning(shift: Shift, bought: Bought[], from: DepotId): Line
   if (day > 1) lines.push(boss(() => { const l = talk().boss.depots[from]; return l[Math.floor((day - 2) / DEPOTS.length) % l.length]; }));
   const last = bought.at(-1);
   if (last) lines.push(boss(() => { const l = talk().boss.upgrades[last.what]; return l[(last.times - 1) % l.length]; }));
+  if (day === NO_VAN && !shift.takes('piano') && !shift.known.includes('piano')) lines.push(boss(() => talk().boss.noVan));
   if (request) lines.push(boss(() => { const l = talk().boss.requests[request.kind]; return l[Math.floor(day / 4) % l.length](request.kind === 'money' ? price(request.many) : String(request.many), price(request.bonus)); }));
   return lines;
 }
@@ -79,8 +85,15 @@ export function comments(e: ShiftEvent, shift: Shift, before: Friends): Line[] {
   if (e.type === 'request') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.requestDone[line](price(e.bonus)))]; }
   if (e.type === 'ruined') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.ruined[line])]; }
   if (e.type === 'broke' && e.first) { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss[e.cafe ? 'cafe' : 'broke'][line])]; }
+  if (e.type === 'collected') {
+    const id = e.jobs.find((j) => j.item.rule)?.item.id as SpecialId | undefined;
+    if (!id) return [];
+    const { length } = talk().boss.special[id].on, line = shift.known.includes(id) ? some(Array.from({ length: length - 1 }, (_, i) => i + 1), shift.day) : 0;
+    return [boss(() => talk().boss.special[id].on[line])];
+  }
   if (e.type !== 'delivered') return [];
-  const bold: Line[] = [];
+  const bold: Line[] = [], { condition, item } = e.result.job;
+  if (item.rule && (condition >= 0.9 || condition < POOR)) bold.push(boss(() => talk().boss.special[item.id as SpecialId][condition < POOR ? 'bad' : 'good']));
   if (e.result.daring && shift.results.filter((r) => r.daring).length === 1) { const line = some([0, 1, 2], shift.day); bold.push(boss(() => talk().boss.daring[line])); }
   if (!e.result.job.to.regular) return bold;
   const { job } = e.result, id = job.to.regular!, visits = job.visits ?? 0, happy = pleases(job);
