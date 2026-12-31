@@ -117,6 +117,13 @@ export const pt: Talk = {
       ['Bom trabalho. Já há quem reconheça o teu carro.', 'Que belo dia! Quase sorri. Pergunta ao gato.', 'Continua assim e ainda mando pintar a tabuleta.'],
       ['Excelente. A cidade inteira recebeu as encomendas.', 'Um dia destes merecia uma moldura. Primeiro tinha de comprar a moldura.', 'Magnífico! Amanhã compro as bolachas boas.'],
     ],
+    runs: {
+      gold: ['Ouro! Se algum cliente perguntar, nunca conduziste assim.', 'Ouro! Vai para cima da secretária, onde devia estar o alvará.', 'Ouro! E eu a pagar-te à encomenda.'],
+      silver: ['Prata! Com um bom atalho, passa a ouro.', 'A prata fica-te bem. O ouro ficava bem ao escritório.', 'Prata! O gato quer saber de que estiveste à espera.'],
+      bronze: ['Bronze! Agora outra vez, com menos travão.', 'Uma medalha de bronze também é medalha. Fui confirmar.', 'Bronze! Olha primeiro para o mapa. É de graça.'],
+      none: ['Sem medalha, mas chegaste. Os correios nem sempre podem dizer o mesmo.', 'Fiz dois cafés enquanto andavas por aí. Bebi os dois.', 'Agora já sabes o caminho. Para a próxima, arranja um mais curto.'],
+      slower: ['Já fizeste melhor. O teu fantasma está na meta, com um ar aborrecido.', 'Perdeste contra ti. Ao menos fica em família.', 'Desta vez foi mais devagar. Dizemos que foi do vento.'],
+    },
   },
   regulars: {
     graca: {

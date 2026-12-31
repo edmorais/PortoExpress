@@ -433,6 +433,8 @@ export const RECIPES = {
   ruined: () => mono(phrase([[0, 8], [0.2, 5], [0.4, 2], [0.7, -4]], 1.2)),
   talk: () => mono(phrase([[0, 17], [0.09, 21]], 0.4)),
   dared: () => mono(phrase([[0, 12, 0.7], [0.06, 17, 0.8], [0.12, 24]], 0.5)), tipLost: () => mono(phrase([[0, 6], [0.13, 0]], 0.6)),
+  // before a timed run: once for every second, and then off you go
+  count: () => mono(phrase([[0, 5]], 0.35)), go: () => mono(phrase([[0, 17], [0.05, 24]], 0.8)),
   late: () => mono(phrase([[0, 8], [0.16, 7], [0.32, 8], [0.48, 7]], 0.8)),
   hurry: () => mono(phrase([[0, 12], [0.14, 12], [0.42, 12], [0.56, 12]], 0.7)),
   over: () => mono(phrase([[0, 0], [0.16, 3], [0.32, 8], [0.48, 7], [0.72, 5], [0.9, 3], [1.08, 2], ...tremble(1.4, 5, 12), [2.4, -7], [2.44, 0], [2.48, 5]], 1.8)),

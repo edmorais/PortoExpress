@@ -1,6 +1,7 @@
 import { BasicShadowMap, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { CameraRig, VIEWS } from './camera.ts';
 import { Autopilot } from './car/autopilot.ts';
+import { GhostCar } from './car/ghostCar.ts';
 import { COLOUR_IDS, COLOURS, type ColourId } from './car/colours.ts';
 import { CarModel } from './car/model.ts';
 import { Car } from './car/physics.ts';
@@ -26,11 +27,13 @@ import { TunnelLamps, type TunnelData } from './city/tunnelLamps.ts';
 import { WATER, type Manifest } from './city/tileFormat.ts';
 import { FrameLog } from './frameLog.ts';
 import { Daring } from './game/daring.ts';
+import { Trail } from './game/ghost.ts';
+import { COURSES, gateAt, readBests, Run, writeBests, type RunId } from './game/runs.ts';
 import { Ink } from './ink.ts';
 import type { SpecialId } from './game/items.ts';
 import type { Happening } from './game/special.ts';
 import { RULES, Shift, seeded, type Job, type ShiftEvent, type World } from './game/shift.ts';
-import { Streets, type Stop, type StreetData } from './game/streets.ts';
+import { Streets, type StreetData } from './game/streets.ts';
 import { Input } from './input.ts';
 import { LEVELS, QualityPicker } from './quality.ts';
 import { Bustle, sights } from './people/bustle.ts';
@@ -61,11 +64,12 @@ import { Parked } from './traffic/parked.ts';
 import { knock, NORMAL_TRAFFIC, TRAFFIC, Traffic } from './traffic/traffic.ts';
 import { MIDDLE, Trams } from './traffic/trams.ts';
 import { Funicular } from './city/funicular.ts';
-import { address, money, firstLanguage, language, setLanguage, text } from './text/index.ts';
+import { address, apart, money, racing, firstLanguage, language, setLanguage, text } from './text/index.ts';
 import { CityMap, type Goal } from './ui/cityMap.ts';
 import { Garage } from './ui/garage.ts';
 import { announce, showMove, onBoard, fillWords, notice, showGarage, showResults, showSettings, showShift, showSpeed, showStreet, showCustomers, showTime, type Setting } from './ui/hud.ts';
 import { Marker } from './ui/marker.ts';
+import { count, showRun, showRunOver, showRuns } from './ui/runs.ts';
 import { next } from './ui/steps.ts';
 import { lettering } from './ui/lettering.ts';
 import { EVENING, GULLS, PARKED, titleView } from './ui/titleView.ts';
@@ -108,6 +112,9 @@ function keep(p: Progress) {
   fittings = fit(inside(p, p.vehicle), p.vehicle);
   if (!trial) remember('progress', writeProgress(p));
 }
+/** The best times of the timed runs, and how the car drove then. Starting again from the first day leaves them alone. */
+let bests = readBests(recall('runs'));
+const trails: Partial<Record<RunId, Trail | null>> = {};
 /** The button that starts again from the first day was pressed once. */
 let sure = false;
 /** How much traffic there is, which is how difficult the game is: one of TRAFFIC. Remembered. ?traffic=N overrides it. */
@@ -181,7 +188,8 @@ async function start() {
   scene.add(land);
   const car = new Car(), model = new CarModel(), rig = new CameraRig(camera), input = new Input(), log = new FrameLog();
   rig.view = VIEWS.find((v) => v === recall('camera')) ?? rig.view;
-  scene.add(model.root, ...markers.map((m) => m.root));
+  const ghost = new GhostCar(), rings = [new Marker(8), new Marker(8)];
+  scene.add(model.root, ghost.root, ...[...markers, ...rings].map((m) => m.root));
   let low = false, scale = 1, shadowTiles = -1, qualityChanged = false, rehearsed = false;
   /** The picture has been cleared, and has to be drawn again even if the game stands still. */
   let cleared = false;
@@ -261,6 +269,7 @@ async function start() {
   let hurry: Time | null = null;
   /** Lets time pass. */
   function passTime(dt: number) {
+    if (run) return; // always in the same light
     if (shift && stopped === null) { hurry = null; setHour(workingHour(shift.left, RULES.length)); return; }
     if (hurry) {
       const left = onClock(HOUR[hurry] - hour), step = Math.min(left, dt * 2.5);
@@ -285,7 +294,10 @@ async function start() {
   /** What the picture behind a menu shows: the road where the player is, the title or the garage. The city is made ready around the title too. */
   let behind: 'road' | 'title' | 'garage' = 'road', staged = false;
   let playing = false, pilot: Autopilot | null = null, openedAt = 0;
-  let shift: Shift | null = null, target: Stop | null = null, auto = params.has('auto'); // ?auto: the computer drives the shift
+  let shift: Shift | null = null, target: { x: number; y?: number; z: number } | null = null, auto = params.has('auto'); // ?auto: the computer drives the shift
+
+  /** The timed run that is going on, how the car drives now, and the one it started with. */
+  let run: Run | null = null, trail: Trail | null = null, again: RunId = COURSES[0].id;
 
   /** Puts the car in the right lane of the nearest road, facing along it. */
   function toRoad(x: number, z: number, yaw = car.yaw) {
@@ -335,12 +347,15 @@ async function start() {
     toRoad(p.x, p.z);
   });
 
+  /** A timed run is as difficult for everybody, every time. */
+  function setTraffic() { traffic.most = Math.min(100, Number(params.get('traffic') ?? (testing || auto ? 0 : TRAFFIC[run ? 0 : jam]))); }
+
   function applyQuality() {
     const level = LEVELS[quality.level];
     scale = Math.min(devicePixelRatio, level.low ? 1 : 1.5) * level.scale;
     const changed = level.low !== low || level.view !== city.viewDistance;
     city.viewDistance = level.view;
-    traffic.most = Math.min(100, Number(params.get('traffic') ?? (testing || auto ? 0 : TRAFFIC[jam])));
+    setTraffic();
     parked.reach = traffic.most ? level.parked : 0;
     people.most = Math.min(130, Number(params.get('people') ?? (testing || auto ? 0 : level.people)));
     people.guests = Math.round(people.most * 0.45);
@@ -387,11 +402,12 @@ async function start() {
     speaker.playing = false;
     input.clear();
     document.body.classList.toggle('in-shift', !!shift);
+    document.body.classList.toggle('in-run', !!run);
     dialog(id).showModal();
     dialog(id).scrollTop = 0; // a long one would begin at the button that gets the focus, at its end
     openedAt = performance.now();
   }
-  function pause() { if (playing && !opened()) { trail.length = 0; open('menu'); } }
+  function pause() { if (playing && !opened()) { way.length = 0; open('menu'); } }
   function resume() { opened()?.close(); show('road'); input.clear(); before = performance.now(); log.skip(); }
 
   function openMap() {
@@ -405,6 +421,7 @@ async function start() {
   }
   /** Where one can go now. */
   function goals(): Goal[] {
+    if (run) { const { at, gates } = run, last = gates.length - 1; return gates.flatMap((g, i) => (i < at ? [] : [{ x: g.x, y: g.y, z: g.z, number: last > 1 ? i : 0, aimed: i === at, collect: i < last, label: text().gates[g.id] }])); }
     if (!shift || shift.phase === 'over') return [];
     if (shift.phase === 'collect') return [{ ...shift.target, number: 0, aimed: true, collect: true, label: address(shift.target) }];
     return shift.jobs.map((j) => ({ x: j.to.x, y: j.to.y, z: j.to.z, number: choice() ? j.number : 0, aimed: j === shift!.job, collect: false, label: address(j.to) }));
@@ -445,6 +462,7 @@ async function start() {
   }
 
   async function startShift() {
+    leaveRun();
     shift = null;
     aim();
     if (stopped === null) setHour(WORK[0], true);
@@ -461,6 +479,72 @@ async function start() {
     speaker.jingle('start');
   }
 
+  /** The gates of a timed run, and everything as it always is there. */
+  async function startRun(id: RunId) {
+    const course = COURSES.find((c) => c.id === id)!, gates = course.gates.map((g) => gateAt(g, roads, streets)), [from, to] = gates;
+    shift = null;
+    talking.hush();
+    again = id;
+    run = new Run(course, gates, bests[id] ?? null);
+    trail = null;
+    way.length = 0;
+    const best = run.best && (trails[id] ??= Trail.read(recall(`ghost-${id}`)));
+    if (best) ghost.change(best.car); else trails[id] = null;
+    setTraffic();
+    aim();
+    if (stopped === null) setHour(course.hour, true);
+    setKind(wished ?? 'fair', from);
+    await travel(() => {
+      // facing the way to the first gate
+      const ahead = roads.plan(from, to)!.points.find(([x, z]) => Math.hypot(x - from.x, z - from.z) > 8) ?? [to.x, to.z];
+      car.y = from.y;
+      toRoad(from.x, from.z, Math.atan2(from.x - ahead[0], from.z - ahead[1]));
+    });
+    trail = new Trail(progress.vehicle);
+    if (auto) { pilot = null; aim(); }
+    before = performance.now();
+  }
+  function leaveRun() {
+    if (!run) return;
+    run = trail = null;
+    ghost.show(null);
+    showRun(null, car);
+    setTraffic();
+    aim();
+  }
+  function endRun() {
+    if (!run) return;
+    const done = run, { id } = done.course, drove = trail;
+    leaveRun();
+    way.length = 0;
+    if (done.record && drove) {
+      bests = { ...bests, [id]: done.result(progress.vehicle) };
+      trails[id] = drove;
+      if (!trial && !auto) { remember('runs', writeBests(bests)); remember(`ghost-${id}`, drove.write()); }
+    }
+    showRunOver(done);
+    open('run-over');
+  }
+  /** Says what has happened in the run since the last frame. */
+  function followRun() {
+    const t = text();
+    for (const e of run!.events.splice(0)) {
+      if (e.type === 'count') { count(String(e.left)); speaker.jingle('count'); }
+      else if (e.type === 'go') { count(t.go); speaker.jingle('go'); }
+      else {
+        const words = `${racing(e.time)}${e.behind === null ? '' : ` (${apart(e.behind)})`}`;
+        if (e.type === 'gate') { notice(`${t.gates[e.gate.id]}: ${words}`, (e.behind ?? 0) > 0, 4); speaker.jingle('collected'); aim(); }
+        else { notice(`${e.medal ? t.medals[e.medal] : t.finish}! ${words}`, false, 4); speaker.jingle(e.medal ? 'delivered' : 'tipLost'); aim(); }
+      }
+    }
+  }
+  /** How long the way of the GPS is, for the list. */
+  const lengths = new Map<RunId, number>();
+  function lengthOf(c: (typeof COURSES)[number]) {
+    if (!lengths.has(c.id)) { const g = c.gates.map((id) => gateAt(id, roads, streets)); lengths.set(c.id, g.slice(1).reduce((sum, to, i) => sum + roads.plan(g[i], to)!.metres, 0)); }
+    return lengths.get(c.id)!;
+  }
+
   let arranged = '';
   /** The special package on board. */
   let onRoof: Job | null = null;
@@ -468,16 +552,21 @@ async function start() {
   function aim() {
     const before = target;
     arranged = arrangement();
-    target = shift && shift.phase !== 'over' ? shift.target : null;
+    target = run ? (run.finished ? null : run.gate) : shift && shift.phase !== 'over' ? shift.target : null;
     car.load = shift?.load ?? 0;
     onRoof = (shift?.phase === 'deliver' && shift.jobs.find((j) => j.care)) || null;
     model.carry(shift?.phase === 'deliver' ? shift.jobs.length : 0, onRoof && onRoof.item.id as SpecialId);
-    const places = goals();
+    for (const [i, m] of rings.entries()) {
+      const g = run?.gates[run.at + i];
+      m.root.visible = !!g;
+      if (g) m.place(g.x, g.z, (x, z) => surfaces.surface(x, z, g.y + 1.5), g === run!.gates.at(-1));
+    }
+    const places = run ? [] : goals();
     for (const [i, m] of markers.entries()) {
       m.root.visible = i < places.length;
       if (places[i]) m.place(places[i].x, places[i].z, (x, z) => surfaces.surface(x, z, (places[i].y ?? terrain.at(x, z)) + 1.5), !places[i].collect);
     }
-    if (auto && target && (!pilot || target !== before)) pilot = new Autopilot(roads.route(car, target)!, 15);
+    if (auto && target && (!pilot || target !== before)) pilot = new Autopilot(roads.route(car, target)!, Number(params.get('cruise') ?? 15));
   }
 
   /** Changes when a ring or the arrow has to move. */
@@ -540,11 +629,16 @@ async function start() {
     pick(id);
   }
   /** The menus before this one, for the way back. */
-  const trail: string[] = [];
-  function visit(id: string) { trail.push(opened()?.id ?? 'menu'); enter(id); }
+  const way: string[] = [];
+  /** Somewhere the player came through is not a new place, or the way back would go round in circles. */
+  function visit(id: string) {
+    const i = way.indexOf(id);
+    if (i < 0) way.push(opened()?.id ?? 'menu'); else way.length = i;
+    enter(id);
+  }
   function enter(id: string) {
     if (id === 'title' || id === 'garage') show(id);
-    else if (id === 'menu' || id === 'over') show('road');
+    else if (id === 'menu' || id === 'over' || id === 'run-over') show('road');
     open(id);
   }
   /** Changes the picture behind the menus. */
@@ -591,9 +685,10 @@ async function start() {
     paintCity(car.x, car.y, car.z, car.yaw, dt);
   }
   const toTitle = async () => {
+    leaveRun();
     shift = null;
     aim();
-    trail.length = 0;
+    way.length = 0;
     if (stopped === null) setHour(EVENING, true);
     setKind('fair', car);
     await travel(() => { car.place(PARKED.x, PARKED.z, PARKED.yaw, PARKED.high); Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw }); }, true);
@@ -619,14 +714,18 @@ async function start() {
   const actions: Record<string, () => void> = {
     garage: () => { look = progress.vehicle; visit('garage'); words(); },
     customers: () => { showCustomers(progress); visit('customers'); },
+    runs: () => { showRuns(bests, progress.vehicle, lengthOf); visit('runs'); $('runs-list').querySelector<HTMLElement>(`[data-run=${again}]`)!.focus(); },
+    rerun: () => { startRun(again); },
+    'give-up': () => { leaveRun(); way.length = 0; actions.runs(); },
     credits: () => visit('credits'),
     settings: () => { showOptions(); visit('settings'); $('traffic').querySelector<HTMLElement>('[aria-pressed=true]')!.focus(); },
     how: () => { $('how-done').dataset.do = 'back'; visit('how'); words(); },
-    back: () => { const from = opened()?.id; enter(trail.pop() ?? 'menu'); opened()?.querySelector<HTMLElement>(`[data-do=${from}]`)?.focus(); },
+    back: () => { const from = opened()?.id; enter(way.pop() ?? 'menu'); opened()?.querySelector<HTMLElement>(`[data-do=${from}]`)?.focus(); },
     // those who play for the first time read how it goes first
     shift: () => { if (progress.days || told) startShift(); else { told = true; $('how-done').dataset.do = 'shift'; visit('how'); words(); } },
     title: toTitle, resume, end: endShift,
     free: async () => {
+      leaveRun();
       shift = null;
       talking.hush();
       aim();
@@ -663,12 +762,13 @@ async function start() {
     showOptions();
   }
   document.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-place], [data-buy], [data-car], [data-own], [data-colour], [data-set]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do], [data-run], [data-place], [data-buy], [data-car], [data-own], [data-colour], [data-set]');
     if (!b || performance.now() - openedAt < 350) return; // not a key pressed for driving
     if (b.dataset.buy) purchase(b.dataset.buy as UpgradeId);
     else if (b.dataset.car) pick(b.dataset.car as VehicleId);
     else if (b.dataset.own) purchaseCar(b.dataset.own as Exclude<VehicleId, 'city' | 'hatch'>);
     else if (b.dataset.colour) spray(b.dataset.colour as ColourId);
+    else if (b.dataset.run) startRun(b.dataset.run as RunId);
     else if (b.dataset.place) goTo(b.dataset.place);
     else if (b.dataset.set) set(b.dataset.set as Setting, Number(b.dataset.value));
     else actions[b.dataset.do!]();
@@ -690,7 +790,7 @@ async function start() {
     const ready = canBuyAny(progress);
     for (const b of document.querySelectorAll('[data-do=garage]:not(.main)')) b.textContent = ready ? t.garageReady : t.garage;
     $('play').textContent = progress.days ? t.playOn(day()) : t.play;
-    $('free').textContent = trail.includes('menu') ? t.keepDriving : t.freeDrive;
+    $('free').textContent = way.includes('menu') ? t.keepDriving : t.freeDrive;
     $('how-done').textContent = $('how-done').dataset.do === 'back' ? t.back : t.letsGo;
     if ($('savings').textContent) $('savings').textContent = t.savings(money(progress.savings));
     if (behind === 'garage') { showGarage(progress, look, depot().id, kindToday()); garage.show(look, colourOf(progress, look), inside(progress, look)); }
@@ -712,6 +812,10 @@ async function start() {
     model.root.rotation.y = yaw;
     model.root.visible = rig.view !== 'bonnet';
     model.update(dt, { speed: car.speed, slope: car.bodySlope, bank: car.bodyBank, lift: car.lift, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3, shine: tunnelLamps.shine(x, z, y), special: onRoof && { condition: onRoof.condition, awake: !!onRoof.care?.awake } });
+    if (run) {
+      const t = run.phase === 'count' ? 0 : run.clock - STEP * (1 - mix), old = trails[run.course.id], pose = old && t < old.length + 0.5 ? old.pose(t) : null;
+      ghost.show(pose, pose ? Math.hypot(pose.x - x, pose.z - z) : 0);
+    }
     rig.update(dt, x, y + car.lift, z, car.bodySlope, yaw, car.speed, input.look, city.walls, surfaces);
     paintCity(x, y, z, yaw, dt, rig.view !== 'bonnet');
   }
@@ -817,8 +921,8 @@ async function start() {
     if (input.pressed.has('map')) { openMap(); return; }
     if (input.pressed.has('camera')) { rig.toggle(); remember('camera', rig.view); }
     choose();
-    if (input.pressed.has('reset')) toRoad(car.x, car.z);
-    if (input.pressed.has('time') && !shift) { const from = hurry ? HOUR[hurry] : hour; hurry = TIMES.find((t) => HOUR[t] > from + 0.1) ?? TIMES[0]; }
+    if (input.pressed.has('reset') && (!run || run.free)) toRoad(car.x, car.z);
+    if (input.pressed.has('time') && !shift && !run) { const from = hurry ? HOUR[hurry] : hour; hurry = TIMES.find((t) => HOUR[t] > from + 0.1) ?? TIMES[0]; }
     if (input.pressed.has('stats')) $('stats').hidden = !$('stats').hidden;
 
     Object.assign(heard, { impact: 0, touching: false, broke: smashed });
@@ -828,7 +932,9 @@ async function start() {
       left += dt;
       while (left >= STEP) {
         Object.assign(last, { x: car.x, y: car.y, z: car.z, yaw: car.yaw });
-        car.step(STEP, pilot ? Object.assign(input.controls, pilot.drive(car, STEP)) : input.controls, city.walls, surfaces);
+        if (run && !run.free) Object.assign(input.controls, { throttle: 0, brake: car.speed > 1 ? 0.7 : 0, handbrake: car.speed <= 1 });
+        else if (pilot) Object.assign(input.controls, pilot.drive(car, STEP));
+        if (run?.phase !== 'count') car.step(STEP, input.controls, city.walls, surfaces);
         traffic.bump(car);
         for (const c of parked.cars) if (Math.abs(c.x - car.x) < 6 && Math.abs(c.z - car.z) < 6 && Math.abs(c.y - car.y) < 2) knock(car, c);
         for (const s of works.sites) if (Math.hypot(s.x - car.x, s.z - car.z) < s.reach + 5) for (const o of s.solids) knock(car, o);
@@ -843,6 +949,7 @@ async function start() {
         if (car.impact > 2) { input.rumble(car.impact / 15); shift?.hit(car.impact, car.struck === 'ground'); }
         daring.move(STEP, car);
         shift?.update(STEP, car);
+        if (run) { run.update(STEP, car); if (run.phase !== 'count') trail?.add(run.clock, car); }
         left -= STEP;
       }
       car.suspend(dt, surfaces);
@@ -863,6 +970,11 @@ async function start() {
     else if (limit.passed(car.x, car.z)) { notice(text().edge); toRoad(car.x, car.z); }
     for (const m of daring.done.splice(0)) { const worth = shift?.dare(m) ?? 0; showMove(m, worth); if (worth) speaker.jingle('dared'); }
     if (daring.sliding) showMove({ kind: 'slide', size: daring.sliding }, 0, true);
+    if (run) {
+      followRun();
+      if (run.phase === 'over') { endRun(); return; }
+      for (const [i, m] of rings.entries()) { const g = run.gates[run.at + i]; if (g) m.update(now, Math.hypot(g.x - car.x, g.z - car.z), 0, !i); }
+    }
     if (shift) {
       for (const e of announce(shift)) {
         const name = e.type === 'special' ? HAPPENS[e.what] : e.type === 'knock' && shift.jobs.some((j) => j.item.rule === 'big') ? 'jangle' : SIGNALS[e.type], lines = comments(e, shift, progress.regulars);
@@ -886,6 +998,7 @@ async function start() {
     people.cries.length = trams.rings.length = birds.sounds.length = 0;
     showSpeed(car.speed);
     showShift(shift, car, now);
+    showRun(run, car);
     showTime(hour);
     if (fittings.gps) gps.update(dt, car, target);
     if (log.frames % 2 === 0) map.small($<HTMLCanvasElement>('minimap'), car, goals(), gps.path);
@@ -918,7 +1031,7 @@ async function start() {
   else if (auto) await startShift();
   else await toTitle();
   if (params.has('stats')) $('stats').hidden = false;
-  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, daring, birds, wrecks, cafes, works, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity, setKind, get kind() { return kind; } } });
+  if (import.meta.env.DEV || testing) Object.assign(window, { game: { car, daring, birds, wrecks, cafes, works, furniture, input, signPosts, roads, surfaces, terrain, city, log, renderer, rig, scene, sun, get pilot() { return pilot; }, get scale() { return scale; }, get run() { return run; }, ghost, trails, get shift() { return shift; }, set auto(on: boolean) { auto = on; pilot = null; aim(); }, streets, traffic, parked, lanes, others, markers, map, get progress() { return progress; }, gps, talking, get host() { return host; }, startShift, tick, render, sunward, lamps, setTime, setHour, get hour() { return hour; }, speaker, ambience, heard, listen, people, figures, trams, paintCity, setKind, get kind() { return kind; } } });
   if (!params.has('bench')) requestAnimationFrame(frame); // tools/bench.js calls tick itself
 }
 

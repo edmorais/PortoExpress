@@ -25,9 +25,21 @@ html, body { height: 100%; overflow: hidden; background: #e8b98a; color: var(--i
 #hud[hidden], #hud [hidden] { display: none; }
 #hud .bad { color: #ffa58e; }
 .card { position: absolute; top: 1rem; padding: .65rem 1rem .75rem; border: 3px solid var(--paper); border-radius: .4rem; background: rgb(43 36 48 / .84); box-shadow: 0 0 0 3px var(--ink), 3px 4px 0 3px var(--deep); text-shadow: none; }
-#job { left: 1.1rem; max-width: min(27rem, 60vw); display: grid; grid-template-columns: auto 1fr; gap: .25rem .85rem; align-items: center; }
-#arrow { width: 3.5rem; height: 3.5rem; fill: #35d0c5; }
-#job.collect #arrow { fill: var(--fetch); }
+#job, #run { left: 1.1rem; max-width: min(27rem, 60vw); display: grid; grid-template-columns: auto 1fr; gap: .25rem .85rem; align-items: center; }
+#job[hidden], #run[hidden] { display: none; }
+.arrow { width: 3.5rem; height: 3.5rem; fill: #35d0c5; }
+.collect .arrow { fill: var(--fetch); }
+/* a timed run */
+#run { min-width: 19rem; }
+#run-where { font: italic 700 1.35rem/1.2 var(--display); text-wrap: balance; }
+#run-state { grid-column: 1 / -1; display: flex; gap: 1.1rem; align-items: center; padding-top: .35rem; border-top: 1px solid rgb(255 246 233 / .25); line-height: 1.25; }
+#run-time { min-width: 5.4ch; font: italic 900 2.5rem/1.15 var(--display); font-variant-numeric: tabular-nums; }
+#run-aim { display: flex; align-items: center; gap: .4rem; }
+#run-aim .medal { width: 1.35rem; flex: none; }
+#run-best { font-size: 1.05rem; }
+.medal { display: block; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.medal.none { stroke: #a99a86; }
+#count { position: absolute; left: 0; right: 0; top: 30%; text-align: center; color: #fff; font: italic 900 9rem/1 var(--display); text-shadow: 0 5px 0 var(--ink), 5px 0 0 var(--ink), -5px 0 0 var(--ink), 0 -5px 0 var(--ink), 4px 4px 0 var(--ink), -4px 4px 0 var(--ink), 4px -4px 0 var(--ink), -4px -4px 0 var(--ink), 6px 9px 0 var(--deep); animation: count 1s ease-out forwards; }
 #job-do, #job-what { font-size: 1.1rem; line-height: 1.25; }
 #job-rule { color: var(--fetch); font-size: 1.1rem; line-height: 1.25; }
 #job-where { font: italic 700 1.35rem/1.2 var(--display); text-wrap: balance; }
@@ -125,7 +137,7 @@ dialog button { margin-top: .75rem; }
 .what { margin-top: .5rem; font-size: 1.05rem; }
 #quality-what { min-height: 2.6em; }
 body:has(.whole[open]) #hud { visibility: hidden; }
-body.in-shift .when-free, body:not(.in-shift) .when-shift { display: none; }
+body:is(.in-shift, .in-run) .when-free, body:not(.in-shift) .when-shift, body:not(.in-run) .when-run { display: none; }
 #big-map { width: min(75rem, 96vw); height: min(50rem, 94vh); padding: 1rem; }
 #big-map[open] { display: grid; grid-template-rows: auto 1fr auto; gap: .75rem; }
 #big-map header { display: flex; justify-content: space-between; align-items: center; }
@@ -185,10 +197,36 @@ button:disabled { opacity: .65; cursor: default; background: #efe3d0; }
 #customers-list h2 { margin: 0; }
 #customers-list h2 small { font: 600 1.05rem var(--text); }
 #customers-list q { display: block; margin-top: .35rem; quotes: none; padding-left: .6rem; border-left: 4px solid var(--accent); }
+#runs { width: min(58rem, 94vw); padding-bottom: 0; }
+#runs-list, #run-aims { list-style: none; padding: 0; }
+#runs-list { margin: .9rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: .6rem .9rem; }
+#runs-list button { height: 100%; margin: 0; display: grid; grid-template-columns: 3rem 1fr; gap: .8rem; align-items: center; padding: .5rem .8rem; border-radius: .3rem; background: #f7e8d0; text-align: left; line-height: 1.2; transform: none; }
+#runs-list button:hover { background: #ffe3c4; }
+#runs-list button:is(:focus-visible, .pad :focus) { background: #fffdf8; color: var(--ink); }
+#runs-list button > span:not(.unseen) { display: grid; gap: .1rem; }
+#runs-list strong { font: italic 700 1.3rem/1.15 var(--display); }
+#runs-list small { font-size: 1.05rem; color: var(--go); }
+/* always in reach, as with the customers */
+#runs footer { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr minmax(8rem, auto) minmax(8rem, auto); gap: .75rem; align-items: center; margin-top: .3rem; padding: .7rem 0 1.1rem; background: var(--paper); }
+#runs footer button { margin: 0; }
+#run-over { width: min(40rem, 94vw); }
+#run-prize { display: grid; grid-template-columns: 5rem auto 1fr; gap: 1.1rem; align-items: center; margin-top: .4rem; }
+#run-took { font: italic 900 4.25rem/1.05 var(--display); color: var(--go); font-variant-numeric: tabular-nums; }
+#run-won { font: italic 700 1.7rem/1.1 var(--display); }
+#run-new { font: italic 700 1.25rem/1.2 var(--display); color: var(--accent); }
+#run-new:empty { display: none; }
+#run-splits { margin-top: .8rem; }
+#run-splits td + td { text-align: right; white-space: nowrap; }
+.quicker { color: var(--go); }
+.behind { color: var(--accent); }
+#run-aims { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1.2rem; margin-top: .9rem; }
+#run-aims li { display: flex; align-items: center; gap: .45rem; }
+#run-aims li:not(.won) .medal { opacity: .4; }
+#run-aims .medal { width: 1.6rem; }
 .trust { display: flex; gap: .3rem; margin: .35rem 0; }
 .trust i { width: 1.1rem; height: .5rem; border-radius: 1rem; background: #ddc9a8; }
 .trust i.known { background: var(--go); }
-#verdict { display: grid; grid-template-columns: 4rem 1fr; gap: .85rem; align-items: center; margin-top: .5rem; }
+#verdict, #run-verdict { display: grid; grid-template-columns: 4rem 1fr; gap: .85rem; align-items: center; margin-top: .5rem; }
 #new-best { margin-top: .5rem; font: italic 700 1.25rem/1.2 var(--display); color: var(--accent); }
 #over { width: min(46rem, 94vw); }
 #takings { margin: .1rem 0 .25rem; font: italic 900 4.25rem/1.05 var(--display); color: var(--go); }
@@ -233,5 +271,8 @@ button:is(:focus-visible, .pad :focus):not(.buy, [aria-pressed], :disabled) { bo
     dialog[open]:not(.whole) { translate: 0 .6rem; }
   }
 }
+@keyframes count { from { scale: 1.5; } 25% { scale: 1; } 75% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #count { animation-name: count-still; } }
+@keyframes count-still { 75% { opacity: 1; } to { opacity: 0; } }
 @keyframes land { from { opacity: 0; transform: scale(1.35) rotate(-3deg); } }
 @keyframes drive-in { from { opacity: 0; transform: translateX(-30%); } }

@@ -4,6 +4,7 @@ import type { Unusual } from '../game/days.ts';
 import type { SpecialId } from '../game/items.ts';
 import type { RegularId } from '../game/regulars.ts';
 import type { DepotId } from '../places.ts';
+import type { Medal } from '../game/runs.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { VehicleId } from '../car/vehicles.ts';
 
@@ -35,6 +36,8 @@ interface Boss {
   upgrades: Record<UpgradeId | Extract<VehicleId, 'estate' | 'van' | 'bigVan'>, string[]>;
   /** At the end of a day, from poor to excellent. */
   verdicts: string[][];
+  /** After a timed run: which medal it was, or that an earlier try was quicker. */
+  runs: Record<Medal | 'none' | 'slower', string[]>;
 }
 interface Customer {
   name: string;
@@ -165,6 +168,13 @@ export const en: Talk = {
       ['Good work. People are starting to know your car.', 'A good day! I nearly smiled. Ask the cat.', 'Keep this up and I’ll have the sign painted.'],
       ['Excellent. The whole city got its post.', 'I should frame a day like this. First I’d have to buy a frame.', 'Magnificent! Tomorrow I’ll buy the good biscuits.'],
     ],
+    runs: {
+      gold: ['Gold! If a customer asks, you never drove like that.', 'Gold! I’ll hang it above the desk, where the licence should be.', 'Gold! And to think I pay you by the package.'],
+      silver: ['Silver! One good short cut, and it turns to gold.', 'Silver suits you. Gold would suit the office.', 'Silver! The cat wants to know what you were waiting for.'],
+      bronze: ['Bronze! Now the same again, with less brake.', 'A bronze one is still a medal. I checked.', 'Bronze! Look at the map first. It is free.'],
+      none: ['No medal, but you got there. The post can’t always say that.', 'I made two coffees while you were out. I drank both.', 'Now you know the way. Next time, use a shorter one.'],
+      slower: ['You have done better. Your ghost is waiting at the finish, looking bored.', 'Beaten by yourself. At least it stays in the family.', 'Slower this time. We’ll say it was the wind.'],
+    },
   },
   regulars: {
     graca: {

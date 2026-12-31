@@ -12,9 +12,13 @@ export class Marker {
   private beam: Mesh<CylinderGeometry, ShaderMaterial>;
   private gem: Mesh<OctahedronGeometry, MeshBasicMaterial>;
 
-  constructor() {
+  private reach: number;
+
+  /** reach: how big the ring is, in metres from the middle. */
+  constructor(reach = RULES.radius - 2) {
+    this.reach = reach;
     const glow = () => new MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, fog: false, side: DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
-    const r = RULES.radius - 2;
+    const r = reach;
     this.ring = new Mesh(new RingGeometry(r - 0.45, r, 48).rotateX(-Math.PI / 2), glow());
     this.fill = new Mesh(new RingGeometry(0, r - 0.45, 48).rotateX(-Math.PI / 2), glow());
     this.beam = new Mesh(new CylinderGeometry(r, r, 1, 40, 1, true).translate(0, 0.5, 0), new ShaderMaterial({
@@ -36,7 +40,7 @@ export class Marker {
   /** height gives the surface of the street, so that the ring lies flat on a hill. */
   place(x: number, z: number, height: (x: number, z: number) => number, deliver: boolean) {
     this.root.position.set(x, height(x, z) + 0.12, z);
-    const r = RULES.radius - 2, up = new Vector3(height(x - r, z) - height(x + r, z), 2 * r, height(x, z - r) - height(x, z + r)).normalize();
+    const r = this.reach, up = new Vector3(height(x - r, z) - height(x + r, z), 2 * r, height(x, z - r) - height(x, z + r)).normalize();
     this.flat.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), up);
     const colour = deliver ? DELIVER : COLLECT;
     for (const m of [this.ring, this.fill, this.gem]) m.material.color.copy(colour);

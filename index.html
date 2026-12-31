@@ -15,7 +15,7 @@
   <!-- data-t: which words from src/text go there -->
   <div id="hud" hidden>
     <section id="job" class="card" hidden>
-      <svg id="arrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-10 8 8 0 4-8 8Z"/></svg>
+      <svg id="arrow" class="arrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-10 8 8 0 4-8 8Z"/></svg>
       <div id="job-text">
         <p id="job-do"></p>
         <p id="job-where"><b id="job-number" class="number" hidden></b><span id="job-address"></span></p>
@@ -39,6 +39,14 @@
         <p id="switch"></p>
       </div>
     </section>
+    <section id="run" class="card" hidden>
+      <svg id="run-arrow" class="arrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-10 8 8 0 4-8 8Z"/></svg>
+      <div>
+        <p id="run-do"></p>
+        <p id="run-where"></p>
+      </div>
+      <div id="run-state"><strong id="run-time"></strong><div><p id="run-aim"></p><p id="run-best" hidden></p></div></div>
+    </section>
     <dl id="day" class="card">
       <div><dt data-t="timeOfDay"></dt><dd id="clock"></dd></div>
       <div class="at-work" hidden><dt data-t="shiftTime"></dt><dd id="shift-time"></dd></div>
@@ -49,6 +57,7 @@
       <p id="notice" role="status"></p>
       <p id="move" role="status" hidden><span id="move-what"></span><strong id="move-money"></strong></p>
     </div>
+    <p id="count" role="status" hidden></p>
     <section id="talk" role="status" hidden><div id="talk-face"></div><div><p id="talk-name"></p><p id="talk-words"></p></div></section>
     <div id="around">
       <canvas id="minimap" aria-hidden="true"></canvas>
@@ -70,6 +79,7 @@
     <p id="so-far"></p>
     <nav>
       <button data-do="garage" class="main" id="play" autofocus></button>
+      <button data-do="runs" data-t="runs"></button>
       <button data-do="customers" data-t="customers"></button>
       <button data-do="how" data-t="howTitle"></button>
       <button data-do="settings" data-t="settings"></button>
@@ -93,7 +103,7 @@
       <footer>
         <p id="forecast" role="status"></p>
         <button data-do="shift" class="main" id="start-day" autofocus></button>
-        <div class="pair"><button data-do="free" id="free"></button><button data-do="back" data-t="back"></button></div>
+        <div class="pair three"><button data-do="runs" data-t="runs"></button><button data-do="free" id="free"></button><button data-do="back" data-t="back"></button></div>
       </footer>
     </div>
   </dialog>
@@ -101,7 +111,8 @@
   <dialog id="menu" aria-labelledby="menu-title">
     <h1 id="menu-title" data-t="paused"></h1>
     <button data-do="resume" class="main" data-t="keepDriving" autofocus></button>
-    <div class="pair when-free"><button data-do="garage"></button><button data-do="customers" data-t="customers"></button></div>
+    <div class="pair three when-free"><button data-do="garage"></button><button data-do="runs" data-t="runs"></button><button data-do="customers" data-t="customers"></button></div>
+    <div class="pair when-run"><button data-do="rerun" data-t="restart"></button><button data-do="give-up" data-t="giveUp"></button></div>
     <button data-do="end" class="when-shift" data-t="endShift"></button>
     <div class="pair"><button data-do="settings" data-t="settings"></button><button data-do="language" data-t="other"></button></div>
     <div class="when-free">
@@ -145,6 +156,25 @@
     <p id="tomorrow"></p>
     <button data-do="garage" class="main" data-t="again" autofocus></button>
     <div class="pair three"><button data-do="customers" data-t="customers"></button><button data-do="free" data-t="freeDrive"></button><button data-do="title" data-t="toTitle"></button></div>
+  </dialog>
+
+  <!-- timed runs: the list and the results are filled in by src/ui/runs.ts -->
+  <dialog id="runs" data-back aria-labelledby="runs-title">
+    <h1 id="runs-title" data-t="runs"></h1>
+    <p data-t="runsHow"></p>
+    <ul id="runs-list"></ul>
+    <footer><p id="runs-car"></p><button data-do="garage"></button><button data-do="back" data-t="back"></button></footer>
+  </dialog>
+
+  <dialog id="run-over" data-stay aria-labelledby="run-over-title">
+    <h1 id="run-over-title"></h1>
+    <div id="run-prize"><div id="run-medal"></div><p id="run-took"></p><p id="run-won"></p></div>
+    <p id="run-new"></p>
+    <div id="run-verdict"><div id="run-face"></div><p><b id="run-boss"></b> <span id="run-said"></span></p></div>
+    <table id="run-splits"></table>
+    <ul id="run-aims"></ul>
+    <button data-do="rerun" class="main" data-t="runAgain" autofocus></button>
+    <div class="pair three"><button data-do="runs" data-t="otherRuns"></button><button data-do="free" data-t="freeDrive"></button><button data-do="title" data-t="toTitle"></button></div>
   </dialog>
 
   <dialog id="customers" data-back aria-labelledby="customers-title">

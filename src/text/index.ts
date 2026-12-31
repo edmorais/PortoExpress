@@ -30,4 +30,9 @@ export const distance = (m: number) => (m < 995
   : `${new Intl.NumberFormat(now.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(m / 1000)} km`);
 /** Minutes and seconds, without a sign. */
 export const clock = (seconds: number) => { const s = Math.max(0, Math.ceil(Math.abs(seconds) - 1e-6)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const tenths = (seconds: number) => new Intl.NumberFormat(now.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(seconds);
+/** The time of a run: minutes, seconds and tenths. Rounded up, so that 1:55.0 is never too late for 1:55. */
+export const racing = (seconds: number) => { const s = Math.max(0, Math.ceil(seconds * 10 - 1e-6)), rest = tenths((s % 600) / 10); return `${Math.floor(s / 600)}:${s % 600 < 100 ? '0' : ''}${rest}`; };
+/** How much quicker or slower: −1.4 s, +0.3 s. */
+export const apart = (seconds: number) => `${seconds < 0 ? '−' : '+'}${tenths(Math.abs(seconds))} s`;
 export const address = (s: Stop) => (s.regular ? `${talk().regulars[s.regular].name}, ${s.street}` : s.landmark ? now.landmarks[s.landmark] : `${s.street}, ${s.number}`);

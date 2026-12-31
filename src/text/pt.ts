@@ -1,5 +1,17 @@
 import type { Text } from './en.ts';
 
+const landmarks: Text['landmarks'] = {
+  saoBento: 'Estação de São Bento', clerigos: 'Torre dos Clérigos', casaMusica: 'Casa da Música', bolhao: 'Mercado do Bolhão', camara: 'Câmara Municipal', campanhaStation: 'Estação de Campanhã',
+  se: 'Sé do Porto', cristal: 'Jardins do Palácio de Cristal', santoAntonio: 'Hospital de Santo António', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
+  matosinhosMarket: 'Mercado de Matosinhos', stadium: 'Estádio', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
+  pilar: 'Mosteiro da Serra do Pilar', beiraRio: 'Mercado Beira-Rio', bomJesus: 'Igreja do Bom Jesus', matosinhosHall: 'Câmara de Matosinhos',
+  carmo: 'Igreja do Carmo', trindade: 'Igreja da Trindade', lapa: 'Igreja da Lapa', almas: 'Capela das Almas', coliseu: 'Coliseu do Porto', bolsa: 'Palácio da Bolsa',
+  alfandega: 'Alfândega do Porto', bomSucesso: 'Mercado do Bom Sucesso', fozChurch: 'Igreja da Foz do Douro',
+  quartel: 'Quartel da Praça da República', trindadeStation: 'Estação da Trindade', library: 'Biblioteca Pública Municipal', feup: 'Faculdade de Engenharia', silo: 'Silo Auto, no terraço',
+  prison: 'Antiga Cadeia da Relação', rectorate: 'Reitoria da Universidade', lello: 'Livraria Lello', rivoli: 'Teatro Rivoli', infanteHouse: 'Casa do Infante', guindais: 'Funicular dos Guindais',
+  cedofeitaChurch: 'Igreja de Cedofeita', justice: 'Palácio da Justiça', hospital: 'Hospital de São João', burgo: 'Torre Burgo', planetarium: 'Planetário do Porto', harmonia: 'Moagem Harmonia', military: 'Museu Militar',
+};
+
 const many = (one: string, more: string) => (count: number) => `${count} ${count === 1 ? one : more}`;
 
 export const pt: Text = {
@@ -97,6 +109,18 @@ export const pt: Text = {
   requests: { onTime: (done, many) => `${done} de ${many} a horas`, packages: (done, many) => `${done} de ${many} encomendas`, perfect: (done, many) => `${done} de ${many} sem um arranhão`, money: (done, many) => `${done} de ${many}` },
   customers: 'Clientes', customersHow: 'Se entregar a horas e em bom estado, contam mais e dão melhores gorjetas.',
   unknown: 'Alguém que ainda não conhece', trust: (known, of) => `${known} de ${of} partes da história`, present: 'com um presente',
+  runs: 'Contra o relógio', runsHow: 'De um sítio a outro contra o relógio, pelo caminho que quiser. Há sempre bom tempo e pouco trânsito. A sua melhor tentativa vai consigo, como um fantasma.',
+  youDrive: (car) => `Ao volante: ${car}`,
+  courses: {
+    roof: 'Até ao terraço', old: 'As ruas antigas', late: 'A aula já começou', bridges: 'Duas pontes', train: 'Apanhar o comboio', sea: 'À beira-mar', ring: 'Pela VCI', across: 'De ponta a ponta',
+  },
+  gates: { ...landmarks, arrabida: 'Ponte da Arrábida', luis: 'Ponte Luís I, em baixo', infante: 'Ponte do Infante', freixo: 'Ponte do Freixo' },
+  medals: { gold: 'Ouro', silver: 'Prata', bronze: 'Bronze' },
+  until: { gold: (time) => `Ouro até ${time}`, silver: (time) => `Prata até ${time}`, bronze: (time) => `Bronze até ${time}` },
+  noMedal: 'Sem medalha', bestTime: (time) => `Recorde: ${time}`,
+  finish: 'Meta', passBy: (n, of) => (of > 1 ? `Passagem ${n} de ${of}` : 'Passagem'), go: 'Partida!',
+  newBestTime: (apart) => `O seu melhor tempo até agora: ${apart}`, slower: (apart) => `Em relação ao recorde: ${apart}`,
+  runAgain: 'Outra vez', otherRuns: 'Outros percursos', restart: 'Recomeçar', giveUp: 'Desistir do percurso',
   garage: 'Garagem', garageReady: 'Garagem: já pode comprar', garageAll: 'Carros e furgonetas',
   power: 'Força', turning: 'Agilidade', care: 'Suavidade', marks: (n, of) => `${n} de ${of}`, takes: (packages) => `Leva até ${packages} encomendas`,
   vehicles: {
@@ -135,15 +159,5 @@ export const pt: Text = {
   depots: {
     office: 'no escritório', campanha: 'em Campanhã', boavista: 'na Boavista', gaia: 'em Gaia', antas: 'nas Antas', foz: 'na Foz', matosinhos: 'em Matosinhos',
   },
-  landmarks: {
-    saoBento: 'Estação de São Bento', clerigos: 'Torre dos Clérigos', casaMusica: 'Casa da Música', bolhao: 'Mercado do Bolhão', camara: 'Câmara Municipal', campanhaStation: 'Estação de Campanhã',
-    se: 'Sé do Porto', cristal: 'Jardins do Palácio de Cristal', santoAntonio: 'Hospital de Santo António', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
-    matosinhosMarket: 'Mercado de Matosinhos', stadium: 'Estádio', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
-    pilar: 'Mosteiro da Serra do Pilar', beiraRio: 'Mercado Beira-Rio', bomJesus: 'Igreja do Bom Jesus', matosinhosHall: 'Câmara de Matosinhos',
-    carmo: 'Igreja do Carmo', trindade: 'Igreja da Trindade', lapa: 'Igreja da Lapa', almas: 'Capela das Almas', coliseu: 'Coliseu do Porto', bolsa: 'Palácio da Bolsa',
-    alfandega: 'Alfândega do Porto', bomSucesso: 'Mercado do Bom Sucesso', fozChurch: 'Igreja da Foz do Douro',
-    quartel: 'Quartel da Praça da República', trindadeStation: 'Estação da Trindade', library: 'Biblioteca Pública Municipal', feup: 'Faculdade de Engenharia', silo: 'Silo Auto, no terraço',
-    prison: 'Antiga Cadeia da Relação', rectorate: 'Reitoria da Universidade', lello: 'Livraria Lello', rivoli: 'Teatro Rivoli', infanteHouse: 'Casa do Infante', guindais: 'Funicular dos Guindais',
-    cedofeitaChurch: 'Igreja de Cedofeita', justice: 'Palácio da Justiça', hospital: 'Hospital de São João', burgo: 'Torre Burgo', planetarium: 'Planetário do Porto', harmonia: 'Moagem Harmonia', military: 'Museu Militar',
-  },
+  landmarks,
 };

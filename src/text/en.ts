@@ -1,9 +1,22 @@
 import type { DepotId, LandmarkId, PlaceId } from '../places.ts';
 import type { ItemId, SpecialId } from '../game/items.ts';
 import type { Happening } from '../game/special.ts';
+import type { BridgeId, Medal, RunId } from '../game/runs.ts';
 import type { UpgradeId } from '../game/upgrades.ts';
 import type { ColourId } from '../car/colours.ts';
 import type { VehicleId } from '../car/vehicles.ts';
+
+const landmarks = {
+  saoBento: 'São Bento station', clerigos: 'Clérigos Tower', casaMusica: 'Casa da Música', bolhao: 'Bolhão market', camara: 'City Hall', campanhaStation: 'Campanhã station',
+  se: 'Porto Cathedral', cristal: 'Crystal Palace gardens', santoAntonio: 'Santo António hospital', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
+  matosinhosMarket: 'Matosinhos market', stadium: 'The stadium', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
+  pilar: 'Serra do Pilar monastery', beiraRio: 'Beira-Rio market', bomJesus: 'Bom Jesus church', matosinhosHall: 'Matosinhos town hall',
+  carmo: 'Carmo church', trindade: 'Trindade church', lapa: 'Lapa church', almas: 'Capela das Almas', coliseu: 'Coliseu concert hall', bolsa: 'Palácio da Bolsa',
+  alfandega: 'The old customs house', bomSucesso: 'Bom Sucesso market', fozChurch: 'Foz church',
+  quartel: 'Praça da República barracks', trindadeStation: 'Trindade metro station', library: 'The public library', feup: 'Faculty of Engineering', silo: 'Silo Auto, on the roof',
+  prison: 'The old prison', rectorate: 'University rectorate', lello: 'Lello bookshop', rivoli: 'Rivoli theatre', infanteHouse: 'Casa do Infante', guindais: 'Guindais funicular',
+  cedofeitaChurch: 'Cedofeita church', justice: 'Palace of Justice', hospital: 'São João hospital', burgo: 'Burgo tower', planetarium: 'The planetarium', harmonia: 'Harmonia mill', military: 'Military Museum',
+} satisfies Record<LandmarkId, string> as Record<LandmarkId, string>;
 
 const many = (one: string, more: string) => (count: number) => `${count} ${count === 1 ? one : more}`;
 
@@ -113,6 +126,19 @@ export const en = {
   requests: { onTime: (done: string, many: string) => `${done} of ${many} on time`, packages: (done: string, many: string) => `${done} of ${many} packages`, perfect: (done: string, many: string) => `${done} of ${many} without a scratch`, money: (done: string, many: string) => `${done} of ${many}` },
   customers: 'Customers', customersHow: 'Deliver on time and in good condition, and they tell you more and tip better.',
   unknown: 'Somebody you haven’t met yet', trust: (known: number, of: number) => `${known} of ${of} parts of the story`, present: 'with a present',
+  // timed runs
+  runs: 'Timed runs', runsHow: 'From one place to another against the clock, by any way you like. The weather is fair and the traffic light every time. Your best try drives along as a ghost.',
+  youDrive: (car: string) => `You drive: ${car}`,
+  courses: {
+    roof: 'Up to the roof', old: 'The old streets', late: 'Late for class', bridges: 'Two bridges', train: 'Catch the train', sea: 'Along the sea', ring: 'The ring road', across: 'Right across town',
+  } satisfies Record<RunId, string> as Record<RunId, string>,
+  gates: { ...landmarks, arrabida: 'Arrábida bridge', luis: 'Luís I bridge, below', infante: 'Infante bridge', freixo: 'Freixo bridge' } satisfies Record<LandmarkId | BridgeId, string> as Record<LandmarkId | BridgeId, string>,
+  medals: { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } satisfies Record<Medal, string> as Record<Medal, string>,
+  until: { gold: (time: string) => `Gold until ${time}`, silver: (time: string) => `Silver until ${time}`, bronze: (time: string) => `Bronze until ${time}` } satisfies Record<Medal, (time: string) => string> as Record<Medal, (time: string) => string>,
+  noMedal: 'No medal', bestTime: (time: string) => `Best: ${time}`,
+  finish: 'Finish', passBy: (n: number, of: number) => (of > 1 ? `Checkpoint ${n} of ${of}` : 'Checkpoint'), go: 'Go!',
+  newBestTime: (apart: string) => `Your best time so far: ${apart}`, slower: (apart: string) => `Compared with your best: ${apart}`,
+  runAgain: 'Again', otherRuns: 'Other runs', restart: 'Start again', giveUp: 'Give up the run',
   // the cars and vans
   garage: 'Garage', garageReady: 'Garage: upgrade ready', garageAll: 'Cars and vans',
   power: 'Power', turning: 'Agility', care: 'Smooth ride', marks: (n: number, of: number) => `${n} of ${of}`, takes: (packages: number) => `Takes up to ${packages} packages`,
@@ -154,16 +180,6 @@ export const en = {
   depots: {
     office: 'at the office', campanha: 'in Campanhã', boavista: 'in Boavista', gaia: 'in Gaia', antas: 'in Antas', foz: 'in Foz', matosinhos: 'in Matosinhos',
   } satisfies Record<DepotId, string> as Record<DepotId, string>,
-  landmarks: {
-    saoBento: 'São Bento station', clerigos: 'Clérigos Tower', casaMusica: 'Casa da Música', bolhao: 'Bolhão market', camara: 'City Hall', campanhaStation: 'Campanhã station',
-    se: 'Porto Cathedral', cristal: 'Crystal Palace gardens', santoAntonio: 'Santo António hospital', queijo: 'Castelo do Queijo', morro: 'Jardim do Morro',
-    matosinhosMarket: 'Matosinhos market', stadium: 'The stadium', batalha: 'Praça da Batalha', marques: 'Praça do Marquês',
-    pilar: 'Serra do Pilar monastery', beiraRio: 'Beira-Rio market', bomJesus: 'Bom Jesus church', matosinhosHall: 'Matosinhos town hall',
-    carmo: 'Carmo church', trindade: 'Trindade church', lapa: 'Lapa church', almas: 'Capela das Almas', coliseu: 'Coliseu concert hall', bolsa: 'Palácio da Bolsa',
-    alfandega: 'The old customs house', bomSucesso: 'Bom Sucesso market', fozChurch: 'Foz church',
-    quartel: 'Praça da República barracks', trindadeStation: 'Trindade metro station', library: 'The public library', feup: 'Faculty of Engineering', silo: 'Silo Auto, on the roof',
-    prison: 'The old prison', rectorate: 'University rectorate', lello: 'Lello bookshop', rivoli: 'Rivoli theatre', infanteHouse: 'Casa do Infante', guindais: 'Guindais funicular',
-    cedofeitaChurch: 'Cedofeita church', justice: 'Palace of Justice', hospital: 'São João hospital', burgo: 'Burgo tower', planetarium: 'The planetarium', harmonia: 'Harmonia mill', military: 'Military Museum',
-  } satisfies Record<LandmarkId, string> as Record<LandmarkId, string>,
+  landmarks,
 };
 export type Text = typeof en;

@@ -1,6 +1,6 @@
 # Porto Delivery Ace: game plan
 
-Status, 30 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. The bridges over the Douro are approved too. The final hatchback is built. After seeing it, Eduardo asked for two more cars to choose from and for vans to buy. Those are built too, and Eduardo moved on after seeing them. They were the last part of stage 6. Stage 7, the release, is stopped for now at Eduardo's request. Eduardo chose the final title, Porto Delivery Ace, and asked for a title screen, a garage and a credits page. All of them are built, with the lettering that Eduardo chose. Since then the map gets finer: streets fit between the houses, wide ones have all their lanes, and the trees of Porto stand where they really do. The last rounds opened the streets up to Serra do Pilar, added six landmarks, and gave wide streets one width from junction to junction. Barriers along the metro were tried and taken away again, because they made driving annoying. What comes next is under “Next: a livelier game”. These are for Eduardo to judge. The title screen and the garage have music, made from a theme by Eduardo, who approved both pieces.
+Status, 31 December 2026: stages 1 and 2 are done. Eduardo judged the delivery shift of stage 3 good enough to go on. Stage 4 has all its parts: traffic, parked cars, solid lamp posts, sound, people on the pavements, and a day that goes from morning to night. Its speed target is not met yet on built-in Intel graphics. Stage 5 has all its parts in a first version: several packages at once, saved progress, a workshop with upgrades, a boss and regular customers, in both languages. Eduardo has not judged them yet. Stage 6 has begun: Eduardo approved the historic centre with the Dom Luís I bridge, moved on from Boavista and the west after asking for plain small buildings, and approved the stadium and the east. Eduardo also approved Gaia and Matosinhos, with older buildings along the river. The bridges over the Douro are approved too. The final hatchback is built. After seeing it, Eduardo asked for two more cars to choose from and for vans to buy. Those are built too, and Eduardo moved on after seeing them. They were the last part of stage 6. Stage 7, the release, is stopped for now at Eduardo's request. Eduardo chose the final title, Porto Delivery Ace, and asked for a title screen, a garage and a credits page. All of them are built, with the lettering that Eduardo chose. Since then the map gets finer: streets fit between the houses, wide ones have all their lanes, and the trees of Porto stand where they really do. The last rounds opened the streets up to Serra do Pilar, added six landmarks, and gave wide streets one width from junction to junction. Barriers along the metro were tried and taken away again, because they made driving annoying. What comes next is under “Next: a livelier game”. These are for Eduardo to judge. The title screen and the garage have music, made from a theme by Eduardo, who approved both pieces.
 
 ## The game
 
@@ -358,7 +358,7 @@ The final cars and vans, detailed bridges and landmarks, added one area at a tim
 
 **Title screen, garage and credits**
 
-- **The way through:** title screen, garage, then a shift or a free drive. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
+- **The way through:** title screen, garage, then a shift, a timed run or a free drive. After a shift, the results lead back to the garage. Before the very first shift the game explains how to play.
 - **Title screen (`src/ui/titleView.ts`):** the player's own car stands on the riverside of Gaia at dusk, with the Dom Luís I bridge and Ribeira behind it. It is the real city of the game, with people walking by. The credit for the map and the heights is here.
 - **Garage (`src/ui/garage.ts`):** the car or van stands on a turntable and can be turned with the mouse or the right stick. Here the player chooses it, paints it in one of ten colours, buys cars, vans and upgrades, and starts the day.
 - **Credits:** a page of its own, with the full notice for the map and the heights.
@@ -623,12 +623,36 @@ Asked for by Eduardo on 29 December 2026.
 - **Measured with the computer driving, without traffic:** a day earns the same on each kind of day, give or take €2, and no package came late. About one route in six meets a closed street. The way around then takes 10 seconds longer in the middle, and 101 seconds at most.
 - **Still open:** how slippery and how thick is right, to be tuned after Eduardo has played. Nobody has listened to the rain and the foghorn yet.
 
+**Timed runs: built (first version, `src/game/runs.ts`)**
+
+- **What they are:** from one place to another against the clock, by any way the player likes. Some have places to drive through on the way, in a fixed order. Nothing has to be delivered, and nobody has to stop.
+- **The eight runs:**
+
+  | Run | From, through, to | Length | Gold, silver, bronze |
+  |---|---|---|---|
+  | Up to the roof | Batalha, Silo Auto (top floor) | 1.6 km | 1:55, 2:10, 2:40 |
+  | The old streets | Palácio da Bolsa, Cathedral, Clérigos, City Hall | 2.4 km | 2:30, 2:55, 3:40 |
+  | Late for class | São Bento, Faculty of Engineering | 4.4 km | 3:45, 4:30, 6:00 |
+  | Two bridges | Beira-Rio market, Luís I bridge (below), Infante bridge, Serra do Pilar | 4.4 km | 4:00, 4:45, 6:10 |
+  | Catch the train | Casa da Música, Campanhã station | 5.4 km | 4:40, 5:35, 7:20 |
+  | Along the sea | Matosinhos market, Castelo do Queijo, Foz church | 5.8 km | 5:10, 6:05, 8:00 |
+  | The ring road | Arrábida bridge, Freixo bridge | 11.0 km | 5:30, 6:40, 9:00 |
+  | Right across town | Foz church, Campanhã station | 8.2 km | 6:30, 7:55, 10:50 |
+
+- **Always the same:** each run has its own hour of the day, fair weather and light traffic, whatever the setting says. So one try can be compared with another. The clock stands still while the game is paused or the map is open.
+- **The ghost** (`src/game/ghost.ts`, `src/car/ghostCar.ts`): the best try drives along as a pale blue car, in whatever it was driven with. Nothing can touch it, and it fades when it is close to the player.
+- **On the screen:** a card with the arrow, the clock, the best medal that can still be had and the best time. At each checkpoint it says how far ahead or behind the best try the player is. The results show the medal, the times and a word from Dona Odete.
+- **Where to find them:** on the title screen, in the garage and in the pause menu while driving around. All cars and their upgrades count, and all runs are open from the start.
+- **What is kept:** the best time of each run, with the car and the ghost. Starting again from day 1 leaves them alone. Medals bring no money.
+- **Checked by a test:** `tests/runs.test.ts`. In `tests/runsDrive.test.ts` the computer drives all of them with the hatchback as it leaves the garage. It gets gold when it drives fast and bronze when it drives calmly.
+- **Measured:** the choice of car changes the time of the computer by a few percent only. The ghost costs about half a millisecond per frame.
+- **Still open:** the medal times come from the computer, in empty streets. They are to be tuned after Eduardo has played. Nobody has listened to the countdown yet.
+
 **Gameplay proposed by Claude (not chosen yet)**
 
 1. **A rival courier** who wants the same package, and drives there through the same streets.
-2. **Timed runs** such as Foz to Campanhã, with three medals and a ghost of the best run.
-3. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
-4. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
+2. **Things to find:** painted tiles hidden in alleys, stairs and viewpoints, for those who explore in free driving.
+3. **A name in every quarter:** good deliveries make the player known there, which brings better packages and new customers.
 
 ### 7. Release
 Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.
