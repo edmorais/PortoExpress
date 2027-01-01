@@ -7,7 +7,9 @@ import { DESIGNS } from './shapes.ts';
 import type { VehicleId } from './vehicles.ts';
 
 /** Tracks: pieces for each wheel, seconds until they are gone, and the least length of a piece in metres. */
-const PIECES = 128, LIFE = 4.5, PIECE = 0.5;
+const PIECES = 128, LIFE = 3, PIECE = 0.5;
+/** How much of the street the tracks hide when they are new: water only makes it a little darker. */
+const CLEAR = { water: 0.22, mud: 0.5 };
 /** Further than this in one frame is not driving: the car has been put somewhere else. */
 const LEAP = 4;
 /** Metres until wheels are dry again under a roof. */
@@ -55,10 +57,9 @@ export class Wake {
         if (age >= 1.0 || m.z <= 0.0) discard;
         // it closes again in patches, as water does
         float patches = texture2D(grainMap, at * 0.021).r * 0.6 + texture2D(grainMap, at * 0.06).r * 0.4, left = smoothstep(-0.03, 0.03, patches + 0.32 - age);
-        float side = abs(m.x), soft = fwidth(m.x), rough = texture2D(grainMap, at * 0.09).r, line = smoothstep(0.0, soft, side - 0.5 - 0.4 * rough) * smoothstep(0.25, 0.4, rough) * (1.0 - m.w);
-        vec3 water = mix(vec3(0.07, 0.08, 0.13), vec3(0.8, 0.88, 0.97), line) * mix(0.55, 1.0, day), mud = vec3(0.3, 0.215, 0.14) * mix(0.45, 1.0, day);
-        float clear = mix(mix(0.42, 0.72 * max(0.0, 1.0 - age * 1.5), line), 0.75, m.w);
-        gl_FragColor = vec4(mix(water, mud, m.w), clear * m.z * left * smoothstep(1.0, 0.7, age) * (1.0 - smoothstep(1.0 - soft, 1.0, side)));
+        vec3 water = vec3(0.07, 0.08, 0.13) * mix(0.55, 1.0, day), mud = vec3(0.3, 0.215, 0.14) * mix(0.45, 1.0, day);
+        float clear = mix(${CLEAR.water.toFixed(2)} * mix(1.7, 1.0, day), ${CLEAR.mud.toFixed(2)}, m.w); // dark on dark needs a little more
+        gl_FragColor = vec4(mix(water, mud, m.w), clear * m.z * left * (1.0 - age) * (1.0 - smoothstep(0.45, 1.0, abs(m.x))));
       }`,
     }));
     this.tracks.renderOrder = 22;
@@ -159,8 +160,8 @@ export class Wake {
 
   private splash(x: number, y: number, z: number, car: Mover, speed: number, mud: boolean) {
     const hard = Math.min(1, speed / 18), colour = mud ? MUD : WATER;
-    if (!mud) this.add(x, y, z, car, 0.35, 0.8, { vy: 0.4 + 0.6 * hard, life: 0.45 + 0.3 * Math.random(), size: 0.1 + 0.1 * hard, grows: 2.2, falls: 0, thick: 0.1 + 0.2 * hard, colour });
-    for (let k = 0; k < 1 + 3 * hard * this.share; k++) this.add(x, y + 0.05, z, car, 0.3, 2.6, { vy: 0.9 + 2.2 * hard * Math.random(), life: 0.35 + 0.25 * Math.random(), size: 0.018 + 0.03 * Math.random() + (mud ? 0.012 : 0), grows: 0, falls: 9, thick: 0.9, colour });
+    if (!mud) this.add(x, y, z, car, 0.35, 0.8, { vy: 0.4 + 0.6 * hard, life: 0.45 + 0.3 * Math.random(), size: 0.1 + 0.08 * hard, grows: 2, falls: 0, thick: 0.06 + 0.1 * hard, colour });
+    for (let k = 0; k < 1 + 2 * hard * this.share; k++) this.add(x, y + 0.05, z, car, 0.3, 2.6, { vy: 0.9 + 2.2 * hard * Math.random(), life: 0.35 + 0.25 * Math.random(), size: 0.018 + 0.03 * Math.random() + (mud ? 0.012 : 0), grows: 0, falls: 9, thick: mud ? 0.8 : 0.55, colour });
   }
 
   private fly(dt: number) {
