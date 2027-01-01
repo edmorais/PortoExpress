@@ -57,7 +57,7 @@ Porto Delivery Ace is a driving game in a cartoon version of the real city of Po
 
 - **The whole city:** from Foz and Matosinhos to Campanhã, and across the river to Gaia, with its hills, bridges, tunnels, trams and landmarks.
 - **Shifts of eight minutes:** up to three packages at once, more with a van. You choose the order and the way.
-- **Packages with a will of their own:** a francesinha that gets cold, a wedding cake that hates corners, a rooster that wakes up when you stop, and a piano.
+- **Packages with a will of their own:** a francesinha that gets cold, a wedding cake that hates corners, a rooster that wakes up when you stop, a piano, a wedding guest who is late and loves it when you drive like it, a barrel of old port, a grandfather clock, and a hive of bees that can’t stand the horn.
 - **People to get to know:** sixteen regular customers tell you their stories, one delivery at a time.
 - **A name in every quarter:** arrive without a scratch and people start to wave, tip and send you more work.
 - **A garage:** five cars and vans, with upgrades and paints.
@@ -91,7 +91,7 @@ Porto Delivery Ace é um jogo de condução numa versão em desenho animado da c
 
 - **A cidade inteira:** da Foz e de Matosinhos a Campanhã, e do outro lado do rio até Gaia, com as suas colinas, pontes, túneis, elétricos e monumentos.
 - **Turnos de oito minutos:** até três encomendas de cada vez, ou mais com uma carrinha. A ordem e o caminho são consigo.
-- **Encomendas com vontade própria:** uma francesinha que arrefece, um bolo de noiva que detesta curvas, um galo que acorda quando o carro para e um piano.
+- **Encomendas com vontade própria:** uma francesinha que arrefece, um bolo de noiva que detesta curvas, um galo que acorda quando o carro para, um piano, uma convidada atrasada que adora uma condução ousada, um barril de Porto velho, um relógio de pé e uma colmeia de abelhas que não suportam a buzina.
 - **Gente para conhecer:** dezasseis clientes habituais contam a sua história, uma entrega de cada vez.
 - **Um nome em cada zona:** quem chega sem um arranhão recebe acenos, gorjetas e mais trabalho.
 - **Uma garagem:** cinco carros e carrinhas, com melhorias e pinturas.

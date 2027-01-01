@@ -14,7 +14,7 @@ import { Streets } from '../src/game/streets.ts';
 import { Walks } from '../src/people/walks.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Parked } from '../src/traffic/parked.ts';
-import { KINDS } from '../src/traffic/traffic.ts';
+import { KINDS } from '../src/traffic/kinds.ts';
 
 const park = manifest.carPark!, STOREY = 3.5, DT = 1 / 120;
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);

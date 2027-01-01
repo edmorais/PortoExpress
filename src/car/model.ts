@@ -61,7 +61,7 @@ export class CarModel {
       this.root.add(steer);
       this.wheels.push({ steer, spin, front: z < 0, side: x });
     }
-    this.body.add(this.shell, this.shade, this.rack, this.extras, this.cargo.root);
+    this.body.add(this.shell, this.shade, this.rack, this.extras, this.cargo.root, this.cargo.window);
     this.blob.position.y = 0.02;
     this.blob.visible = false;
     this.root.add(this.body, this.blob);
@@ -85,6 +85,9 @@ export class CarModel {
     const bars = new Shell(), [at, apart] = d.rack, z0 = at - apart, z1 = at + apart, roof = (d.rows[13][1] + d.rows[14][1]) / 2 + (id === 'van' || id === 'bigVan' ? 0 : 0.023), half = between(d.width, roof);
     this.roof = roof + (id === 'van' || id === 'bigVan' ? 0.02 : 0.01);
     this.cargo.root.position.z = at - 0.29; // the packages on the rack are behind it
+    const [pane] = d.windows, sill = (pane[0][1] + pane[pane.length - 1][1]) / 2;
+    this.cargo.window.position.set(between(d.width, sill) - 0.02, sill, (pane[0][0] + 2 * pane[pane.length - 1][0]) / 3 - 0.06);
+    this.cargo.window.scale.setScalar(Math.max(1, VEHICLES[id].roof / 1.45)); // or nobody could see them behind a van
     for (const z of [z0, z1]) {
       bars.box('trim', 2 * half + 0.04, 0.05, 0.08, 0, roof + 0.112, z);
       for (const s of [-1, 1]) bars.box('trim', 0.07, 0.14, 0.1, s * (half - 0.05), roof + 0.052, z);

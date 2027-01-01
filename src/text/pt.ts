@@ -81,13 +81,22 @@ export const pt: Text = {
   happens: {
     cooling: () => 'A francesinha está a arrefecer!', waking: () => 'Não pare! O galo está a acordar', awake: () => 'O galo acordou! Siga viagem!',
     leaned: (percent) => `O bolo está a tombar: −${percent}`, woken: (percent) => `Já dorme outra vez: −${percent}`,
+    bored: () => 'Mais depressa! Ela está a perder a paciência', sulked: (percent) => `Ela não gostou: −${percent}`, thrilled: (percent) => `Ela adorou! +${percent}`,
+    shaken: (percent) => `O vinho foi sacudido: −${percent}`, swung: (percent) => `O relógio está a atrasar-se: −${percent}`,
+    stung: () => 'As abelhas saíram! Fuja quem puder!', calm: (percent) => `As abelhas acalmaram: −${percent}`,
   },
-  rules: { francesinha: 'Arrefece: entregue-a primeiro', weddingCake: 'Devagar nas curvas', rooster: 'Não pare, senão ele acorda', piano: 'Pesado, e cada pancada desafina-o' },
-  states: { francesinha: 'Calor', weddingCake: 'Bolo', rooster: 'Sono', piano: 'Afinação' },
+  rules: {
+    francesinha: 'Arrefece: entregue-a primeiro', weddingCake: 'Devagar nas curvas', rooster: 'Não pare, senão ele acorda', piano: 'Pesado, e cada pancada desafina-o',
+    guest: 'Depressa e com ousadia: ela detesta esperar', oldPort: 'Não saia da estrada nem dê saltos', clock: 'Arranque e trave com suavidade', beehive: 'Nada de buzina nem de pancadas',
+  },
+  states: { francesinha: 'Calor', weddingCake: 'Bolo', rooster: 'Sono', piano: 'Afinação', guest: 'Humor', oldPort: 'Vinho', clock: 'Relógio', beehive: 'Abelhas' },
   arrived: {
     francesinha: (money) => `Entregue, mas fria. +${money}`, weddingCake: (money) => `Entregue, mas torto. +${money}`,
     rooster: (money) => `Entregue, bem acordado. +${money}`, piano: (money) => `Entregue, mas desafinado. +${money}`,
+    guest: (money) => `Chegou, mas de mau humor. +${money}`, oldPort: (money) => `Entregue, mas sacudido. +${money}`,
+    clock: (money) => `Entregue, mas atrasado. +${money}`, beehive: (money) => `Entregue, e a zumbir. +${money}`,
   },
+  gone: { guest: 'Ela saiu e foi a pé. Esta viagem não é paga.', beehive: 'As abelhas mudaram-se. Esta não é paga.' },
   stopHere: 'Pare dentro do anel',
   splash: 'Ao banho! De volta à estrada',
   edge: 'O mapa acaba aqui',
@@ -127,7 +136,7 @@ export const pt: Text = {
   runs: 'Contra o relógio', runsHow: 'De um sítio a outro contra o relógio, pelo caminho que quiser. Há sempre bom tempo e pouco trânsito. A sua melhor tentativa vai consigo, como um fantasma.',
   youDrive: (car) => `Ao volante: ${car}`,
   courses: {
-    roof: 'Até ao terraço', old: 'As ruas antigas', late: 'A aula já começou', bridges: 'Duas pontes', train: 'Apanhar o comboio', sea: 'À beira-mar', ring: 'Pela VCI', across: 'De ponta a ponta',
+    roof: 'Até ao terraço', oldCity: 'As ruas antigas', late: 'A aula já começou', bridges: 'Duas pontes', train: 'Apanhar o comboio', sea: 'À beira-mar', ring: 'Pela VCI', across: 'De ponta a ponta',
   },
   gates: { ...landmarks, arrabida: 'Ponte da Arrábida', luis: 'Ponte Luís I, em baixo', infante: 'Ponte do Infante', freixo: 'Ponte do Freixo' },
   medals: { gold: 'Ouro', silver: 'Prata', bronze: 'Bronze' },
@@ -200,7 +209,7 @@ export const pt: Text = {
   items: {
     books: 'Livros', cake: 'Bolo de aniversário', flowers: 'Flores', medicine: 'Medicamentos', tiles: 'Azulejos pintados à mão', crockery: 'Loiça', guitar: 'Guitarra portuguesa',
     computer: 'Computador', bread: 'Pão fresco', painting: 'Quadro', washer: 'Máquina de lavar', papers: 'Documentos urgentes', fish: 'Peixe fresco',
-    francesinha: 'Francesinha', weddingCake: 'Bolo de noiva', rooster: 'Galo a dormir', piano: 'Piano', port: 'Vinho do Porto', tins: 'Sardinhas em lata',
+    francesinha: 'Francesinha', weddingCake: 'Bolo de noiva', rooster: 'Galo a dormir', piano: 'Piano', guest: 'Convidada atrasada', oldPort: 'Barril de Porto velho', clock: 'Relógio de pé', beehive: 'Colmeia', port: 'Vinho do Porto', tins: 'Sardinhas em lata',
   },
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',

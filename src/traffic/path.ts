@@ -6,8 +6,6 @@ export interface Corner { x: number; z: number; y: number; at: number; run: numb
 export interface Spot { x: number; z: number; y: number }
 
 const SIDEWAYS = 2.6; // comfortable, in m/s²
-/** A bus needs lanes this wide. */
-const BUS_LANE = 2.6;
 
 export class Path {
   readonly corners: Corner[] = [];
@@ -36,18 +34,15 @@ export class Path {
 
   /** Picks the next street. Most people go straight on, and stay on larger roads. */
   private choose(run: number): number {
-    const l = this.lanes, [dx, dz] = this.direction(run), options = l.next(run);
+    const l = this.lanes, [dx, dz] = this.direction(run), all = l.next(run), fit = this.bus ? all.filter((d) => l.buses[d]) : all, options = fit.length ? fit : all;
     const weights = options.map((d) => {
       const [ex, ez] = this.direction(d), dot = dx * ex + dz * ez;
-      return l.busy(d) * (dot > 0.8 ? 4 : dot > -0.3 ? 1 : dot > -0.8 ? 0.15 : 0.002) * (this.bus ? Path.busStreet(l, d) * (dot > 0.3 ? 1 : 0.3) : 1);
+      return l.busy(d) * (dot > 0.8 ? 4 : dot > -0.3 ? 1 : dot > -0.8 ? 0.15 : 0.002) * (this.bus ? (l.suits(d) || 0.001) * (dot > 0.3 ? 1 : 0.3) : 1);
     });
     let at = this.random() * weights.reduce((a, b) => a + b, 0);
     for (let i = 0; i < options.length; i++) { at -= weights[i]; if (at <= 0) return options[i]; }
     return options[options.length - 1];
   }
-
-  /** How well a street suits a bus. */
-  static busStreet(l: Lanes, run: number) { return l.roads.buses(run >> 1) && l.wide(run) > BUS_LANE ? 1 : 0.001; }
 
   /** Adds one more corner. */
   private grow() {

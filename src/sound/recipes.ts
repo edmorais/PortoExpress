@@ -366,6 +366,40 @@ function jangle(): Float32Array {
   blow(out, 0, 160, 70, 0.07, 1.2);
   return fade(peak(out, 0.8), 0.5);
 }
+/** Wine runs up and down in a barrel. */
+function slosh(): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 0.9));
+  blow(out, 0, 130, 80, 0.06, 1);
+  for (const [i, at] of [0.03, 0.22, 0.4, 0.55].entries()) {
+    const body = filter('band', 520 + 130 * (i % 2), 0.9), wet = filter('low', 1500), line = noise(Math.round(RATE * 0.22), 151 + i), g = 0.9 * 0.72 ** i;
+    line.forEach((v, k) => { const s = Math.sin((Math.PI * k) / line.length) ** 2; out[Math.round(at * RATE) + k] += g * s * wet(body(v)); });
+    blow(out, at + 0.07, 240 + 60 * i, 420 + 50 * i, 0.03, 0.3 * g);
+  }
+  return fade(peak(out, 0.75), 0.15);
+}
+/** A clock strikes, and it is not sure of it: the second time is lower. */
+function chime(): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 1.9));
+  for (const [at, hz, g] of [[0, 392, 1], [0.3, 366, 0.8]]) {
+    for (const [k, d, v] of [[1, 0.55, 0.5], [2.02, 0.35, 0.3], [2.98, 0.2, 0.22], [5.43, 0.07, 0.15]]) ring(out, at, hz * k, d, g * v);
+    burst(out, at, 0.006, 0.25 * g, 161 + Math.round(at * 10), filter('band', 1900, 1));
+  }
+  return fade(peak(out, 0.7), 0.5);
+}
+/** A cloud of bees comes close and goes away again. */
+function buzz(): Float32Array {
+  const long = 2.6, out = new Float32Array(Math.round(RATE * long)), r = seeded(171), body = filter('band', 620, 0.6);
+  for (let who = 0; who < 9; who++) {
+    const hz = 185 + 75 * r(), turn = 0.7 + 1.6 * r(), from = TAU * r(), near = 0.35 + 0.65 * r();
+    for (let i = 0, p = 0; i < out.length; i++) {
+      const t = i / RATE, a = Math.sin(TAU * turn * t + from);
+      p += (hz * (1 + 0.07 * a + 0.02 * Math.sin(TAU * 11 * t + from))) / RATE;
+      out[i] += near * (0.45 + 0.55 * a * a) * (2 * (p % 1) - 1) * 0.3;
+    }
+  }
+  for (let i = 0; i < out.length; i++) { const t = i / RATE; out[i] = (0.35 * out[i] + body(out[i])) * Math.min(1, t / 0.12) * Math.min(1, (long - t) / 1.3); }
+  return fade(peak(out, 0.6), 0.1);
+}
 /** A bronze bell: its lowest tone lasts longest. */
 function bell(hz: number): Float32Array {
   const out = new Float32Array(Math.round(RATE * 6.5));
@@ -430,6 +464,9 @@ export const RECIPES = {
   wings0: () => mono(wings(1)), wings1: () => mono(wings(2)), coo0: () => mono(coo(1)), coo1: () => mono(coo(4)),
   bell: () => mono(bell(311)),
   rooster: () => mono(crow()), cluck: () => mono(cluck()), squelch: () => mono(squelch()), jangle: () => mono(jangle()),
+  slosh: () => mono(slosh()), chime: () => mono(chime()), buzz: () => mono(buzz()),
+  // hmm! and uuuiii!
+  hmph: () => mono(cry([330, 275, 205], 'e', 'o', 1.17, 0.36)), cheer: () => mono(together(cry([390, 560, 690], 'u', 'i', 1.17, 0.42), cry([690, 820, 560], 'i', 'i', 1.17, 0.4), 0.38)),
   crowd, step0: () => mono(step(301)), step1: () => mono(step(302)), step2: () => mono(step(303)),
   // ei! ui! ah! oi! by men, and higher
   man0: () => mono(cry([190, 265, 170], 'e', 'i', 1, 0.3)), man1: () => mono(cry([170, 290, 200], 'u', 'i', 1, 0.24)), man2: () => mono(cry([230, 250, 150], 'a', 'a', 1, 0.36)), man3: () => mono(cry([180, 240, 160], 'o', 'i', 1, 0.32)),

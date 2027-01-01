@@ -6,24 +6,15 @@
 import type { Car, Surface } from '../car/physics.ts';
 import { TUNING } from '../car/physics.ts';
 import { across, type Crossing, type Crossings } from '../city/crossings.ts';
+import { BUS, KINDS, PAINTS } from './kinds.ts';
 import type { Lanes } from './lanes.ts';
 import { Path, type Spot } from './path.ts';
 import type { Part, Tram } from './trams.ts';
 
-/** Half the length and width of every kind of car, and the distance between its axles. The last number: how common it is. */
-export const KINDS = [
-  { long: 1.95, wide: 0.82, axles: 2.4, often: 42 }, // hatchback
-  { long: 2.25, wide: 0.86, axles: 2.65, often: 26 }, // saloon
-  { long: 2.45, wide: 0.93, axles: 2.95, often: 16 }, // van
-  { long: 2.25, wide: 0.86, axles: 2.65, often: 8 }, // taxi
-  { long: 5.6, wide: 1.2, axles: 5.6, often: 0 }, // bus: see BUSES
-];
-const BUS = 4;
 /** One in so many cars is a bus, where there are streets with bus lines. */
 const BUSES = 14;
 /** Buses pull away more gently, and stand at a stop for this many seconds at least and at most. */
 const GENTLE = 1.25, HALT = [5, 11];
-export const PAINTS = 10;
 
 /** Anything a car can run into. */
 export interface Body { x: number; y: number; z: number; yaw: number; vx: number; vz: number; long: number; wide: number }
@@ -170,6 +161,10 @@ export class Vehicle implements Body {
 
 /** The difficulty of the game: how many cars drive around the player at most, in light, normal and heavy traffic. With 100, junctions of motorways jam. */
 export const TRAFFIC = [30, 70, 90], NORMAL_TRAFFIC = 1;
+/** In normal traffic, a kilometre of lane has room for this many of them: in small streets, and from the larger ones on, of this class. */
+const ROOM = { small: 18, large: 32, from: 3 };
+/** In streets where less than the first share of the usual traffic fits (Lanes.share), cars stay this far apart, divided by that share, and at most the last number. */
+const CALM = { below: 0.75, apart: 12, most: 200 };
 
 export class Traffic {
   readonly cars: Vehicle[] = [];
@@ -194,10 +189,14 @@ export class Traffic {
   /** Streets around the player with the sum of the cars that belong there: for all cars, and for buses. */
   private pools: { runs: number[]; sums: number[] }[] = [{ runs: [], sums: [] }, { runs: [], sums: [] }];
   private poolAt = { x: Infinity, z: 0, far: 0 };
+  /** How many cars the streets around the player have room for, in normal traffic. */
+  private space = Infinity;
   /** Seconds until a horn that is held counts as another call. */
   private called = 0;
+  /** Whose turn it is to leave a crowded narrow street. */
+  private turn = 0;
 
-  private get wanted() { return Math.round(this.most * this.busy); }
+  private get wanted() { const all = this.most * this.busy; return Math.round(Math.min(all, (this.space * all) / TRAFFIC[NORMAL_TRAFFIC])); }
 
   constructor(lanes: Lanes, surface: Surface, random: () => number) { this.lanes = lanes; this.surface = surface; this.random = random; }
 
@@ -210,9 +209,15 @@ export class Traffic {
       const c = cars[i], d = Math.hypot(c.x - player.x, c.z - player.z);
       if (i >= this.wanted ? !seen(c.x, c.y, c.z) : d > this.far + 50 || (c.stuck > 20 && d > 30 && !seen(c.x, c.y, c.z))) cars.splice(i, 1);
     }
+    this.around(player);
     for (let i = 0; i < 2 && cars.length < this.wanted; i++) this.add(player, seen);
     // a bus that has lost its way
     for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.kind === BUS && !c.path.corners.some((k) => lanes.roads.buses(k.run >> 1)) && !seen(c.x, c.y, c.z)) cars.splice(i, 1); }
+    // too many cars in narrow streets: some of them leave, one after another, where nobody sees it
+    for (let i = 0; i < 3 && cars.length; i++) {
+      const k = (this.turn = (this.turn + 1) % cars.length), c = cars[k], { run } = c.path.corners[c.path.index(c.at)];
+      if (Math.hypot(c.x - player.x, c.z - player.z) > 30 && this.crowded(c, run, c) && !seen(c.x, c.y, c.z)) cars.splice(k, 1);
+    }
     for (const c of cars) this.plan(c);
     this.rings(dt);
     this.listen(player, dt);
@@ -276,6 +281,14 @@ export class Traffic {
     if (c.cross > c.patience) { c.honk = 0.25 + 0.6 * this.random(); c.patience = c.cross * 1.25 + 3 + 5 * this.random(); }
   }
 
+  /** Whether a street is so narrow that there should not be another car near this place. */
+  private crowded(p: { x: number; z: number }, run: number, but?: Vehicle) {
+    const share = this.lanes.share(run);
+    if (share > CALM.below) return false;
+    const apart = Math.min(CALM.most, CALM.apart / share);
+    return this.cars.some((o) => o !== but && Math.hypot(o.x - p.x, o.z - p.z) < apart && this.lanes.share(o.path.corners[o.path.index(o.at)].run) <= CALM.below);
+  }
+
   /** Makes room for the player. */
   clear(x: number, z: number, reach: number) { for (let i = this.cars.length - 1; i >= 0; i--) if (Math.hypot(this.cars[i].x - x, this.cars[i].z - z) < reach) this.cars.splice(i, 1); }
 
@@ -283,23 +296,32 @@ export class Traffic {
   fill(player: Body) {
     this.cars.length = 0;
     this.far = NEAR; this.poolAt.x = Infinity;
+    this.around(player);
     for (let i = 0; i < this.wanted * 8 && this.cars.length < this.wanted; i++) this.add(player, (x, _, z) => Math.hypot(x - player.x, z - player.z) < 25);
   }
 
-  /** Puts one more car on a street around the player, if it finds a good place at once. */
-  private add(player: Body, seen: (x: number, y: number, z: number) => boolean) {
-    const { lanes, random } = this, x = player.x + player.vx * 4, z = player.z + player.vz * 4;
+  /** Finds the streets around the player, or rather around where the player will soon be. */
+  private around(player: Body) {
+    const { lanes } = this, x = player.x + player.vx * 4, z = player.z + player.vz * 4;
     if (Math.hypot(x - this.poolAt.x, z - this.poolAt.z) > 60 || this.poolAt.far !== this.far) {
       this.poolAt = { x, z, far: this.far };
       const [cars, buses] = this.pools;
       let sum = 0, few = 0;
+      this.space = 0;
       cars.runs = []; cars.sums = []; buses.runs = []; buses.sums = [];
       for (const e of lanes.roads.within(x - this.far, z - this.far, x + this.far, z + this.far)) for (const d of [e * 2, e * 2 + 1]) {
         if (!lanes.open[d]) continue;
-        cars.runs.push(d); cars.sums.push((sum += lanes.length(d) * lanes.busy(d) * lanes.lanes(d) ** 0.7));
-        if (!lanes.fast(d) && Path.busStreet(lanes, d) === 1) { buses.runs.push(d); buses.sums.push((few += lanes.length(d) * lanes.busy(d))); }
+        const size = lanes.length(d) * lanes.lanes(d) ** 0.7;
+        cars.runs.push(d); cars.sums.push((sum += size * lanes.busy(d)));
+        this.space += (size / 1000) * lanes.share(d) * (lanes.roads.kinds[e] >= ROOM.from ? ROOM.large : ROOM.small);
+        if (!lanes.fast(d) && lanes.suits(d) === 1) { buses.runs.push(d); buses.sums.push((few += lanes.length(d) * lanes.busy(d))); }
       }
     }
+  }
+
+  /** Puts one more car on one of these streets, if it finds a good place at once. */
+  private add(player: Body, seen: (x: number, y: number, z: number) => boolean) {
+    const { lanes, random } = this;
     const bus = this.pools[1].runs.length > 0 && this.cars.filter((c) => c.kind === BUS).length < Math.round(this.wanted / BUSES), { runs, sums } = this.pools[bus ? 1 : 0];
     if (!runs.length) return;
     const pick = random() * sums[sums.length - 1];
@@ -310,7 +332,7 @@ export class Traffic {
     const p = path.spot(at), d = Math.hypot(p.x - player.x, p.z - player.z);
     if (d < 30 || d > this.far || path.corners.some((c) => c.junction >= 0 && Math.abs(c.at - at) < 12)) return;
     if (this.cars.some((c) => Math.abs(c.y - p.y) < 4 && Math.hypot(c.x - p.x, c.z - p.z) < (bus || c.kind === BUS ? 24 : 16)) || (d < this.far - 30 && seen(p.x, p.y, p.z))) return;
-    if (this.trams.some((t) => t.parts.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 14))) return;
+    if (this.crowded(p, path.corners[path.index(at)].run) || this.trams.some((t) => t.parts.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 14))) return;
     let which = random() * KINDS.reduce((s, k) => s + k.often, 0), kind = 0;
     while ((which -= KINDS[kind].often) > 0) kind++;
     const c = new Vehicle(bus ? BUS : kind, Math.floor(random() * PAINTS), path, at, bus ? 0.8 + random() * 0.1 : 0.85 + random() * 0.35);

@@ -5,6 +5,7 @@ import { BANDS, type Sample, type SoundName } from './recipes.ts';
 import type { Make } from '../city/breakable.ts';
 import type { Time } from '../city/day.ts';
 import type { Bell, Surroundings } from './surroundings.ts';
+import { PICKUP } from '../traffic/kinds.ts';
 
 export type Struck = 'wall' | 'post' | 'car' | 'ground';
 /** Another car, as far as one can hear it. */
@@ -254,7 +255,7 @@ export class Sound {
     for (const v of this.voices) {
       const { car: c } = v, dx = c.x - ear.x, dz = c.z - ear.z, d = Math.hypot(dx, dz) || 1, close = 1 / (1 + (d / 6.5) ** 1.7) * clamp((HEARD - d) / 15);
       // higher while it comes, lower once it has passed
-      const away = ((c.vx - m.car.vx) * dx + (c.vz - m.car.vz) * dz) / d, shift = clamp(1 - (away * 1.3) / 343, 0.8, 1.2), diesel = c.kind > 1;
+      const away = ((c.vx - m.car.vx) * dx + (c.vz - m.car.vz) * dz) / d, shift = clamp(1 - (away * 1.3) / 343, 0.8, 1.2), diesel = c.kind >= PICKUP;
       v.engine.gain.turn(LOUD.others * close * (0.3 + 0.7 * clamp(c.speed / 12)), now, 0.06);
       v.engine.rate.turn((easyRpm(c.speed) / (diesel ? 1700 : 1900)) * (diesel ? 0.85 : 1) * (0.94 + (c.paint % 5) * 0.03) * shift, now, 0.09);
       v.roar.gain.turn(LOUD.roar * close * clamp(c.speed / 16) ** 1.3, now, 0.06); v.roar.rate.turn((0.8 + 0.4 * clamp(c.speed / 25)) * shift, now, 0.09);
@@ -262,7 +263,7 @@ export class Sound {
     }
     for (const c of m.others) if (c.honk > 0 || this.horns.has(c)) {
       const dx = c.x - ear.x, dz = c.z - ear.z, d = Math.hypot(dx, dz) || 1;
-      this.honk(c, c.honk > 0 && d < 120, c.kind > 1 ? 'hornLow' : c.paint % 2 ? 'hornHigh' : 'horn', 1 / (1 + (d / 14) ** 1.6), this.side(ear, dx, dz, d), now);
+      this.honk(c, c.honk > 0 && d < 120, c.kind >= PICKUP ? 'hornLow' : c.paint % 2 ? 'hornHigh' : 'horn', 1 / (1 + (d / 14) ** 1.6), this.side(ear, dx, dz, d), now);
     }
     // cars that are gone
     for (const [who, h] of this.horns) if (who !== m.car && !m.others.includes(who as Other)) this.hush(who, h);
@@ -369,7 +370,7 @@ export class Sound {
   private voice(car: Other, now: number): Voice {
     const { ctx } = this, air = ctx.createBiquadFilter(), pan = ctx.createStereoPanner(), start = now;
     air.type = 'lowpass'; air.connect(pan).connect(this.road);
-    const engine = this.loop(car.kind > 1 ? 'diesel' : 'petrol', air, start, this.random()), roar = this.loop('tyres', air, start, this.random());
+    const engine = this.loop(car.kind >= PICKUP ? 'diesel' : 'petrol', air, start, this.random()), roar = this.loop('tyres', air, start, this.random());
     return { car, engine, roar, air: new Knob(air.frequency, 3000), pan: new Knob(pan.pan, 0), stop: (t) => { for (const l of [engine, roar]) { l.out.gain.setTargetAtTime(0, t, 0.05); l.source.stop(t + 0.4); } } };
   }
 

@@ -6,7 +6,7 @@ import { ITEMS, SPECIALS, type Item, type ItemId, type SpecialId } from './items
 import { hear, MOST_STARS, NAME, starsIn, type Fame, type QuarterId } from './quarters.ts';
 import { order, PARTS, pleases, regular, type Friends, type RegularId } from './regulars.ts';
 import { goodsOf } from './shops.ts';
-import { Care, type Happening } from './special.ts';
+import { Care, RULE, type Happening, type Ride } from './special.ts';
 import type { Stop } from './streets.ts';
 
 /** Rules of a shift. Metres, seconds, euros. */
@@ -16,14 +16,14 @@ export const RULES = {
   radius: 8, slow: 1.2, hold: 0.8,
   /** And on the right floor of a car park, in metres. */
   floor: 2,
-  /** Straight-line distances. */
-  collect: [80, 330], deliver: [400, 1600],
+  /** Straight-line distances. The ways are about a third longer, because the GPS follows the one-way streets. */
+  collect: [75, 300], deliver: [370, 1440],
   /** With several packages: the first address from where they are collected, and the others from each other. */
-  first: [350, 1200], apart: [220, 750],
+  first: [310, 1040], apart: [220, 620],
   /** With a roof rack or a van there are more, each close to one of the others. */
-  extra: [75, 240],
+  extra: [75, 210],
   /** The way past all of them should take less than this for each package, and for each of the extra ones. */
-  tour: 75, tourExtra: 32,
+  tour: 72, tourExtra: 32,
   /** How many packages there are in each round of the first day, the second, and all later days. The last number goes on. */
   rounds: [[1, 2], [2], [2, 3]],
   /** Near the end of the shift there are fewer: each takes about this long, with the way to collect them. */
@@ -93,6 +93,8 @@ export interface World {
   regulars?: Stop[];
   shops?: Stop[];
   plan(from: Place, to: Place): Plan | null;
+  /** Whether a place is on a road, or hardly beside it. */
+  onRoad?(at: Place): boolean;
   random(): number;
 }
 
@@ -164,6 +166,9 @@ export class Shift {
   private recent: Stop[] = [];
   private rounds = 0;
   private car: Place;
+  /** The car is not on a road, and seconds until somebody looks again. */
+  private rough = false;
+  private looked = 0;
   /** The next round is worked out bit by bit on the way to the last address of this one: all at once, it would make the picture stop. */
   private next: { near: Stop; work: Generator<void, Job[]>; jobs: Job[] | null; wait: number } | null = null;
 
@@ -196,8 +201,8 @@ export class Shift {
     if (i >= 0) this.job = this.jobs[i];
   }
 
-  /** sideAcceleration: how hard the car turns, in m/s². */
-  update(dt: number, car: Place & { speed: number; sideAcceleration?: number }) {
+  /** sideAcceleration and forwardAcceleration: how hard the car turns, sets off and brakes, in m/s². */
+  update(dt: number, car: Place & Omit<Ride, 'rough'>) {
     if (this.phase === 'over') return;
     this.car = { x: car.x, z: car.z, y: car.y };
     const before = this.left;
@@ -206,11 +211,12 @@ export class Shift {
     if (before > 60 && this.left <= 60) this.events.push({ type: 'lastMinute' });
     if (this.phase === 'collect' && this.left <= 0) return this.end();
     if (this.phase === 'deliver') {
+      if ((this.looked -= dt) <= 0) { this.looked = 0.1; this.rough = this.jobs.some((j) => j.item.rule === 'shaken') && this.world.onRoad?.(car) === false; }
       for (const job of this.jobs) {
         const had = job.left;
         job.left -= dt;
         if (had >= 0 && job.left < 0) this.events.push({ type: 'late', job });
-        if (job.care) for (const news of job.care.step(dt, job, car)) this.events.push({ type: 'special', job, ...news });
+        if (job.care) this.tell(job, job.care.step(dt, job, { speed: car.speed, sideAcceleration: car.sideAcceleration, forwardAcceleration: car.forwardAcceleration, y: car.y, rough: this.rough }));
       }
       if (before > 0 && this.left <= 0) this.events.push({ type: 'overtime', packages: this.jobs.length });
       if (this.left <= 0 && this.jobs.every((j) => j.left < -RULES.overtime)) return this.end();
@@ -232,9 +238,14 @@ export class Shift {
     } else this.finish(there!, false);
   }
 
+  private tell(job: Job, news: Happening[]) { for (const n of news) this.events.push({ type: 'special', job, ...n }); }
+  /** A knock, or the horn. Somebody on board may not like it. */
+  startle() { if (this.phase === 'deliver') for (const job of this.jobs) if (job.care) this.tell(job, job.care.startle()); }
+
   /** The player has done something daring with packages on board. Returns what it adds to the tip. */
   dare({ kind, worth }: Move) {
     if (this.phase !== 'deliver') return 0;
+    if (worth > 0) for (const job of this.jobs) if (job.care) this.tell(job, job.care.thrill(job));
     const more = cents(Math.min(worth, RULES.daring - this.pot));
     if (more <= 0) return 0;
     this.pot = cents(this.pot + more);
@@ -251,7 +262,7 @@ export class Shift {
   /** Tell the shift about a crash: the change in speed in m/s. A long scrape counts as one knock, and everything in the car feels it. landed: it was a jump. */
   hit(speed: number, landed = false) {
     if (this.phase !== 'deliver') return;
-    if (speed > (landed ? RULES.landing : RULES.softest)) this.loseTip();
+    if (speed > (landed ? RULES.landing : RULES.softest)) { this.loseTip(); this.startle(); }
     if (this.knockTime <= 0) this.knock = RULES.softest;
     if (speed <= this.knock) return;
     const hard = (speed - this.knock) * RULES.damage * this.fittings.care, broken: Job[] = [];
@@ -272,6 +283,7 @@ export class Shift {
   broke(make: Make) {
     if (this.phase === 'over') return;
     this.loseTip();
+    this.startle();
     this.broken[make]++;
     const cost = RULES.bill[make], owner = ownerOf(make);
     if (cost) this.events.push({ type: 'broke', make, cost, first: OWNERS[owner].reduce((sum, m) => sum + (RULES.bill[m] ? this.broken[m] : 0), 0) === 1, owner });
@@ -340,8 +352,8 @@ export class Shift {
     // the shops send what they sell, and regular customers want something of their own
     const guest = shop ? null : yield* this.guest(start, size > 1 ? RULES.first : RULES.deliver, collect);
     const visits = guest ? this.friends[guest.regular!] ?? 0 : 0, ordered = guest && order(regular(guest.regular!), visits, this.world.random), special = collect && !shop ? this.nextSpecial(size, ordered) : null;
-    // something hot goes to its address before all others, so the time for those counts on that
-    const hot = special?.rule === 'hot' ? (guest ? 1 : 0) : null;
+    // something hot, or somebody in a hurry, goes straight to the address, so the time for all others counts on that
+    const first = special?.rule === 'hot' || special?.rule === 'late' ? (guest ? 1 : 0) : null;
     let best: { stops: Stop[]; tour: Tour } | null = null;
     // a few tries: the way past all of them should not be much too long
     const enough = RULES.tour * Math.max(1, size - extra) + RULES.tourExtra * Math.min(extra, size - 1);
@@ -351,7 +363,7 @@ export class Shift {
         const beside = stops[Math.floor(this.world.random() * stops.length)], range = stops.length < size - extra ? RULES.apart : RULES.extra;
         stops.push(yield* this.pick(beside, range, RULES.longest, (s) => [start, ...stops].every((o) => Math.hypot(o.x - s.x, o.z - s.z) > range[0]), true));
       }
-      const tour = yield* this.tour(start, stops, hot);
+      const tour = yield* this.tour(start, stops, first);
       if (tour && (!best || tour.seconds < best.tour.seconds)) best = { stops, tour };
       if (best && (size === 1 || best.tour.seconds < enough)) break;
     }
@@ -360,9 +372,9 @@ export class Shift {
     if (guest) this.met.add(guest.regular!);
     const jobs = stops.map((to, i): Job => {
       // in time for the quickest order, with something to spare for those who choose another
-      const item = items[i], who = to.regular && regular(to.regular), seconds = i === hot ? tour.arrive[i] : (tour.arrive[i] + tour.seconds) / 2;
+      const item = items[i], who = to.regular && regular(to.regular), seconds = i === first ? tour.arrive[i] : (tour.arrive[i] + tour.seconds) / 2;
       const limit = Math.round(((seconds * RULES.slack + RULES.setOff * (tour.order.indexOf(i) + 1)) * item.time * (who?.time ?? 1)) / 5) * 5;
-      return { number: 0, item, from, to, metres: tour.metres[i], limit, left: limit, condition: 1, stars: starsIn(this.fame, to.quarter), ...(who && { visits }), ...(item.rule && { care: new Care(item.rule, limit) }) };
+      return { number: 0, item, from, to, metres: tour.metres[i], limit, left: limit, condition: item.rule === 'late' ? RULE.late.begins : 1, stars: starsIn(this.fame, to.quarter), ...(who && { visits }), ...(item.rule && { care: new Care(item.rule, limit) }) };
     });
     const away = (j: Job) => Math.hypot(j.to.x - start.x, j.to.z - start.z);
     jobs.sort((a, b) => away(a) - away(b)).forEach((j, i) => { j.number = i + 1; });

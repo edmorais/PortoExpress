@@ -17,6 +17,7 @@ import { fogAt, inWeather, WET } from './city/weather.ts';
 import { kindOf, readKind, type DayKind } from './game/days.ts';
 import type { Make } from './city/breakable.ts';
 import { Debris } from './city/debris.ts';
+import { Wake } from './car/wake.ts';
 import { Lamps } from './city/lamps.ts';
 import { FULL_REACH, LOW_REACH, setTreeReach, treesSeenFrom } from './city/trees.ts';
 import { Limit } from './city/limit.ts';
@@ -58,12 +59,13 @@ import { Roadworks } from './city/roadworks.ts';
 import { worksKit } from './city/worksKit.ts';
 import { Birds } from './birds/flocks.ts';
 import { Plumage } from './birds/plumage.ts';
-import { Cars, HIDDEN, PANTOGRAPH, POLE, ROOFS } from './traffic/cars.ts';
+import { Cars, HIDDEN, ROOFS } from './traffic/cars.ts';
+import { MIDDLE, PANTOGRAPH, POLE } from './traffic/kinds.ts';
 import { InTheWay } from './traffic/inTheWay.ts';
 import { Lanes } from './traffic/lanes.ts';
 import { Parked } from './traffic/parked.ts';
 import { knock, NORMAL_TRAFFIC, TRAFFIC, Traffic } from './traffic/traffic.ts';
-import { MIDDLE, Trams } from './traffic/trams.ts';
+import { Trams } from './traffic/trams.ts';
 import { Funicular } from './city/funicular.ts';
 import { HangingTiles } from './city/hangingTiles.ts';
 import { circleOf, HUNT, reached, readFound, spots, TILES, writeFound, type TileId } from './game/tiles.ts';
@@ -91,7 +93,7 @@ const STEP = 1 / 120;
 const VIEW_DISTANCE = LEVELS[0].view;
 /** The few notes that go with what happens in a shift. */
 const SIGNALS: Partial<Record<ShiftEvent['type'], SoundName>> = { collected: 'collected', delivered: 'delivered', ruined: 'ruined', late: 'late', lastMinute: 'hurry', overtime: 'hurry', tipLost: 'tipLost' };
-const HAPPENS: Record<Happening['what'], SoundName | null> = { cooling: 'tipLost', waking: 'cluck', awake: 'rooster', leaned: 'squelch', woken: null };
+const HAPPENS: Record<Happening['what'], SoundName | null> = { cooling: 'tipLost', waking: 'cluck', awake: 'rooster', leaned: 'squelch', woken: null, bored: 'hmph', sulked: null, thrilled: 'cheer', shaken: 'slosh', swung: 'chime', stung: 'buzz', calm: null };
 
 /** On itch.io many games share one address, so what is kept has names of its own. While the game is being made, what was saved under the short names before still counts. */
 const OURS = 'porto-delivery-ace.';
@@ -211,7 +213,7 @@ async function start() {
   traffic.trams = trams.near;
   const funicular = manifest.funicular && new Funicular(manifest.funicular);
   /** The player's car, as the other drivers see it. */
-  const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false };
+  const me = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, long: 1.95, wide: 0.8, turn: 0, horn: false, bees: false };
   const daring = new Daring();
   /** Everything on the road that moves by itself, and what it belongs to. */
   function* moving() { for (const c of traffic.cars) yield [c, c] as const; for (const t of trams.near) for (const p of t.parts) if (!p.hidden) yield [p, t] as const; }
@@ -242,7 +244,7 @@ async function start() {
   }
   /** Rain, fog, or roadworks today. */
   let kind: DayKind = 'fair';
-  const rain = new Rain(scene);
+  const rain = new Rain(scene), wake = new Wake(scene, surfaces);
   /** The hour and the height that the light is made for. */
   let lightHour = -1, lightHeight = 0, shadowHour = -1;
   /** Changes the hour, and with it the light, the lamps, the sounds, and how many people and cars are out. */
@@ -384,7 +386,7 @@ async function start() {
       figures.setLowDetail(low);
       plumage.setLowDetail(low);
       lamps.setLowDetail(low);
-      rain.setLowDetail(low);
+      rain.setLowDetail(low); wake.setLowDetail(low);
       signs.setLowDetail(low);
       furniture.setLowDetail(low); site.setLowDetail(low);
       city.simpleTrees = low;
@@ -462,7 +464,7 @@ async function start() {
 
   // ---------------------------------------------------------------- the shift
   const random = params.has('seed') ? seeded(Number(params.get('seed'))) : Math.random;
-  const world: World = { stops: streets.stops, landmarks: streets.landmarks, regulars: streets.regulars, shops: streets.shops, plan: (a, b) => roads.plan(a, b), random };
+  const world: World = { stops: streets.stops, landmarks: streets.landmarks, regulars: streets.regulars, shops: streets.shops, plan: (a, b) => roads.plan(a, b), onRoad: (p) => roads.onRoad(p.x, p.z, 0.8), random };
 
   const gps = new Gps((a, b) => roads.plan(a, b));
   const talking = new Talking(() => speaker.jingle('talk'));
@@ -714,7 +716,7 @@ async function start() {
     const ease = 1 - Math.exp(-2.5 * dt);
     mouse.slowX += (mouse.x - mouse.slowX) * ease; mouse.slowY += (mouse.y - mouse.slowY) * ease;
     if (dt) {
-      Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: 0, vz: 0, turn: 0, horn: false });
+      Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: 0, vz: 0, turn: 0, horn: false, bees: false });
       moveTrams(dt);
       traffic.step(dt, me, seen);
       if (built()) people.step(dt, me, traffic.cars, parked.cars, seen);
@@ -867,7 +869,7 @@ async function start() {
     model.root.position.set(x, y, z);
     model.root.rotation.y = yaw;
     model.root.visible = rig.view !== 'bonnet';
-    model.update(dt, { speed: car.speed, slope: car.bodySlope, bank: car.bodyBank, lift: car.lift, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3, shine: tunnelLamps.shine(x, z, y), special: onRoof && { condition: onRoof.condition, awake: !!onRoof.care?.awake } });
+    model.update(dt, { speed: car.speed, slope: car.bodySlope, bank: car.bodyBank, lift: car.lift, steer: car.steer, forward: car.forwardAcceleration, side: car.sideAcceleration, braking: input.controls.brake > 0 && car.speed > 0.3, shine: tunnelLamps.shine(x, z, y), special: onRoof && { condition: onRoof.condition, awake: !!onRoof.care?.awake, hurt: !!onRoof.care?.hurt, speed: car.speed, forward: car.forwardAcceleration, hour } });
     if (run) {
       const t = run.phase === 'count' ? 0 : run.clock - STEP * (1 - mix), old = trails[run.course.id], pose = old && t < old.length + 0.5 ? old.pose(t) : null;
       ghost.show(pose, pose ? Math.hypot(pose.x - x, pose.z - z) : 0);
@@ -879,9 +881,10 @@ async function start() {
   /** Draws everything around the player's car, seen from where the camera is. watched: nothing may stand between the camera and the car. */
   function paintCity(x: number, y: number, z: number, yaw: number, dt: number, watched = false) {
     sky.position.copy(camera.position);
-    treesSeenFrom(camera.position);
+    const middle = watched ? { x, y: y + car.vehicle.roof * 0.6, z } : null;
+    treesSeenFrom(camera.position, middle);
     others.begin(camera);
-    inTheWay.look(camera.position, watched ? { x, y: y + car.vehicle.roof * 0.6, z } : null);
+    inTheWay.look(camera.position, middle);
     for (const c of traffic.cars) others.add(c, inTheWay.hides(c) ? HIDDEN : c.braking ? 2 : 1, camera);
     for (const c of parked.cars) others.add(c, inTheWay.hides(c) ? HIDDEN : 0, camera);
     for (const t of trams.all) for (const p of t.parts) {
@@ -896,6 +899,7 @@ async function start() {
     figures.draw(people.all, camera, x, z, people.range);
     plumage.draw(birds, camera, x, z);
     debris.draw(dt, wrecks, camera);
+    wake.draw(dt, { x, y, z, yaw, vx: car.vx, vz: car.vz, jumping: car.jumping, sliding: car.sliding, id: car.vehicle.id }, kind === 'rain' ? 1 - ambience.now.tunnel : 0);
     furniture.draw(x, z, wrecks); site.draw(x, z, wrecks);
     hunt.draw(dt, x, z, found, !run && behind === 'road');
     light.moment.value = (light.moment.value + dt) % 3600;
@@ -1014,7 +1018,8 @@ async function start() {
       }
       car.suspend(dt, surfaces);
       moveTrams(dt);
-      traffic.step(dt, Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz, turn: car.yawRate, horn: input.horn }), seen);
+      if (input.horn) shift?.startle();
+      traffic.step(dt, Object.assign(me, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, vx: car.vx, vz: car.vz, turn: car.yawRate, horn: input.horn, bees: onRoof?.item.rule === 'bees' && !!onRoof.care?.awake }), seen);
       daring.pass(me, moving());
       if (built()) { welcome(dt); people.step(dt, me, traffic.cars, parked.cars, seen); }
       birds.step(dt, me, traffic.cars, people.all, seen);

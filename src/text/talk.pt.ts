@@ -80,6 +80,22 @@ export const pt: Talk = {
         on: ['Um piano! É para isso que servem as furgonetas. Não batas em nada: eu fico a saber, e a rua inteira também.', 'Outro piano. O cliente mora no quarto andar, claro. No rés do chão nunca ninguém toca.', 'Este piano é mais velho do que eu, por isso trata-o com respeito. Os toques pequenos também contam.'],
         good: 'Perfeitamente afinado! Tocaram-me uma música ao telefone. O gato saiu da sala.', bad: 'Agora esse piano só sabe músicas tristes. E sabe-as mal.',
       },
+      guest: {
+        on: ['Isso não é uma encomenda, é uma convidada atrasada! Anda depressa, passa rente aos outros, dá uns saltos. Ela gosta. Hoje, eu também.', 'Outro casamento, outra convidada atrasada. Se abrandas, ela amua. Se voas, ela canta.', 'Diz que está pronta há uma hora. O chapéu já estava pronto antes dela. Prego a fundo!'],
+        good: 'Chegou antes da noiva! Quer que sejas tu a conduzir no casamento dela.', bad: 'Chegou à hora do bolo e contou a toda a gente porquê. Ao menos havia bolo.',
+      },
+      oldPort: {
+        on: ['Esse barril de Porto é mais velho do que nós três, a contar com o gato. Não saias da estrada nem dês saltos, que ele não pode ser sacudido.', 'Outra vez Porto velho. Dorme há quarenta anos, não o acordes agora. Pela estrada, nada de relvados.', 'Sacudido, isto é sopa. Sossegado, é uma fortuna. Cuidado no cimo das ladeiras.'],
+        good: 'Nem uma bolha! Abriram-no e choraram um bocadinho.', bad: 'Dizem que está turvo, e não falam do tempo. Quarenta anos de sossego, e depois apareceste tu.',
+      },
+      clock: {
+        on: ['Um relógio de pé, e está sempre certo. Arranca com calma e trava cedo, senão em vez de dar horas põe-se a contar histórias.', 'Outro relógio de pé. Trava como se o meu café fosse em cima do tablier.', 'Este relógio só se enganou uma vez na vida, e quem o levava ainda hoje pede desculpa. Nada de arranques.'],
+        good: 'Certo ao segundo! Já acertei o meu por ele. O gato acertou o jantar.', bad: 'O relógio deu treze badaladas. Perguntaram-me o que fazer com a hora a mais.',
+      },
+      beehive: {
+        on: ['Uma colmeia! Se houver sossego, elas sossegam. Não buzines nem batas em nada, senão foge a rua inteira.', 'As abelhas mudam de casa outra vez. Tira a mão da buzina. Elas acham que é um desafio.', 'Trinta mil abelhas, e todas com mau feitio. Uma pancada, e ficas com o passeio só para ti.'],
+        good: 'Nem uma picada! Mandaram-nos um frasco de mel. O gato ficou lá colado.', bad: 'Tenho aqui a lista de quem foi picado. Está por ordem alfabética e tem duas páginas.',
+      },
     },
     noVan: 'Alguém quer mudar um piano de casa. Eu disse que sim. Depois olhei para o teu carro e disse que não. Pianos, só de furgoneta.',
     regulars: 'É cliente da casa. Trata bem quem é da casa: a gorjeta vai subindo, e contam-te coisas que a mim nunca contam.',

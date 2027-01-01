@@ -6,7 +6,7 @@ import { IDS, VEHICLES } from '../src/car/vehicles.ts';
 import { ITEMS, SPECIALS, type SpecialId } from '../src/game/items.ts';
 import { afterShift, NOTHING, readProgress, writeProgress } from '../src/game/progress.ts';
 import { RULES, Shift, seeded, type Job, type World } from '../src/game/shift.ts';
-import { Care, RULE, type Happening } from '../src/game/special.ts';
+import { Care, RULE, type Happening, type Ride } from '../src/game/special.ts';
 import type { Stop } from '../src/game/streets.ts';
 import { setLanguage, talk, text } from '../src/text/index.ts';
 import { comments, goodMorning } from '../src/ui/talk.ts';
@@ -67,27 +67,27 @@ test('pianos need a van', () => {
     assert.ok(!rounds(seed, 3 + seed, { care: 1, room: 1, space: VEHICLES.estate.space }).out.flatMap(specials).includes('piano'), 'nor does it fit in the estate');
     pianos += Number(rounds(seed, 3 + seed, VAN).out.flatMap(specials).includes('piano'));
   }
-  assert.ok(pianos > 8, `${pianos} days with a piano`);
+  assert.ok(pianos > 4, `${pianos} days with a piano`); // three of the eight kinds on each day
   assert.deepEqual(IDS.filter((id) => new Shift(world(1), { x: 0, z: 0 }, 1, { care: 1, room: 0, space: VEHICLES[id].space }).takes('piano')), ['van', 'bigVan']);
 });
 
 test('new ones come first, one after another, and later all of them take turns', () => {
   let p = NOTHING;
   const seen: string[] = [];
-  for (let day = 2; day < 6 && p.specials.length < 3; day++) {
+  for (let day = 2; day < 12 && p.specials.length < 7; day++) {
     const { s, out } = rounds(day, day, HATCH, p.specials, 1);
     seen.push(...out.flatMap(specials));
     p = afterShift(p, Object.assign(s, { left: 0 }));
   }
-  assert.deepEqual(seen, ['francesinha', 'weddingCake', 'rooster']);
-  assert.deepEqual(p.specials, ['francesinha', 'weddingCake', 'rooster']);
+  assert.deepEqual(seen, ['francesinha', 'weddingCake', 'rooster', 'guest', 'oldPort', 'clock', 'beehive']);
+  assert.deepEqual(p.specials, seen);
   assert.deepEqual(rounds(3, 9, VAN, p.specials, 1).out.flatMap(specials), ['piano'], 'whoever buys a van gets one at once');
   assert.deepEqual(readProgress(writeProgress(p)), p);
   assert.deepEqual(readProgress('{"version":2,"days":3,"specials":["rooster","dragon",7]}').specials, ['rooster']);
   assert.deepEqual(readProgress('{"version":2,"days":3}').specials, [], 'from before there were any');
   const often: Record<string, number> = {};
   for (let day = 6; day < 66; day++) for (const id of rounds(day, day).out.slice(0, 1).flatMap(specials)) often[id] = (often[id] ?? 0) + 1;
-  for (const id of ['francesinha', 'weddingCake', 'rooster']) assert.ok(often[id] >= 12, JSON.stringify(often));
+  for (const id of seen) assert.ok(often[id] >= 4, JSON.stringify(often));
 });
 
 test('the arrow points to the special one first', () => {
@@ -100,7 +100,7 @@ test('the arrow points to the special one first', () => {
 });
 
 /** Drives a special package around. how: speed and sideways acceleration at every moment. */
-function ride(id: SpecialId, seconds: number, how: (t: number) => { speed: number; sideAcceleration?: number }, limit = 200, job = { condition: 1 }) {
+function ride(id: SpecialId, seconds: number, how: (t: number) => Ride, limit = 200, job = { condition: 1 }) {
   const care = new Care(SPECIALS.find((s) => s.id === id)!.rule, limit), news: (Happening & { at: number })[] = [];
   for (let i = 0; i < seconds * 120; i++) for (const n of care.step(1 / 120, job, how(i / 120))) news.push({ ...n, at: i / 120 });
   return { job, news, what: news.map((n) => n.what), care };
@@ -166,6 +166,87 @@ test('the rooster sleeps while the car moves, and forgives short stops', () => {
   assert.equal(jam.care.awake, false);
   assert.equal(ride('rooster', 5 + asleep.grace, () => ({ speed: 0 })).care.awake, true);
   assert.equal(ride('rooster', 300, () => ({ speed: 0 })).job.condition, RULE.least);
+});
+
+test('the wedding guest wants to go fast, and loves daring driving', () => {
+  const { late } = RULE, job = (condition: number) => ({ condition });
+  const city = ride('guest', 100, (t) => ({ speed: t % 20 < 2.5 ? 0 : 9 }), 200, job(late.begins));
+  assert.equal(city.job.condition, late.begins, 'short stops are nothing, and normal driving is neither good nor bad'); assert.deepEqual(city.what, []);
+  const jam = ride('guest', 40, (t) => ({ speed: t > 10 && t < 20 ? 3 : 10 }), 200, job(late.begins));
+  assert.deepEqual(jam.what, ['bored', 'sulked']);
+  near(jam.news[0].at, 10 + late.grace, 0.05); near(late.begins - jam.job.condition, (10 - late.grace) * late.costs, 0.003);
+  near(ride('guest', 60, () => ({ speed: 15 }), 200, job(late.begins)).job.condition, late.begins + 60 * late.wins);
+  assert.equal(ride('guest', 900, () => ({ speed: 15 }), 200, job(late.begins)).job.condition, 1);
+  assert.equal(ride('guest', 900, () => ({ speed: 0 }), 200, job(late.begins)).job.condition, RULE.least);
+  // in a shift: everything daring counts, also when there is no more tip for it
+  const { s, out } = rounds(3, 3, HATCH, ['francesinha', 'weddingCake', 'rooster'], 1), her = out[0].find((j) => j.item.id === 'guest')!;
+  assert.equal(her.condition, late.begins);
+  s.events.length = 0;
+  for (let i = 0; i < 9; i++) s.dare({ kind: 'jump', size: 9, worth: 2 });
+  s.dare({ kind: 'slide', size: 9, worth: 0 });
+  near(s.events.reduce((sum, e) => sum + (e.type === 'special' && e.what === 'thrilled' ? e.loss : 0), 0), 1 - late.begins);
+  assert.equal(her.condition, 1); assert.equal(s.pot, RULES.daring);
+  // and she goes straight to the wedding
+  assert.ok(her.limit >= ((her.metres / 8) * RULES.slack + 10) * 0.9 - 3 && her.limit <= ((her.metres / 8) * RULES.slack + 20) * 0.9 + 3, `${her.limit} s for ${her.metres} m`);
+});
+
+test('old port does not like to leave the road, nor to jump, but hills are nothing to it', () => {
+  const { shaken } = RULE, road = ride('oldPort', 60, (t) => ({ speed: 14, y: 60 + 12 * Math.cos(t / 5) }));
+  assert.equal(road.job.condition, 1); assert.deepEqual(road.what, []);
+  const lawn = ride('oldPort', 10, (t) => ({ speed: 14, y: 3, rough: t > 2 && t < 5 }));
+  assert.deepEqual(lawn.what, ['shaken']); near(1 - lawn.job.condition, 3 * shaken.rough, 0.002);
+  assert.equal(ride('oldPort', 10, () => ({ speed: 3.5, y: 3, rough: true })).job.condition, 1, 'slowly it is all right, or nobody could park');
+  // over the top of a hill, 0.8 s through the air
+  const jump = ride('oldPort', 6, (t) => ({ speed: 16, y: t > 2 && t < 2.8 ? 50 + 3.9 * (t - 2) - 4.9 * (t - 2) ** 2 : 50 }));
+  assert.deepEqual(jump.what, ['shaken']); assert.ok(jump.job.condition > 0.7 && jump.job.condition < 0.95, `${jump.job.condition}`);
+  assert.equal(ride('oldPort', 5, (t) => ({ speed: 0, y: t < 2 ? 80 : 3 })).job.condition, 1, 'back to the road from somewhere else');
+  assert.equal(ride('oldPort', 600, () => ({ speed: 20, y: 3, rough: true })).job.condition, RULE.least);
+  // the shift asks whether the car is on a road
+  const { s, out } = rounds(3, 3, HATCH, ['francesinha', 'weddingCake', 'rooster', 'guest'], 1), barrel = out[0].find((j) => j.item.id === 'oldPort')!;
+  (s as unknown as { world: World }).world.onRoad = ({ x }) => x < 9000;
+  run(s, 2, { x: 8000, z: 9999, speed: 15 }); assert.equal(barrel.condition, 1);
+  run(s, 2, { x: 9999, z: 9999, speed: 15 }); near(1 - barrel.condition, 2 * shaken.rough, 0.01);
+});
+
+test('a grandfather clock wants a gentle start and gentle brakes', () => {
+  const calm = ride('clock', 30, (t) => ({ speed: 9, forwardAcceleration: t % 6 < 2 ? 3.6 : t % 6 < 4 ? -4.8 : 0 }));
+  assert.equal(calm.job.condition, 1); assert.deepEqual(calm.what, []);
+  // on and off with the pedal, as one does with the keys
+  const taps = ride('clock', 30, (t) => ({ speed: 9, forwardAcceleration: t % 0.4 < 0.2 ? 7 : -2 }));
+  near(taps.job.condition, 1, 0.001);
+  const hard = ride('clock', 12, (t) => ({ speed: 9, forwardAcceleration: t > 1 && t < 2.5 ? 7.5 : t > 6 && t < 7 ? -12 : 0 }));
+  assert.deepEqual(hard.what, ['swung', 'swung']);
+  assert.ok(hard.news[0].loss > 0.02 && hard.news[0].loss < 0.06, `a start costs ${hard.news[0].loss}`); assert.ok(hard.news[1].loss > 0.06 && hard.news[1].loss < 0.12, `brakes cost ${hard.news[1].loss}`);
+  assert.equal(ride('clock', 600, () => ({ speed: 9, forwardAcceleration: -60 })).job.condition, RULE.least);
+  // the real ones, with the clock on board
+  for (const id of IDS) {
+    const car = new Car(), care = new Care('steady', 200), job = { condition: 1 }, v = VEHICLES[id];
+    car.vehicle = v; Object.assign(car.tune, { power: v.power, topSpeed: v.topSpeed, grip: v.grip, braking: v.braking }); car.load = Math.min(1, 0.6 / v.space);
+    const go = (throttle: number, brake: number, until: () => boolean) => {
+      const was = job.condition;
+      for (let i = 0; i < 2400 && !until(); i++) { car.step(1 / 120, { throttle, brake, steer: 0, handbrake: false }, { near() {} } as never); care.step(1 / 120, job, car); }
+      for (let i = 0; i < 120; i++) care.step(1 / 120, job, { speed: 0 });
+      return was - job.condition;
+    };
+    const fast = () => car.speed > 12.5, still = () => car.speed < 0.3, lost = [go(1, 0, fast), go(0, 1, still), go(0.5, 0, fast), go(0, 0.35, still)];
+    assert.ok(lost[0] > 0.008 && lost[0] < 0.07 && lost[1] > 0.04 && lost[1] < 0.12, `${id}: full power costs ${lost[0].toFixed(3)}, full brakes ${lost[1].toFixed(3)}`);
+    assert.deepEqual(lost.slice(2), [0, 0], `${id}: half as much is fine`);
+  }
+});
+
+test('bees come out after the horn or a knock, and calm down again', () => {
+  const { bees } = RULE, { s, out } = rounds(3, 3, HATCH, ['francesinha', 'weddingCake', 'rooster', 'guest', 'oldPort', 'clock'], 1), hive = out[0].find((j) => j.item.id === 'beehive')!;
+  const what = () => s.events.splice(0).flatMap((e) => (e.type === 'special' ? [e.what] : [])), away = { x: 9999, z: 9999, speed: 9 };
+  what(); run(s, 5, away);
+  assert.equal(hive.condition, 1); assert.deepEqual(what(), []);
+  for (let i = 0; i < 20; i++) { s.startle(); run(s, 0.05, away); } // the horn, for a second
+  assert.equal(hive.care!.awake, true);
+  run(s, bees.out + 1, away);
+  assert.equal(hive.care!.awake, false); assert.deepEqual(what(), ['stung', 'calm']); near(1 - hive.condition, (bees.out + 1) * bees.costs, 0.01);
+  s.hit(2); assert.equal(hive.care!.awake, false, 'a touch is no knock');
+  s.hit(6); assert.equal(hive.care!.awake, true); run(s, bees.out + 1, away);
+  s.broke('sign'); assert.equal(hive.care!.awake, true);
+  for (const id of ALL) if (id !== 'beehive') assert.deepEqual(new Care(SPECIALS.find((i) => i.id === id)!.rule, 99).startle(), [], `${id} does not mind the horn`);
 });
 
 test('the rules never ruin anything, but a crash does', () => {

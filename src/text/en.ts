@@ -97,13 +97,23 @@ export const en = {
   happens: {
     cooling: () => 'The francesinha is getting cold!', waking: () => 'Don’t stop! The rooster is waking up', awake: () => 'The rooster is awake! Drive on!',
     leaned: (percent: string) => `The cake is leaning: −${percent}`, woken: (percent: string) => `He is asleep again: −${percent}`,
+    bored: () => 'Faster! She is losing patience', sulked: (percent: string) => `She didn’t like that: −${percent}`, thrilled: (percent: string) => `She loved that! +${percent}`,
+    shaken: (percent: string) => `The port is shaken up: −${percent}`, swung: (percent: string) => `The clock is losing time: −${percent}`,
+    stung: () => 'The bees are out! Run, everybody!', calm: (percent: string) => `The bees are calm again: −${percent}`,
   } satisfies Record<Happening['what'], (percent: string) => string> as Record<Happening['what'], (percent: string) => string>,
-  rules: { francesinha: 'It cools down: take it first', weddingCake: 'Take the corners slowly', rooster: 'Don’t stop, or he wakes up', piano: 'Heavy, and every knock puts it out of tune' } satisfies Record<SpecialId, string> as Record<SpecialId, string>,
-  states: { francesinha: 'Heat', weddingCake: 'Cake', rooster: 'Sleep', piano: 'Tuning' } satisfies Record<SpecialId, string> as Record<SpecialId, string>,
+  rules: {
+    francesinha: 'It cools down: take it first', weddingCake: 'Take the corners slowly', rooster: 'Don’t stop, or he wakes up', piano: 'Heavy, and every knock puts it out of tune',
+    guest: 'Be fast and daring: she hates to wait', oldPort: 'Stay on the road, with no jumps', clock: 'Set off and brake gently', beehive: 'No horn and no knocks',
+  } satisfies Record<SpecialId, string> as Record<SpecialId, string>,
+  states: { francesinha: 'Heat', weddingCake: 'Cake', rooster: 'Sleep', piano: 'Tuning', guest: 'Mood', oldPort: 'Port', clock: 'Clock', beehive: 'Bees' } satisfies Record<SpecialId, string> as Record<SpecialId, string>,
   arrived: {
     francesinha: (money: string) => `Delivered, but cold. +${money}`, weddingCake: (money: string) => `Delivered, but crooked. +${money}`,
     rooster: (money: string) => `Delivered, wide awake. +${money}`, piano: (money: string) => `Delivered, but out of tune. +${money}`,
+    guest: (money: string) => `She got there, in a bad mood. +${money}`, oldPort: (money: string) => `Delivered, but shaken. +${money}`,
+    clock: (money: string) => `Delivered, but running late. +${money}`, beehive: (money: string) => `Delivered, and buzzing. +${money}`,
   } satisfies Record<SpecialId, (money: string) => string> as Record<SpecialId, (money: string) => string>,
+  // what does not break, but goes
+  gone: { guest: 'She got out and walked. No pay for that trip.', beehive: 'The bees have moved out. No pay for that one.' } as Partial<Record<SpecialId, string>>,
   stopHere: 'Stop inside the ring',
   splash: 'Splash! Back to the road',
   edge: 'That is the edge of the map',
@@ -148,7 +158,7 @@ export const en = {
   runs: 'Timed runs', runsHow: 'From one place to another against the clock, by any way you like. The weather is fair and the traffic light every time. Your best try drives along as a ghost.',
   youDrive: (car: string) => `You drive: ${car}`,
   courses: {
-    roof: 'Up to the roof', old: 'The old streets', late: 'Late for class', bridges: 'Two bridges', train: 'Catch the train', sea: 'Along the sea', ring: 'The ring road', across: 'Right across town',
+    roof: 'Up to the roof', oldCity: 'The old streets', late: 'Late for class', bridges: 'Two bridges', train: 'Catch the train', sea: 'Along the sea', ring: 'The ring road', across: 'Right across town',
   } satisfies Record<RunId, string> as Record<RunId, string>,
   gates: { ...landmarks, arrabida: 'Arrábida bridge', luis: 'Luís I bridge, below', infante: 'Infante bridge', freixo: 'Freixo bridge' } satisfies Record<LandmarkId | BridgeId, string> as Record<LandmarkId | BridgeId, string>,
   medals: { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' } satisfies Record<Medal, string> as Record<Medal, string>,
@@ -224,7 +234,7 @@ export const en = {
   items: {
     books: 'Books', cake: 'Birthday cake', flowers: 'Flowers', medicine: 'Medicine', tiles: 'Hand-painted tiles', crockery: 'Crockery', guitar: 'Portuguese guitar',
     computer: 'Computer', bread: 'Fresh bread', painting: 'Painting', washer: 'Washing machine', papers: 'Urgent papers', fish: 'Fresh fish',
-    francesinha: 'Francesinha', weddingCake: 'Wedding cake', rooster: 'Sleeping rooster', piano: 'Piano', port: 'Port wine', tins: 'Tinned sardines',
+    francesinha: 'Francesinha', weddingCake: 'Wedding cake', rooster: 'Sleeping rooster', piano: 'Piano', guest: 'Late wedding guest', oldPort: 'Barrel of old port', clock: 'Grandfather clock', beehive: 'Beehive', port: 'Port wine', tins: 'Tinned sardines',
   } satisfies Record<ItemId, string> as Record<ItemId, string>,
   places: {
     aliados: 'Aliados', ribeira: 'Ribeira', boavista: 'Boavista', foz: 'Foz do Douro', matosinhos: 'Matosinhos', campanha: 'Campanhã', antas: 'Antas', gaia: 'Gaia',

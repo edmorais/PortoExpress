@@ -42,7 +42,7 @@ test('days start in different places, and regular customers live near all of the
     assert.ok(near.length, d.id);
     for (const [day, seed] of [[1, 1], [2, 2], [3, 3], [9, 4]]) {
       const s = new Shift(world(seed), d, day);
-      assert.ok(s.jobs.length >= Math.min(day, 2) && s.jobs.every((j) => j.metres > 300 && j.metres < RULES.longest * 1.7 && j.limit > 30), `${d.id}: packages for day ${day}`);
+      assert.ok(s.jobs.length >= Math.min(day, 2) && s.jobs.every((j) => j.metres >= RULES.apart[0] && j.metres < RULES.longest * 1.7 && j.limit > 30), `${d.id}: packages for day ${day}`);
     }
   }
 });

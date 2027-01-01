@@ -10,7 +10,7 @@ export type BridgeId = keyof typeof BRIDGES;
 export type GateId = LandmarkId | BridgeId;
 export const MEDALS = ['gold', 'silver', 'bronze'] as const;
 export type Medal = (typeof MEDALS)[number];
-export type RunId = 'roof' | 'old' | 'late' | 'bridges' | 'train' | 'sea' | 'ring' | 'across';
+export type RunId = 'roof' | 'oldCity' | 'late' | 'bridges' | 'train' | 'sea' | 'ring' | 'across';
 /** gates: the start, the places to pass on the way, in this order, and the finish. hour: always the same light. times: seconds for gold, silver and bronze. */
 export interface Course { id: RunId; gates: GateId[]; hour: number; times: [number, number, number] }
 
@@ -20,12 +20,12 @@ export interface Course { id: RunId; gates: GateId[]; hour: number; times: [numb
  * On the ring road that is 130 and 80 km/h. See tests/runsDrive.test.ts.
  */
 export const COURSES: Course[] = [
-  { id: 'roof', gates: ['batalha', 'silo'], hour: 10.5, times: [115, 130, 160] },
-  { id: 'old', gates: ['bolsa', 'se', 'clerigos', 'camara'], hour: 21, times: [150, 175, 220] },
-  { id: 'late', gates: ['saoBento', 'feup'], hour: 8, times: [225, 270, 360] },
+  { id: 'roof', gates: ['batalha', 'silo'], hour: 10.5, times: [130, 145, 175] },
+  { id: 'oldCity', gates: ['se', 'bolsa', 'clerigos', 'camara'], hour: 21, times: [165, 190, 240] },
+  { id: 'late', gates: ['saoBento', 'feup'], hour: 8, times: [245, 290, 380] },
   { id: 'bridges', gates: ['beiraRio', 'luis', 'infante', 'pilar'], hour: 16.5, times: [240, 285, 370] },
   { id: 'train', gates: ['casaMusica', 'campanhaStation'], hour: 17.5, times: [280, 335, 440] },
-  { id: 'sea', gates: ['matosinhosMarket', 'queijo', 'fozChurch'], hour: 19, times: [310, 365, 480] },
+  { id: 'sea', gates: ['matosinhosMarket', 'queijo', 'fozChurch'], hour: 19, times: [335, 395, 520] },
   { id: 'ring', gates: ['arrabida', 'freixo'], hour: 13, times: [330, 400, 540] },
   { id: 'across', gates: ['fozChurch', 'campanhaStation'], hour: 12, times: [390, 475, 650] },
 ];

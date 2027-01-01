@@ -1,15 +1,17 @@
 /**
  * Special packages travel on the roof, where the player can see how they are: the cake leans over in the corners, the
  * francesinha steams while it is hot, and the rooster lifts its head when it wakes up. Larger than life, like the birds.
+ * The passenger leans out of the window, and only their luggage is on the roof.
  */
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshLambertMaterial, TorusGeometry } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, TorusGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cartoon, vivid } from '../city/light.ts';
 import type { SpecialId } from '../game/items.ts';
 
-/** How a special package is: 0 to 1, and whether the rooster is awake. */
-export interface State { condition: number; awake: boolean }
-interface Load { root: Group; update(dt: number, side: number, state: State): void }
+/** How a special package is: 0 to 1, and whether the rooster is awake or the bees are out. hurt: its rule is being broken. And how the car drives, and the time. */
+export interface State { condition: number; awake: boolean; hurt: boolean; speed: number; forward: number; hour: number }
+/** window: what is not on the roof, but in the window of the front door on the right. */
+interface Load { root: Group; window?: Group; update(dt: number, side: number, state: State): void }
 
 const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x201c1a });
 cartoon(material);
@@ -136,10 +138,141 @@ function piano(): Load {
   return { root, update() { /* nothing moves on it */ } };
 }
 
-const LOADS: Record<SpecialId, () => Load> = { weddingCake, francesinha, rooster, piano };
+/** A barrel of old port on two blocks, with its tap to the back. Shaken, it rocks, and some of it gets away. */
+function oldPort(): Load {
+  const lying = (colour: string, from: number, to: number, z0: number, z1: number) => piece(new CylinderGeometry(to, from, z1 - z0, 16).rotateX(Math.PI / 2).translate(0, 0, (z0 + z1) / 2), colour), iron = '#3a3b42';
+  const root = group(...[-0.24, 0.24].flatMap((z) => [box('#6b4423', 0.56, 0.07, 0.1, 0, 0.035, z), ...[-1, 1].map((s) => piece(new BoxGeometry(0.16, 0.1, 0.1).rotateZ(s * 0.6).translate(s * 0.2, 0.1, z), '#6b4423'))]));
+  const grapes = [[-0.05, 0.06], [0, 0.06], [0.05, 0.06], [-0.026, 0.015], [0.026, 0.015], [0, -0.03]].map(([x, y]) => ball('#7a2a63', 0.032, x, y - 0.01, 0.405, 1));
+  const barrel = group(lying('#a9672f', 0.222, 0.268, -0.4, -0.2), lying('#b57238', 0.268, 0.285, -0.2, 0), lying('#a9672f', 0.285, 0.268, 0, 0.2), lying('#b57238', 0.268, 0.222, 0.2, 0.4),
+    ...[[-0.39, 0.235], [-0.19, 0.281], [0.19, 0.281], [0.39, 0.235]].map(([z, r]) => lying(iron, r, r, z - 0.022, z + 0.022)), lying('#dca468', 0.2, 0.2, -0.418, 0.418),
+    ...grapes, piece(new BoxGeometry(0.075, 0.04, 0.012).rotateZ(0.5).translate(0.035, 0.105, 0.422), '#4f9a45'), piece(new CylinderGeometry(0.022, 0.022, 0.1, 7).rotateX(Math.PI / 2).translate(0, -0.13, 0.46), '#e2b13c'), box('#e2b13c', 0.075, 0.02, 0.02, 0, -0.1, 0.48),
+    piece(new CylinderGeometry(0.04, 0.05, 0.05, 8).translate(0, 0.295, 0), '#6b4423'));
+  barrel.position.y = 0.345;
+  root.add(barrel);
+  const drops = Array.from({ length: 7 }, () => { const g = group(ball('#8e1f4a', 0.042, 0, 0, 0)); g.children[0].castShadow = g.children[0].userData.shadow = false; root.add(g); return g; });
+  let time = 0, shake = 0;
+  return { root, update(dt, side, { hurt }) {
+    time += dt;
+    shake += (Number(hurt) - shake) * ease(dt, hurt ? 12 : 3);
+    barrel.rotation.z = shake * 0.2 * Math.sin(time * 17) - clamp(side, 12) * 0.008;
+    barrel.position.y = 0.345 + shake * 0.05 * Math.abs(Math.sin(time * 21));
+    for (const [i, g] of drops.entries()) {
+      const t = (time * 1.9 + i / drops.length) % 1, a = i * 2.4;
+      g.visible = shake > 0.15;
+      g.position.set(0.34 * t * Math.cos(a), 0.66 + 1.5 * t - 2 * t * t, 0.34 * t * Math.sin(a) + 0.4 * t);
+      g.scale.setScalar(Math.max(0.001, shake * (1 - 0.5 * t)));
+    }
+  } };
+}
+
+/** A tall clock that shows the time in the city, until somebody drives too wildly. Its face looks back, to the player. */
+function clock(): Load {
+  const wood = '#7a3f1f', light = '#a65f2e', brass = '#e9b93f', round = (r: number, deep: number, colour: string, y: number, z: number) => piece(new CylinderGeometry(r, r, deep, 20).rotateX(Math.PI / 2).translate(0, y, z), colour);
+  const root = new Group(), tall = group(box(wood, 0.4, 0.05, 0.28, 0, 0.025, 0), box(light, 0.36, 0.17, 0.24, 0, 0.13, 0), box(wood, 0.29, 0.44, 0.19, 0, 0.43, 0), box('#2a1710', 0.2, 0.37, 0.012, 0, 0.43, 0.095),
+    box(light, 0.42, 0.035, 0.28, 0, 0.66, 0), box(wood, 0.37, 0.3, 0.24, 0, 0.82, 0), box(light, 0.42, 0.035, 0.28, 0, 0.98, 0), ...[-1, 1].map((s) => piece(new BoxGeometry(0.235, 0.035, 0.26).rotateZ(-s * 0.42).translate(s * 0.1, 1.035, 0), wood)),
+    ball(brass, 0.036, 0, 1.11, 0, 1), ...[-1, 1].flatMap((s) => [ball(brass, 0.028, s * 0.18, 1.02, 0, 1), box(brass, 0.02, 0.26, 0.02, s * 0.165, 0.82, 0.125)]),
+    round(0.142, 0.02, brass, 0.82, 0.125), round(0.125, 0.02, '#fffaf0', 0.82, 0.135),
+    ...Array.from({ length: 12 }, (_, i) => piece(new BoxGeometry(0.012, i % 3 ? 0.018 : 0.032, 0.008).translate(0, 0.102, 0).rotateZ((i * Math.PI) / 6).translate(0, 0.82, 0.148), '#26262e')),
+    // straps
+    ...[0.3, 0.72].flatMap((y) => [box('#35b3a8', 0.4, 0.035, 0.01, 0, y, -0.126), ...[-1, 1].map((s) => box('#35b3a8', 0.01, 0.035, 0.25, s * 0.2, y, 0))]));
+  const hand = (wide: number, long: number, z: number) => { const g = group(box('#26262e', wide, long, 0.008, 0, long / 2 - 0.012, 0)); g.position.set(0, 0.82, z); tall.add(g); return g; };
+  const hours = hand(0.022, 0.075, 0.158), minutes = hand(0.015, 0.11, 0.168), pendulum = group(box(brass, 0.013, 0.25, 0.008, 0, -0.125, 0), piece(new CylinderGeometry(0.048, 0.048, 0.012, 14).rotateX(Math.PI / 2).translate(0, -0.26, 0), brass));
+  pendulum.position.set(0, 0.595, 0.112);
+  tall.add(pendulum);
+  root.add(tall);
+  let time = 0, wild = 0, lean = 0;
+  return { root, update(dt, side, { condition, hurt, forward, hour }) {
+    time += dt;
+    wild += (Number(hurt) - wild) * ease(dt, hurt ? 9 : 1.5);
+    lean += (clamp(forward, 12) * 0.013 - lean) * ease(dt, 7);
+    tall.rotation.set(lean + 0.03 * wild * Math.sin(time * 15), 0, clamp(side, 12) * 0.007);
+    pendulum.rotation.z = Math.max(-0.33, Math.min(0.33, (0.2 + 0.4 * wild) * Math.sin(time * 5.2) + wild * 0.14 * Math.sin(time * 13) + clamp(side, 12) * 0.008));
+    const shown = hour + (1 - condition) * 9;
+    hours.rotation.z = (-shown / 12) * Math.PI * 2;
+    minutes.rotation.z = -shown * Math.PI * 2;
+  } };
+}
+
+/** A hive of straw. A few bees are always around it, and after a knock all of them. */
+const BEES = { all: 54, few: 8 };
+function beehive(): Load {
+  const rings = [0.3, 0.318, 0.31, 0.282, 0.235, 0.165, 0.08], high = 0.082;
+  const root = group(box('#8a5c2c', 0.78, 0.045, 0.74, 0, 0.022, 0), ...rings.map((r, i) => drum(i % 2 ? '#d9a23c' : '#f0c25a', r, (r + (rings[i + 1] ?? 0.03)) / 2 + 0.012, high, 0.045 + i * high, 15)), ...rings.slice(0, 6).map((r, i) => piece(new TorusGeometry(r, 0.02, 5, 15).rotateX(Math.PI / 2).translate(0, 0.05 + i * high, 0), '#b27a26')),
+    piece(new CylinderGeometry(0.085, 0.085, 0.05, 12).rotateX(Math.PI / 2).translate(0, 0.13, 0.3), '#2a1710'), box('#b27a26', 0.22, 0.025, 0.12, 0, 0.055, 0.36), ...[-1, 1].map((s) => box('#35b3a8', 0.01, 0.1, 0.5, s * 0.39, 0.03, 0)));
+  const bee = mergeGeometries([piece(new IcosahedronGeometry(1, 1).scale(0.028, 0.027, 0.045), '#ffc62e'), piece(new CylinderGeometry(0.03, 0.03, 0.014, 8).rotateX(Math.PI / 2).translate(0, 0, -0.002), '#26262e'), piece(new CylinderGeometry(0.023, 0.023, 0.014, 8).rotateX(Math.PI / 2).translate(0, 0, 0.028), '#26262e'), ball('#26262e', 0.021, 0, 0.003, -0.045),
+    ...[-1, 1].map((s) => piece(new BoxGeometry(0.06, 0.006, 0.032).rotateZ(s * 0.45).rotateY(s * 0.4).translate(s * 0.036, 0.032, 0.004), '#f4f8ff'))]);
+  bee.computeVertexNormals();
+  const swarm = new InstancedMesh(bee, material, BEES.all), one = new Object3D();
+  swarm.instanceMatrix.setUsage(DynamicDrawUsage);
+  swarm.frustumCulled = false;
+  root.add(swarm);
+  let time = 0, out = 0, trail = 0;
+  const at = (i: number, t: number): [number, number, number] => {
+    const own = (i * 0.618) % 1, wide = 0.42 + 0.14 * own + out * (0.25 + 1.5 * ((i * 0.37) % 1)), a = t * (1.5 + 1.3 * own) * (i % 2 ? 1 : -1) + i * 2.4, w = t * (2.1 + own) + i;
+    return [wide * Math.cos(a) + 0.07 * Math.sin(w * 3.1), 0.38 + 0.2 * Math.sin(w) * (1 + 1.5 * out) + 0.35 * out + 0.04 * Math.sin(w * 4.3), wide * Math.sin(a) + 0.07 * Math.cos(w * 2.7) + trail * own];
+  };
+  return { root, update(dt, side, { awake, speed }) {
+    out += (Number(awake) - out) * ease(dt, awake ? 6 : 1.6);
+    time += dt * (1 + 0.7 * out);
+    trail += (Math.max(0, Math.min(18, speed)) * (0.015 + 0.09 * out) - trail) * ease(dt, 3);
+    for (let i = 0; i < BEES.all; i++) {
+      const [x, y, z] = at(i, time), [x1, , z1] = at(i, time + 0.03);
+      one.position.set(x, y, z);
+      one.rotation.y = Math.atan2(x - x1, z - z1);
+      one.scale.setScalar(i < BEES.few ? 1 : Math.max(0.001, Math.min(1, out * 1.6 - (i / BEES.all) * 0.5)));
+      one.updateMatrix();
+      swarm.setMatrixAt(i, one.matrix);
+    }
+    swarm.instanceMatrix.needsUpdate = true;
+    root.rotation.z = clamp(side, 12) * 0.004;
+  } };
+}
+
+/** Somebody on the way to a wedding: a suitcase and a present on the roof, and a large hat in the window. */
+function guest(): Load {
+  const root = group(box('#9a5a2c', 0.72, 0.19, 0.46, 0, 0.1, 0), ...[-0.22, 0.22].map((x) => box('#5f3417', 0.05, 0.2, 0.47, x, 0.1, 0)), box('#e2b13c', 0.14, 0.03, 0.03, 0, 0.14, 0.24),
+    box('#fff6ea', 0.44, 0.27, 0.36, -0.06, 0.33, 0), box('#e8467c', 0.07, 0.276, 0.367, -0.06, 0.33, 0), box('#e8467c', 0.447, 0.276, 0.07, -0.06, 0.33, 0),
+    ...[-1, 1].flatMap((s) => [piece(new IcosahedronGeometry(1, 1).scale(0.1, 0.055, 0.05).rotateZ(s * 0.5).translate(-0.06 + s * 0.085, 0.51, 0), '#e8467c'), piece(new BoxGeometry(0.05, 0.012, 0.14).rotateY(s * 0.6).translate(-0.06 + s * 0.06, 0.475, 0.1), '#c42d62')]), ball('#c42d62', 0.036, -0.06, 0.495, 0, 1));
+  // the one in the window: from the sill up and out
+  const window = new Group(), skin = '#f0bd94', dress = '#8f5ad0';
+  const body = group(piece(new IcosahedronGeometry(1, 1).scale(0.14, 0.2, 0.125).rotateZ(-0.4).translate(0.05, 0.1, 0), dress), piece(new CylinderGeometry(0.036, 0.04, 0.09, 7).rotateZ(-0.3).translate(0.135, 0.265, 0), skin),
+    piece(new CylinderGeometry(0.034, 0.04, 0.24, 7).rotateZ(0.5).rotateX(-0.9).translate(0.13, 0.08, -0.15), dress), ball(skin, 0.042, 0.1, 0.02, -0.25));
+  const head = group(ball(skin, 0.112, 0, 0.09, 0, 1), piece(new IcosahedronGeometry(1, 1).scale(0.122, 0.11, 0.1).translate(0, 0.1, 0.035), '#6b3a1e'), ball('#6b3a1e', 0.06, 0, 0.06, 0.13, 1), ...[-1, 1].map((s) => ball('#26262e', 0.015, s * 0.045, 0.1, -0.103)), box('#c42d4a', 0.05, 0.016, 0.02, 0, 0.045, -0.104), ball(skin, 0.022, 0, 0.078, -0.115),
+    piece(new CylinderGeometry(0.235, 0.25, 0.022, 16).translate(0, 0.17, 0), '#ffd24a'), piece(new CylinderGeometry(0.095, 0.125, 0.1, 12).translate(0, 0.225, 0), '#ffd24a'), piece(new CylinderGeometry(0.124, 0.13, 0.035, 12).translate(0, 0.195, 0), '#e8467c'),
+    ...[0, 1, 2, 3, 4].map((i) => ball('#ffffff', 0.034, 0.1 + 0.045 * Math.cos(i * 1.257), 0.215 + 0.045 * Math.sin(i * 1.257), 0.095)), ball('#e8467c', 0.03, 0.11, 0.215, 0.11, 1));
+  head.position.set(0.165, 0.3, 0);
+  // an arm with a handkerchief, which turns at the shoulder
+  const arm = group(piece(new CylinderGeometry(0.03, 0.04, 0.2, 7).translate(0, 0.1, 0), dress), piece(new CylinderGeometry(0.026, 0.03, 0.17, 7).translate(0, 0.27, 0), skin), ball(skin, 0.04, 0, 0.37, 0, 1)), cloth = group(piece(new BoxGeometry(0.015, 0.16, 0.2).translate(0, 0.05, 0.1), '#ffffff'), piece(new BoxGeometry(0.014, 0.12, 0.1).rotateX(0.5).translate(0, 0.02, 0.22), '#e6ecf5'));
+  cloth.position.y = 0.4;
+  arm.add(cloth);
+  arm.position.set(0.14, 0.17, 0.06);
+  body.add(head, arm);
+  window.add(body);
+  let time = 0, cheer = 0, sulk = 0, wind = 0, before = 1;
+  return { root, window, update(dt, side, { condition, hurt, speed }) {
+    time += dt;
+    // a little better all of a sudden: that was fun
+    if (condition > before + 0.02) cheer = 1;
+    before = condition;
+    cheer = Math.max(0, cheer - dt / 2.2);
+    sulk += (Number(hurt) - sulk) * ease(dt, 5);
+    wind += (clamp(speed, 25) / 25 - wind) * ease(dt, 4);
+    const joy = Math.max(0, Math.min(1, (condition - 0.35) / 0.6)) * (1 - sulk);
+    body.rotation.set(wind * 0.22 + 0.03 * Math.sin(time * 9) * wind, 0, clamp(side, 12) * 0.012 - 0.1 * cheer);
+    body.position.y = 0.05 * cheer * Math.abs(Math.sin(time * 9));
+    head.rotation.set(wind * 0.12 - 0.3 * cheer, sulk * 0.65 * Math.sin(time * 6.5), -0.08);
+    // up in the air, or in the lap
+    arm.rotation.set(0.25 * wind, 0, -0.5 - 1.5 * (1 - joy) + (0.14 + 0.35 * joy + 0.25 * cheer) * Math.sin(time * (4 + 3 * joy + 5 * cheer)) * (1 - sulk));
+    cloth.rotation.set(0.25 * Math.sin(time * 13), 0.35 * Math.sin(time * 10), 0);
+  } };
+}
+
+const LOADS: Record<SpecialId, () => Load> = { weddingCake, francesinha, rooster, piano, guest, oldPort, clock, beehive };
 
 export class Cargo {
   readonly root = new Group();
+  /** In the window of the front door on the right. */
+  readonly window = new Group();
   private loads: Partial<Record<SpecialId, Load>> = {};
   /** What is on the roof now. */
   id: SpecialId | null = null;
@@ -149,10 +282,12 @@ export class Cargo {
     if (id === this.id) return;
     this.id = id;
     this.root.clear();
+    this.window.clear();
     if (!id) return;
     const load = (this.loads[id] ??= LOADS[id]());
-    load.root.traverse((o) => { o.castShadow = !low && !!o.userData.shadow; });
     this.root.add(load.root);
+    if (load.window) this.window.add(load.window);
+    for (const g of [load.root, load.window]) g?.traverse((o) => { o.castShadow = !low && !!o.userData.shadow; });
   }
   /** side: how hard the car turns, in m/s². */
   update(dt: number, side: number, state: State | null) { if (this.id && state) this.loads[this.id]!.update(Math.min(dt, 0.05), side, state); }

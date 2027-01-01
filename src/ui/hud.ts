@@ -103,8 +103,8 @@ export function announce(shift: Shift): ShiftEvent[] {
   const t = text(), events = shift.events.splice(0);
   for (const e of events) {
     if (e.type === 'collected') notice(onBoard(e.jobs), false, e.jobs.some(special) ? 6 : 4);
-    else if (e.type === 'special') notice(t.happens[e.what](percent(e.loss)), true, e.what === 'waking' ? 1.6 : 2.6);
-    else if (e.type === 'ruined') notice(t.ruined(t.items[e.result.job.item.id]), true, 4);
+    else if (e.type === 'special') notice(t.happens[e.what](percent(e.loss)), e.what !== 'thrilled', e.what === 'waking' ? 1.6 : 2.6);
+    else if (e.type === 'ruined') { const { item } = e.result.job; notice(t.gone[item.id as SpecialId] ?? t.ruined(t.items[item.id]), true, 4); }
     else if (e.type === 'knock') { if (e.loss > 0.01) notice(t.knock(percent(e.loss)), true, 1.6); }
     else if (e.type === 'tipLost') { put('move-what', t.daringLost(money(e.lost))); put('move-money', ''); pop(2.6, true, true); }
     else if (e.type === 'broke') notice(`${t.broke[e.make]}: −${money(e.cost)}`, true, 1.8);

@@ -1,13 +1,13 @@
 /** Finds the vehicles that hide the player's car from the camera, such as a bus that stops right behind it. */
+import { KINDS } from './kinds.ts';
 import type { Body } from './traffic.ts';
 
 interface Point { x: number; y: number; z: number }
 type Shape = Body & { kind: number; slope: number };
 
-/** One for each kind in cars.ts: how high its roof is, without what stands on it, and how far ahead of its middle that begins. In front of that is only a bonnet. */
+/** The same for the kinds that are on rails: the three pieces of the metro, and the old tram. */
 export const TALL: { high: number; ahead: number }[] = [
-  { high: 1.47, ahead: 0.6 }, { high: 1.43, ahead: 0.7 }, { high: 1.92, ahead: 1.3 }, { high: 1.55, ahead: 0.7 }, // hatchback, saloon, van, taxi
-  { high: 2.97, ahead: 5.5 }, { high: 3.15, ahead: 3.1 }, { high: 3.15, ahead: 4.7 }, { high: 3.15, ahead: 4.15 }, { high: 2.78, ahead: 4.25 }, // bus, the three pieces of the metro, old tram
+  ...KINDS, { high: 3.15, ahead: 3.1 }, { high: 3.15, ahead: 4.7 }, { high: 3.15, ahead: 4.15 }, { high: 2.78, ahead: 4.25 },
 ];
 /** How near it has to be to the line from the camera to the car, in metres, and how far from it before it can be seen again. */
 const NEAR = 0.05, CLEAR = 0.7;

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Sphere, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Sphere, Vector3, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
 import { cartoon, VIVID } from './light.ts';
 import { UNIT } from './tileFormat.ts';
 import { shapeOf } from './treeForms.ts';
@@ -35,22 +35,53 @@ const SHAPE = /* glsl */ `
   vec3 root = plant.xyz * 0.02;
   float away = distance((modelMatrix * vec4(root / 0.02, 1.0)).xz, viewer.xz);
   p *= 1.0 - smoothstep(reach * 0.8, reach, away);
+#include <aside>
   vec3 transformed = (root + vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z)) / 0.02;`;
 const DECLARE = '#include <common>\nattribute vec4 plant;\nattribute vec4 form;\nattribute vec4 look;\nattribute float part;\nuniform float reach;\nuniform vec3 viewer;';
 const VIEWER = { value: new Vector3() };
-/** Where the camera is. The shadow pass has a camera of its own. */
-export const treesSeenFrom = (p: Vector3) => VIEWER.value.copy(p);
+/** The middle of the player's car. The last number is 0 if nobody has to see it. */
+const WATCHED = { value: new Vector4() };
+/** Before every picture: where the camera is, because the shadow pass has one of its own, and what trees may not hide from it. */
+export function treesSeenFrom(eye: Vector3, car: { x: number; y: number; z: number } | null) {
+  VIEWER.value.copy(eye);
+  if (car) WATCHED.value.set(car.x, car.y, car.z, 1); else WATCHED.value.w = 0;
+}
+/** Room around the line from the camera to the car, in metres: beside the camera and beside the car. A tree gets smaller over the next bit, down to this share of its size, and then it is gone. */
+const CLEAR = { eye: 0.7, car: 1.7, over: 0.9, least: 0.55 };
+/** A tree that stands between the camera and the player's car is not drawn. Its crown counts as an egg, and its trunk as a post. Its shadow stays. */
+const STEP_ASIDE = /* glsl */ `
+  if (watched.w > 0.5 && away < 45.0) {
+    vec3 way = watched.xyz - viewer, top = root + (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz + vec3(0.0, form.x, 0.0), egg = vec3(form.y * (1.0 + 0.25 * step(0.01, look.z)), form.z * 0.62 + 0.25, 0.0).xyx;
+    vec3 w = way / egg, c0 = (top + vec3(0.0, 0.46 * form.z, 0.0) - viewer) / egg;
+    float t = clamp(dot(c0, w) / dot(w, w), 0.0, 0.95), far = max(0.001, distance(c0, w * t)), gap = far * (far - 1.0) / length((c0 - w * t) / egg) - mix(${CLEAR.eye.toFixed(2)}, ${CLEAR.car.toFixed(2)}, t);
+    t = clamp(dot(top.xz - viewer.xz, way.xz) / dot(way.xz, way.xz), 0.0, 0.95);
+    if (viewer.y + way.y * t < top.y + 0.5) gap = min(gap, distance(top.xz, viewer.xz + way.xz * t) - form.w - 0.5 * mix(${CLEAR.eye.toFixed(2)}, ${CLEAR.car.toFixed(2)}, t));
+    p *= step(0.0001, gap) * mix(${CLEAR.least.toFixed(2)}, 1.0, smoothstep(0.0, ${CLEAR.over.toFixed(2)}, gap));
+  }`;
+type P3 = [number, number, number];
+/** The same for the tests: how much is left of a tree, 0 to 1. root: where it stands. */
+export function asideOf(eye: P3, car: P3, root: P3, { trunk, radius, height, lobes, thick }: { trunk: number; radius: number; height: number; lobes: number; thick: number }): number {
+  const way = car.map((v, k) => v - eye[k]), egg = [radius * (lobes > 0.01 ? 1.25 : 1), height * 0.62 + 0.25, radius * (lobes > 0.01 ? 1.25 : 1)], clamp = (v: number) => Math.max(0, Math.min(0.95, v)), room = (t: number) => CLEAR.eye + (CLEAR.car - CLEAR.eye) * t;
+  const w = way.map((v, k) => v / egg[k]), c = [root[0], root[1] + trunk + 0.46 * height, root[2]].map((v, k) => (v - eye[k]) / egg[k]);
+  let t = clamp(w.reduce((s, v, k) => s + v * c[k], 0) / w.reduce((s, v) => s + v * v, 0)), off = c.map((v, k) => v - w[k] * t), far = Math.max(0.001, Math.hypot(...off)), gap = (far * (far - 1)) / Math.hypot(...off.map((v, k) => v / egg[k])) - room(t);
+  const x = root[0] - eye[0], z = root[2] - eye[2];
+  t = clamp((x * way[0] + z * way[2]) / (way[0] ** 2 + way[2] ** 2));
+  if (eye[1] + way[1] * t < root[1] + trunk + 0.5) gap = Math.min(gap, Math.hypot(x - way[0] * t, z - way[2] * t) - thick - 0.5 * room(t));
+  const k = Math.max(0, Math.min(1, gap / CLEAR.over));
+  return k && CLEAR.least + (1 - CLEAR.least) * k * k * (3 - 2 * k);
+}
 
-function shaped(shader: WebGLProgramParametersWithUniforms) {
+function shaped(shader: WebGLProgramParametersWithUniforms, aside = '') {
   shader.uniforms.reach = REACH;
   shader.uniforms.viewer = VIEWER;
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', DECLARE).replace('#include <begin_vertex>', SHAPE);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', DECLARE).replace('#include <begin_vertex>', SHAPE.replace('#include <aside>', aside));
 }
 
 const material = new MeshLambertMaterial({ flatShading: true });
 material.onBeforeCompile = (shader) => {
-  shaped(shader);
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 leaf;\nvarying vec3 vTint;').replace('#include <project_vertex>', /* glsl */ `
+  shader.uniforms.watched = WATCHED;
+  shaped(shader, STEP_ASIDE);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 watched;\nattribute vec3 leaf;\nvarying vec3 vTint;').replace('#include <project_vertex>', /* glsl */ `
   vTint = part > 0.5 ? leaf * (0.62 + 0.5 * height) : vec3(0.13, 0.085, 0.055);
   vTint = ${VIVID('vTint')};
   #include <project_vertex>`);
@@ -58,7 +89,7 @@ material.onBeforeCompile = (shader) => {
 };
 cartoon(material, 'vec2(0.5, 0.3)');
 const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
-depth.onBeforeCompile = shaped;
+depth.onBeforeCompile = (shader) => shaped(shader);
 
 /** A crown: rings of points between a lowest and a highest one. rings: height and radius of each. */
 interface Ball { rings: [height: number, radius: number][]; corners: number }

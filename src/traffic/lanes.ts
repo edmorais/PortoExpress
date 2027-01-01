@@ -16,6 +16,11 @@ const CLOSE = 14, LARGEST = 42;
 const BARRIER = 8;
 /** How much traffic a road has, by class: from service roads to motorways. */
 const BUSY = [0, 1, 1.5, 3, 5, 6, 6, 6];
+/** Where two cars hardly get past each other, or nobody gets past a slow one, there is little traffic. Metres for each lane: with the
+ *  first number, this share of the usual traffic is left, and from the second one on all of it. */
+const TIGHT = { both: [2.4, 3.4, 0.05], one: [3, 4.5, 0.15] };
+/** Buses may use a one-way street with a single lane only for this many metres, on their way to a junction. And they need lanes this wide. */
+const BUS_SHORT = 45, BUS_LANE = 2.6;
 /** Classes from here on are fast roads. */
 const FAST = 6;
 
@@ -31,16 +36,22 @@ export class Lanes {
   private always: Uint8Array;
   /** Where buses stop: metres from the beginning of a run. */
   readonly stops = new Map<number, number[]>();
+  /** For runs that suit a bus, and lead on to others that do: never a one-way street with a single lane, where nobody gets past. 2: bus lines use them too. */
+  buses: Uint8Array;
+  private single: Uint8Array;
   /** Free metres to the left and right of the middle of a road, up to a little more than the asphalt. */
   private rooms = new Map<number, [number, number]>();
   private kerbs = new Map<number, [number, number]>();
   private minor = new Map<number, boolean>();
+  private calm = new Map<number, number>();
 
   constructor(roads: Roads, limit: Limit, walls: WallMap) {
     this.roads = roads; this.limit = limit; this.walls = walls;
     this.open = this.lead();
     this.always = this.open.slice();
     this.junction = this.group();
+    this.single = this.singles();
+    this.buses = this.forBuses();
   }
 
   /** Closes these pieces of road to all traffic, and opens those that were closed before. */
@@ -50,11 +61,22 @@ export class Lanes {
     closed.clear();
     for (const e of edges) { closed.add(e); open[e * 2] = open[e * 2 + 1] = 0; }
     this.minor.clear();
+    this.buses = this.forBuses();
   }
 
   from(run: number) { return this.roads.edges[run]; }
   to(run: number) { return this.roads.edges[run ^ 1]; }
-  busy(run: number) { return BUSY[this.roads.kinds[run >> 1]] * (this.roads.slipRoad(run >> 1) ? 0.4 : 1); }
+  /** How much traffic there is, compared with other streets. */
+  busy(run: number) { return BUSY[this.roads.kinds[run >> 1]] * (this.roads.slipRoad(run >> 1) ? 0.4 : 1) * this.share(run); }
+  /** How much of the usual traffic fits a street: 1, or less if it is narrow. */
+  share(run: number): number {
+    const r = this.roads, e = run >> 1, known = this.calm.get(e);
+    if (known !== undefined) return known;
+    if (r.lanes(e) > 1 || r.roundabout(e) || r.slipRoad(e)) return 1;
+    const [from, to, least] = r.oneWay(e) ? TIGHT.one : TIGHT.both, part = least + (1 - least) * Math.max(0, Math.min(1, (this.wide(run) - from) / (to - from)));
+    if (this.rooms.has(e)) this.calm.set(e, part);
+    return part;
+  }
   fast(run: number) { return this.roads.kinds[run >> 1] >= FAST; }
 
   length(run: number) {
@@ -182,7 +204,7 @@ export class Lanes {
 
   /** Takes away runs that end somewhere, again and again, until every run that is left leads on to another. */
   private lead(): Uint8Array {
-    const { roads: r, limit } = this, count = r.kinds.length * 2, open = new Uint8Array(count), ways = new Uint16Array(count);
+    const { roads: r, limit } = this, count = r.kinds.length * 2, open = new Uint8Array(count);
     const n = r.nodes, squares = new Map<number, number>(), size = 100, far = size * 0.71 + BARRIER;
     const inside = (x: number, z: number, room: number) => limit.inside(x, z) && limit.distance(x, z) > room;
     // most squares of the map lie completely on one side of the line: 1 inside, 0 outside, -1 on the line
@@ -199,7 +221,11 @@ export class Lanes {
       const e = d >> 1;
       if (r.kinds[e] > 0 && r.connected(e) && r.allows(e, this.from(d)) && this.length(d) > 0.01 && fine(this.from(d)) && fine(this.to(d))) open[d] = 1;
     }
-    const start = (e: number, node: number) => e * 2 + (r.edges[e * 2] === node ? 0 : 1), closed: number[] = [];
+    return this.trim(open);
+  }
+
+  private trim(open: Uint8Array): Uint8Array {
+    const r = this.roads, count = open.length, ways = new Uint16Array(count), start = (e: number, node: number) => e * 2 + (r.edges[e * 2] === node ? 0 : 1), closed: number[] = [];
     for (let d = 0; d < count; d++) {
       if (!open[d]) continue;
       for (const e of r.at(this.to(d))) if (e !== d >> 1 && open[start(e, this.to(d))]) ways[d]++;
@@ -215,6 +241,34 @@ export class Lanes {
     }
     return open;
   }
+
+  /** Edges of one-way streets with a single lane. Short ones do not count: the two sides of a street just before a roundabout, for example. */
+  private singles(): Uint8Array {
+    const { roads: r, open } = this, count = r.kinds.length, out = new Uint8Array(count), line = Int32Array.from({ length: count }, (_, e) => e), long = new Float64Array(count);
+    const top = (e: number): number => (line[e] === e ? e : (line[e] = top(line[e])));
+    const is = (e: number) => r.oneWay(e) && r.lanes(e) === 1 && !r.roundabout(e) && !r.slipRoad(e), run = (e: number) => e * 2 + (r.allows(e, r.edges[e * 2]) ? 0 : 1), n = r.nodes;
+    for (let e = 0; e < count; e++) {
+      const d = run(e);
+      if (!is(e) || !open[d]) continue;
+      const a = this.from(d) * 3, b = this.to(d) * 3, l = this.length(d);
+      for (const f of r.at(this.to(d))) {
+        const g = run(f), c = this.to(g) * 3;
+        // the same street goes on
+        if (f !== e && is(f) && open[g] && this.from(g) === this.to(d) && ((n[b] - n[a]) * (n[c] - n[b]) + (n[b + 1] - n[a + 1]) * (n[c + 1] - n[b + 1])) / l / this.length(g) > 0.5) line[top(f)] = top(e);
+      }
+    }
+    for (let e = 0; e < count; e++) if (is(e)) long[top(e)] += this.length(e * 2);
+    for (let e = 0; e < count; e++) if (is(e) && long[top(e)] > BUS_SHORT) out[e] = 1;
+    return out;
+  }
+
+  private forBuses(): Uint8Array {
+    const { roads: r, open, single } = this;
+    const fit = this.trim(Uint8Array.from(open, (ok, d) => { const e = d >> 1; return ok && !single[e] && r.half[e] / 5 / (r.oneWay(e) ? r.lanes(e) : 2 * r.lanes(e) + +r.middleLane(e)) > BUS_LANE ? 1 : 0; })), line = this.trim(fit.map((ok, d) => (ok && r.buses(d >> 1) ? 1 : 0)));
+    return fit.map((ok, d) => ok + line[d]);
+  }
+  /** How well a street suits a bus: 1 if bus lines use it and it is wide enough between its houses and parked cars. */
+  suits(run: number) { return this.buses[run] ? (this.buses[run] > 1 && this.wide(run) > BUS_LANE ? 1 : 0.001) : 0; }
 
   /** Finds the nodes where streets meet, and puts those that are close together in one junction. */
   private group(): Int32Array {

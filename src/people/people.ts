@@ -19,8 +19,8 @@ import type { Link, Place, Walks } from './walks.ts';
 /** walk: along the pavement. wait: at the kerb. cross: over the street. stand: looking around or chatting. flee: out of the
  *  way. shock: after that. home: back to the pavement. inside: jumped into a house. guest: at a table or a cart. */
 export type State = 'guest' | 'walk' | 'wait' | 'cross' | 'stand' | 'flee' | 'shock' | 'home' | 'inside';
-/** The player's car. turn: how fast its direction changes. */
-export interface Driver extends Body { turn: number; horn: boolean }
+/** The player's car. turn: how fast its direction changes. bees: they are all around it, and not in a good mood. */
+export interface Driver extends Body { turn: number; horn: boolean; bees?: boolean }
 export interface Crowd { x: number; z: number; many: number }
 
 const SIZE = 0.25, FASTEST = 6.8;
@@ -50,6 +50,8 @@ const TABLES = 0.68, CHAIRS = 0.72, CUSTOMERS = 0.55;
 const SOONER = 0.5, TABLE = 1.15;
 /** How likely somebody is to wave to a player with so many stars in this quarter, and for how many seconds. */
 export const GREET = [0, 0.08, 0.16, 0.24], WAVE = 2;
+/** People run away from bees that are closer than this, at this speed. Not all of them cry out. */
+const BEES = 15, FROM_BEES = 5, CRY = 0.3;
 /** For those who have not walked anywhere yet. */
 const NOWHERE: Place = { edge: -1, side: 1, at: 0, x: 0, y: 0, z: 0, nx: 0, nz: 0, room: 0 };
 
@@ -178,6 +180,7 @@ export class People {
     this.foresee(car);
     this.onRoad.length = this.atStripes.length = 0;
     for (const p of all) {
+      if (car.bees) this.flee(p, car);
       this.watch(p, car);
       for (const t of this.trams) this.rails(p, t);
       this.act(p, dt, car, cars);
@@ -470,6 +473,23 @@ export class People {
       if ((Math.abs(along) > long || Math.abs(side) > near) && !table) continue;
       this.jump(p, -az, ax, side, near, Math.max(0.05, i * TICK), v);
       return;
+    }
+  }
+
+  /** Runs away from the bees: straight away from the car if nothing is in the way, or else more to the side. */
+  private flee(p: Person, car: Driver) {
+    const dx = p.x - car.x, dz = p.z - car.z, d = Math.hypot(dx, dz);
+    if (p.state === 'inside' || d > BEES || d < 0.1 || Math.abs(p.y - car.y) > 2.5) return;
+    const open = (x: number, z: number) => this.free(p.x, p.z, x * 1.6, z * 1.6, p.y).far >= 1;
+    if (p.state !== 'flee') {
+      p.state = 'flee'; p.time = 0;
+      if (this.cries.length < 4 && this.random() < CRY) this.cries.push({ x: p.x, z: p.z, look: p.look });
+    } else if (open(p.fx, p.fz) && p.fx * dx + p.fz * dz > 0) { p.safe = 0; return; }
+    p.fx = dx / d; p.fz = dz / d; p.safe = 0; p.rush = FROM_BEES;
+    const side = (p.look % 2) * 2 - 1;
+    for (const a of [0, 0.7, -0.7, 1.3, -1.3]) {
+      const s = Math.sin(a * side), c = Math.cos(a), x = (dx * c - dz * s) / d, z = (dx * s + dz * c) / d;
+      if (open(x, z)) { p.fx = x; p.fz = z; return; }
     }
   }
 

@@ -4,11 +4,10 @@
  * cars, and cars leave crossings and shared streets free when a tram comes (see Traffic.rails).
  */
 import { HALF, type Rail, type Run, type Tracks } from '../city/tracks.ts';
+import { FRONT, MIDDLE, OLD, REAR } from './kinds.ts';
 import type { Lanes } from './lanes.ts';
 import type { Body, Vehicle } from './traffic.ts';
 
-/** What the pieces of a tram look like. Numbers of the shapes in cars.ts. */
-export const FRONT = 5, MIDDLE = 6, REAR = 7, OLD = 8;
 /** parts: the lengths of its pieces. top: highest speed. side: how fast it takes bends, in m/s². wait: seconds at a stop. every: metres between two trams on a line. */
 const SORTS = {
   metro: { parts: [8, 9.5, 9.5, 8], top: 13.5, pull: 1, brake: 1.15, side: 0.75, wait: 11, every: 1100 },

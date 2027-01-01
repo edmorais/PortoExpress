@@ -2,14 +2,13 @@
  * The funicular of Guindais. One cabin goes up and down the slope beside the old wall all day long. The rails, the
  * station and the roof over the upper end are a landmark: tools/landmarks_slope.py.
  */
+import { CABIN, FRAME } from '../traffic/kinds.ts';
 import type { Body } from '../traffic/traffic.ts';
 
 /** Metres per second on the slope, how fast it gets there, and how many seconds it stands at both ends. */
 const TOP = 4.2, PULL = 0.5, WAIT = 13;
 /** Half the length of the cabin and half its width. */
 const LONG = 2.6, WIDE = 1.15;
-/** Numbers of its shapes in cars.ts. */
-export const CABIN = 11, FRAME = 12;
 
 type Piece = Body & { kind: number; slope: number };
 

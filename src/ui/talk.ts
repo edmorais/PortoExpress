@@ -87,6 +87,7 @@ export function goodMorning(shift: Shift, bought: Bought[], from: DepotId, kind:
 /** What somebody says about what has just happened. before: how the regular customers were at the start of the day. */
 export function comments(e: ShiftEvent, shift: Shift, before: Friends): Line[] {
   if (e.type === 'request') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.requestDone[line](price(e.bonus)))]; }
+  if (e.type === 'ruined' && e.result.job.item.rule === 'late') return [boss(() => talk().boss.special.guest.bad)];
   if (e.type === 'ruined') { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.ruined[line])]; }
   if (e.type === 'broke' && e.first) { const line = some([0, 1, 2], shift.day); return [boss(() => talk().boss.broke[e.owner][line])]; }
   if (e.type === 'collected') {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BufferGeometry } from 'three';
 import { shapes } from '../src/traffic/cars.ts';
+import { KINDS } from '../src/traffic/kinds.ts';
 
 type Point = [number, number, number];
 const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -29,10 +30,20 @@ function closest(g: BufferGeometry, reach = 0.03) {
   return { gap, where };
 }
 
+test('they are as large as the traffic thinks', () => {
+  for (const [i, { name, long, wide }] of KINDS.entries()) {
+    const p = shapes()[i].getAttribute('position');
+    let z = 0, x = 0;
+    for (let k = 0; k < p.count; k++) { z = Math.max(z, Math.abs(p.getZ(k))); if (p.getY(k) < 0.85) x = Math.max(x, Math.abs(p.getX(k))); } // above that are mirrors
+    console.log(`${name}: ${(2 * z).toFixed(2)} m long, ${(2 * x).toFixed(2)} m wide, ${p.count / 3} triangles`);
+    assert.ok(Math.abs(z - long) < 0.1 && Math.abs(x - wide) < 0.08, name);
+  }
+});
+
 test('no two parts of a car lie in the same plane', () => {
   const close: string[] = [];
   for (const [i, g] of shapes().entries()) {
-    const { gap, where } = closest(g), name = ['hatchback', 'saloon', 'van', 'taxi', 'bus', 'front of the metro', 'middle of the metro', 'back of the metro', 'old tram', 'pantograph', 'pole', 'cabin of the funicular', 'frame of the funicular'][i];
+    const { gap, where } = closest(g), name = [...KINDS.map((k) => k.name), 'front of the metro', 'middle of the metro', 'back of the metro', 'old tram', 'pantograph', 'pole', 'cabin of the funicular', 'frame of the funicular'][i];
     console.log(`${name}: ${(gap * 1000).toFixed(1)} mm, ${where}`);
     if (gap <= 0.012) close.push(`${name}: ${where} are ${(gap * 1000).toFixed(1)} mm apart`);
   }

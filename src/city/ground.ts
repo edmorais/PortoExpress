@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import type { Roads, Water } from './roads.ts';
 import type { Terrain } from './terrain.ts';
 import { UNIT, WATER, isLandmark, isMarking, type TileData } from './tileFormat.ts';
@@ -13,13 +14,17 @@ const CRACK = 0.02 / UNIT;
 
 interface Drawn { corners: Int16Array; start: Uint32Array; items: Uint32Array; gone: Uint8Array }
 type Shape = Pick<TileData, 'structures' | 'rim' | 'cut'>;
+interface Tile { shape: Shape; paint: TileData['ground']; sorted?: Drawn }
+
+/** Bare land, and the colours of tracks, sand and playgrounds. Everything else that is soft is some kind of green. From tools/export_map.py and greenery.py. */
+const BARE = new Color(0xb09c80), EARTH = new Set([0xa08f70, 0xdccba2, 0xc9a36a].map((c) => { const { r, g, b } = new Color(c); return [r, g, b].map((v) => Math.round(v * 255)).join(); }));
 
 /**
  * The surface you see is the surface you drive on: heights come from the drawn triangles of roads, ramps,
  * tunnels and land in the tiles that are loaded.
  */
 export class Ground {
-  private tiles = new Map<string, { shape: Shape; sorted?: Drawn }>();
+  private tiles = new Map<string, Tile>();
   private size: number;
   private squares: number;
   private side: number;
@@ -36,7 +41,7 @@ export class Ground {
     this.roads = roads;
   }
 
-  add(key: string, { structures, rim, cut }: TileData) { this.tiles.set(key, { shape: { structures, rim, cut } }); }
+  add(key: string, { structures, rim, cut, ground }: TileData) { this.tiles.set(key, { shape: { structures, rim, cut }, paint: ground }); }
   remove(key: string) { this.tiles.delete(key); }
 
   /** Height of the highest surface under a point, looking down from height y. */
@@ -51,21 +56,50 @@ export class Ground {
   /** The same, but -Infinity where nothing is drawn. */
   drawn(x: number, z: number, y: number): number {
     const { size } = this, ix = Math.floor(x / size), iz = Math.floor(z / size), u = x - ix * size, v = z - iz * size;
-    let best = -Infinity;
-    for (let i = u < MARGIN ? -1 : 0; i <= (u > size - MARGIN ? 1 : 0); i++) {
-      for (let j = v < MARGIN ? -1 : 0; j <= (v > size - MARGIN ? 1 : 0); j++) {
-        const tile = this.tiles.get(`${ix + i}_${iz + j}`);
-        if (!tile) continue;
-        tile.sorted ??= this.sort(tile.shape);
-        best = Math.max(best, highest(tile.sorted, this.side, (u - (i + 0.5) * size) / UNIT, (v - (j + 0.5) * size) / UNIT, y / UNIT) * UNIT);
-      }
-    }
+    let best = this.built(x, z, y);
     const land = this.terrain.at(x, z);
     if (land > best && land <= y) {
       const { grid } = this.terrain, c = Math.floor(u / grid), r = Math.floor(v / grid), gone = this.tiles.get(`${ix}_${iz}`)?.sorted?.gone;
       if (!gone?.[(r * this.squares + c) * 2 + (u - c * grid > v - r * grid ? 0 : 1)]) best = land;
     }
     return best;
+  }
+
+  /** Visits the tiles whose triangles can reach a point, until one says true. u, v: where the point is in the tile. */
+  private around(x: number, z: number, visit: (tile: Tile, u: number, v: number) => boolean | void) {
+    const { size } = this, ix = Math.floor(x / size), iz = Math.floor(z / size), u = x - ix * size, v = z - iz * size;
+    for (let i = u < MARGIN ? -1 : 0; i <= (u > size - MARGIN ? 1 : 0); i++) {
+      for (let j = v < MARGIN ? -1 : 0; j <= (v > size - MARGIN ? 1 : 0); j++) {
+        const tile = this.tiles.get(`${ix + i}_${iz + j}`);
+        if (tile && visit(tile, (u - (i + 0.5) * size) / UNIT, (v - (j + 0.5) * size) / UNIT)) return;
+      }
+    }
+  }
+
+  /** The same for raised roads, ramps and tunnels only. */
+  private built(x: number, z: number, y: number): number {
+    let best = -Infinity;
+    this.around(x, z, (tile, u, v) => { best = Math.max(best, highest((tile.sorted ??= this.sort(tile.shape)), this.side, u, v, y / UNIT) * UNIT); });
+    return best;
+  }
+
+  /** The colour of the ground below a wheel at height y if it is grass, earth or sand, or null on asphalt, stone and concrete. */
+  soft(x: number, z: number, y: number): Color | null {
+    const land = this.terrain.at(x, z);
+    // in a tunnel, or on a road that is not painted on the ground
+    if (land > y + 1 || this.water.at(x, z) || this.built(x, z, y + 0.5) > land - 0.1) return null;
+    let found: Color | null = BARE;
+    this.around(x, z, ({ paint: { position: p, color, index } }, u, v) => { for (let i = 0; i < index.length; i += 3) {
+      const a = index[i] * 4, b = index[i + 1] * 4, c = index[i + 2] * 4, ax = p[a] - u, bx = p[b] - u, cx = p[c] - u;
+      if ((ax > 0 && bx > 0 && cx > 0) || (ax < 0 && bx < 0 && cx < 0)) continue;
+      const az = p[a + 2] - v, bz = p[b + 2] - v, cz = p[c + 2] - v, k = ax * bz - bx * az, l = bx * cz - cx * bz, m = cx * az - ax * cz;
+      if (!((k >= 0 && l >= 0 && m >= 0) || (k <= 0 && l <= 0 && m <= 0)) || !(k || l || m)) continue;
+      // the first one is on top: see groundMaterial
+      const [red, green, blue] = color.subarray(a, a + 3);
+      found = blue < green * 0.46 || EARTH.has([red, green, blue].join()) ? new Color(red / 255, green / 255, blue / 255) : null;
+      return true;
+    } });
+    return found;
   }
 
   /** Sorts the level triangles of a tile into squares. */

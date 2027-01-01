@@ -109,6 +109,38 @@ test('the player never touches anybody, however they drive', () => {
   assert.ok(jumped > 200, `only ${jumped} had to jump`);
 });
 
+test('everybody runs away from angry bees, nobody is hit, and then life goes on', () => {
+  let ran = 0, stayed = 0, back = 0;
+  for (const v of [0, 7, 14]) for (const { id, x, z } of spots.slice(0, 5)) {
+    const people = full(new People(walks, ground, walls, crowds, seeded(8))), road = roads.nearest(x, z, 300, true)!, car = driver(road.x, road.z, road.y);
+    // along the middle of the street, and round the block
+    const path = roads.plan(car, spots.find((s) => s.id !== id)!)!.points;
+    let k = 0;
+    people.fill(car);
+    const go = (seconds: number) => {
+      for (let t = 0; t < seconds; t += DT) {
+        while (k < path.length - 1 && Math.hypot(path[k][0] - car.x, path[k][1] - car.z) < 2.5) k++;
+        const dx = path[k][0] - car.x, dz = path[k][1] - car.z;
+        if (v) { let a = Math.atan2(-dx, -dz) - car.yaw; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; car.turn = Math.max(-2, Math.min(2, a * 4)); car.yaw += car.turn * DT; }
+        car.vx = -Math.sin(car.yaw) * v; car.vz = -Math.cos(car.yaw) * v; car.x += car.vx * DT; car.z += car.vz * DT; car.y = ground.surface(car.x, car.z, car.y + 1);
+        people.step(DT, car, [], [], () => false);
+        people.cries.length = 0;
+        for (const p of people.all) if (p.state !== 'inside') {
+          assert.ok(!inside(p, car), `${id}: hit somebody at ${v} m/s who was in the state ${p.state}`);
+          if (car.bees && Math.hypot(p.x - car.x, p.z - car.z) < 10 && Math.abs(p.y - car.y) < 2) { if (p.state === 'flee') ran++; else stayed++; }
+        }
+      }
+    };
+    go(1);
+    car.bees = true; go(5);
+    if (!v) assert.ok(people.all.every((p) => p.state === 'inside' || Math.abs(p.y - car.y) > 2 || Math.hypot(p.x - car.x, p.z - car.z) > 6), `${id}: somebody is still beside the bees`);
+    car.bees = false; go(12);
+    back += people.all.filter((p) => p.state === 'walk' || p.state === 'stand' || p.state === 'guest').length / people.all.length / 15;
+  }
+  console.log(`bees: ${ran} frames of running, ${stayed} of anything else, ${(back * 100).toFixed(0)}% are back to their lives`);
+  assert.ok(ran > 2000 && stayed < ran * 0.02); assert.ok(back > 0.85);
+});
+
 test('regular customers wait at their door, jump aside like everybody else, and come back', () => {
   const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes), looks = new Set<string>();
   assert.equal(streets.regulars.length, REGULARS.length);

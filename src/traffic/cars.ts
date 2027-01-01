@@ -4,21 +4,25 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { hull } from '../car/model.ts';
 import { cartoon, vivid } from '../city/light.ts';
 import type { TunnelLamps } from '../city/tunnelLamps.ts';
+import type { Part } from '../car/shell.ts';
+import { BUS, CITY, KINDS, MIX, OLD, POLE, TAXI } from './kinds.ts';
+import { make, type MakeId } from './makes.ts';
 import type { Body } from './traffic.ts';
 
-/** How many of every kind there is room for: cars, then buses, the pieces of the metro, old trams, what brings them the current, and the funicular. */
-const MOST = [160, 160, 160, 160, 30, 40, 80, 40, 24, 40, 24, 1, 1];
+/** How many of every kind there is room for: see kinds.ts. */
+const MOST = [...KINDS.map((k, i) => (i === BUS ? 30 : 30 + Math.ceil((500 * k.often) / MIX.length))), 40, 80, 40, 24, 40, 24, 1, 1];
 const BLOBS = 200;
 /** What a triangle is part of. Paint and roof have the colours of the car itself, the others are always the same. */
-const PAINT = 0, ROOF = 1, GLASS = 2, TRIM = 3, HUB = 4, LAMP = 5, TAIL = 6, PLATE = 7, PANE = 8;
+const PAINT = 0, ROOF = 1, GLASS = 2, TRIM = 3, HUB = 4, LAMP = 5, TAIL = 6, PLATE = 7, PANE = 8, GLINT = 9, AMBER = 10, BUMPER = 11;
+/** What they are called in the shapes of cars. */
+const SHELL: Partial<Record<Part, number>> = { paint: PAINT, roof: ROOF, glass: GLASS, trim: TRIM, metal: HUB, lamp: LAMP, tail: TAIL, plate: PLATE, glint: GLINT, amber: AMBER, bumper: BUMPER };
 /** PANE: windows of buses and trams, which have light inside at night. */
-const PARTS = [0, 0, 0x1b2630, 0x26262a, 0xb9bcc0, 0xfff3d6, 0x7a1510, 0xf2f0e6, 0x2a3a47];
+const PARTS = [0, 0, 0x1b2630, 0x26262a, 0xb9bcc0, 0xfff3d6, 0x7a1510, 0xf2f0e6, 0x2a3a47, 0x44606e, 0xe08428, 0x3c3d44];
 /** Quieter colours than those of the player's car. */
-const PAINTS = [0xd8d5cc, 0xa3a9b0, 0x4a4f57, 0x23252b, 0x2c3e66, 0x3f7cab, 0x3d6b52, 0xc9b489, 0xd9a13a, 0x7c2b3a];
+const PAINTS = [0xd8d5cc, 0xa3a9b0, 0x4a4f57, 0x23252b, 0x2c3e66, 0x3f7cab, 0x3d6b52, 0xc9b489, 0xd9a13a, 0x7c2b3a, 0xf0eee8, 0xa8402f, 0x8fb3c4, 0x6f5c49, 0x2f7a7c, 0x5b6a3a, 0xb5543c, 0x6a6c86];
 /** Body and second colour of everything that is not private: taxis, two kinds of bus, the metro, the old trams and the funicular. */
 const LIVERIES = { taxi: [0x23252b, 0x7fc9a2], city: [0xe9e4d6, 0x2f6f9f], country: [0xe9e4d6, 0x5f8f4a], metro: [0xeceae4, 0xe0a92e], old: [0x8a4a2b, 0xf0dfb4], lift: [0xe4e2da, 0xb03a2e] };
 type Livery = keyof typeof LIVERIES;
-export const BUS = 4, PANTOGRAPH = 9, POLE = 10;
 /** Instead of the lights: only the shadow is drawn. */
 export const HIDDEN = -1;
 /** Height of the roofs of the metro and the old trams. */
@@ -34,12 +38,6 @@ const box = (k: number, w: number, h: number, l: number, x: number, y: number, z
 function wheels(x: number, z: number, r: number) {
   return [[-x, -z], [x, -z], [-x, z], [x, z]].flatMap(([px, pz]) => [part(new CylinderGeometry(r, r, 0.18, 9).rotateZ(Math.PI / 2).translate(px, r, pz), TRIM), box(HUB, 0.21, r, 0.1, px, r, pz)]);
 }
-/** Lights, bumpers and number plates. */
-function ends(front: number, back: number, x: number, low: number, tall: number) {
-  return [-1, 1].flatMap((s) => [box(LAMP, 0.34, 0.15, 0.09, s * (x - 0.26), low + 0.24, front), box(TAIL, 0.17, tall, 0.06, s * (x - 0.12), low + 0.36, back), box(TRIM, 0.14, 0.12, 0.1, s * (x + 0.05), low + 0.62, front + 1.3)])
-    .concat([box(TRIM, 2 * x + 0.05, 0.2, 0.14, 0, low, front), box(TRIM, 2 * x + 0.05, 0.2, 0.14, 0, low, back), box(PLATE, 0.46, 0.11, 0.02, 0, low + 0.2, back + 0.03)]);
-}
-
 /** Something thin between two points in the middle of a car, seen from the side as z and y. */
 function rod(k: number, [z0, y0]: [number, number], [z1, y1]: [number, number], wide: number, x = 0) {
   return part(new BoxGeometry(wide, Math.hypot(z1 - z0, y1 - y0), wide).rotateX(Math.atan2(z1 - z0, y1 - y0)).translate(x, (y0 + y1) / 2, (z0 + z1) / 2), k);
@@ -101,24 +99,14 @@ const cabin = () => [
 /** What it stands on: a frame on four small wheels, with props that hold the cabin up on the slope. */
 const frame = () => [box(TRIM, 1.7, 0.22, 4.8, 0, 0.42, 0), box(TRIM, 1.2, 0.5, 1.2, 0, 0.7, 1.6), box(TRIM, 1.2, 0.3, 1, 0, 0.6, 0), ...[-0.57, 0.57].flatMap((x) => [-1.7, 1.7].map((z) => part(new CylinderGeometry(0.24, 0.24, 0.12, 9).rotateZ(Math.PI / 2).translate(x, 0.24, z), HUB)))];
 
-/** One for each kind: hatchback, saloon, van, taxi, bus, the front, middle and back of the metro, old tram, pantograph, pole, and the cabin and the frame of the funicular. Parts that lie on each other are at least 12 mm apart, or they would flicker. */
+/** One for each kind in kinds.ts. Parts that lie on each other are at least 12 mm apart, or they would flicker. */
 export function shapes(): BufferGeometry[] {
-  const hatch = [
-    part(hull([[-1.9, 0.34], [-1.93, 0.62], [-1.75, 0.77], [-0.9, 0.93], [1.7, 0.98], [1.86, 0.84], [1.88, 0.34]], 0.81, 0.78), PAINT),
-    part(hull([[-0.92, 0.91], [-0.2, 1.4], [1.3, 1.42], [1.66, 0.96]], 0.765, 0.6), GLASS),
-    part(hull([[-0.26, 1.385], [-0.1, 1.46], [1.22, 1.47], [1.34, 1.4]], 0.63, 0.6), ROOF),
-    box(PAINT, 1.4, 0.53, 0.1, 0, 1.165, 0.45), ...ends(-1.91, 1.87, 0.8, 0.4, 0.34), ...wheels(0.74, 1.2, 0.29)];
-  const saloon = (taxi: boolean) => [
-    part(hull([[-2.2, 0.34], [-2.23, 0.62], [-2.05, 0.76], [-1.05, 0.92], [1.45, 0.96], [2.1, 0.93], [2.21, 0.74], [2.21, 0.34]], 0.85, 0.81), PAINT),
-    part(hull([[-1.07, 0.9], [-0.3, 1.36], [0.95, 1.38], [1.62, 0.94]], 0.79, 0.61), GLASS),
-    part(hull([[-0.36, 1.345], [-0.2, 1.42], [0.88, 1.43], [1.04, 1.36]], 0.64, 0.61), ROOF),
-    box(PAINT, 1.44, 0.52, 0.1, 0, 1.135, 0.3), ...(taxi ? [box(LAMP, 0.4, 0.12, 0.16, 0, 1.49, 0)] : []), ...ends(-2.21, 2.2, 0.84, 0.4, 0.24), ...wheels(0.78, 1.32, 0.3)];
-  const van = [
-    part(hull([[-2.4, 0.38], [-2.43, 0.78], [-2.2, 0.98], [-1.55, 1.12], [-0.92, 1.88], [2.32, 1.92], [2.42, 1.75], [2.42, 0.38]], 0.92, 0.84), PAINT),
-    part(hull([[-1.62, 1.13], [-1.04, 1.8], [-0.45, 1.8], [-0.45, 1.13]], 0.9, 0.862), GLASS),
-    box(TRIM, 0.02, 0.05, 2.4, 0.905, 1.12, 0.95), box(TRIM, 0.02, 0.05, 2.4, -0.905, 1.12, 0.95), box(GLASS, 1.3, 0.42, 0.04, 0, 1.45, 2.42),
-    ...ends(-2.42, 2.41, 0.91, 0.44, 0.44), ...wheels(0.85, 1.47, 0.33)];
-  return [hatch, saloon(false), van, saloon(true), bus(), cab(false), carriage(), cab(true), old(), pantograph(), pole(), cabin(), frame()].map((l) => { const g = mergeGeometries(l); g.computeVertexNormals(); return g; });
+  const car = (id: MakeId, more: BufferGeometry[] = []) => { const s = make(id); return [...[...s.parts.keys()].map((k) => part(s.geometry(k), SHELL[k]!)), ...more]; };
+  return [
+    car('hatch'), car('city'), car('tall'), car('egg'), car('boxy'), car('sport'), car('liftback'), car('saloon'), car('elder'), car('large'), car('estate'),
+    car('suv'), car('coupe'), car('pickup'), car('smallVan'), car('van'), car('saloon', [box(LAMP, 0.4, 0.13, 0.16, 0, 1.49, 0.1)]),
+    bus(), cab(false), carriage(), cab(true), old(), pantograph(), pole(), cabin(), frame(),
+  ].map((l) => { const g = mergeGeometries(l); g.computeVertexNormals(); return g; });
 }
 
 export class Cars {
@@ -188,8 +176,8 @@ if (paint.a > 1.5 && which == ${TAIL}) vGlow = vec3(2.2, 0.12, 0.05);`);
     a[o + 4] = s * up * tall; a[o + 5] = long * tall; a[o + 6] = k * up * tall; a[o + 7] = 0;
     a[o + 8] = s * long; a[o + 9] = -up; a[o + 10] = k * long; a[o + 11] = 0;
     a[o + 12] = c.x + s * up * lift; a[o + 13] = c.y + long * lift; a[o + 14] = c.z + k * up * lift; a[o + 15] = 1;
-    const livery = kind === 3 ? this.liveries.taxi : kind === BUS ? this.liveries[c.paint! % 4 ? 'city' : 'country'] : kind === 8 ? this.liveries.old : kind > POLE ? this.liveries.lift : kind > BUS ? this.liveries.metro : null;
-    const body = livery ? livery[0] : this.paints[c.paint!], roof = livery ? livery[1] : body;
+    const livery = kind === TAXI ? this.liveries.taxi : kind === BUS ? this.liveries[c.paint! % 4 ? 'city' : 'country'] : kind === OLD ? this.liveries.old : kind > POLE ? this.liveries.lift : kind > BUS ? this.liveries.metro : null;
+    const body = livery ? livery[0] : this.paints[c.paint!], roof = livery ? livery[1] : kind === CITY && c.paint! % 4 === 1 ? this.paints[0] : body; // some small cars have a white roof
     const paint = m.geometry.getAttribute('paint').array, top = m.geometry.getAttribute('roof').array;
     paint[i * 4] = body.r; paint[i * 4 + 1] = body.g; paint[i * 4 + 2] = body.b; paint[i * 4 + 3] = lights;
     top[i * 4] = roof.r; top[i * 4 + 1] = roof.g; top[i * 4 + 2] = roof.b; top[i * 4 + 3] = this.tunnels?.shine(c.x, c.z, c.y) ?? 0;

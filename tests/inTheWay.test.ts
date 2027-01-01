@@ -6,9 +6,9 @@ import { CameraRig, type View } from '../src/camera.ts';
 import { IDS, VEHICLES, type VehicleId } from '../src/car/vehicles.ts';
 import { shapes } from '../src/traffic/cars.ts';
 import { between, InTheWay, TALL } from '../src/traffic/inTheWay.ts';
-import { KINDS } from '../src/traffic/traffic.ts';
+import { BUS, KINDS, OLD } from '../src/traffic/kinds.ts';
 
-const NAMES = ['hatchback', 'saloon', 'van', 'taxi', 'bus', 'front of the metro', 'middle of the metro', 'back of the metro', 'old tram'];
+const NAMES = [...KINDS.map((k) => k.name), 'front of the metro', 'middle of the metro', 'back of the metro', 'old tram'];
 const meshes = shapes().slice(0, TALL.length).map((g) => new Mesh(g, new MeshBasicMaterial({ side: FrontSide })));
 const size = meshes.map((m) => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox!; });
 const long = (kind: number) => KINDS[kind]?.long ?? size[kind].max.z, wide = (kind: number) => KINDS[kind]?.wide ?? 1.33;
@@ -62,23 +62,23 @@ test('whatever stands around the player, the car can be seen', () => {
     }
   }
   console.log(NAMES.map((n, i) => `${n}: not drawn ${gone[i]} times${gone[i] ? `, when it hid at least ${(least[i] * 100).toFixed(0)}%` : ''}; otherwise it hides at most ${(worst[i] * 100).toFixed(0)}%`).join('\n'));
-  assert.ok(gone[4] > 20 && gone[8] > 20);
+  assert.ok(gone[BUS] > 20 && gone[OLD] > 20);
   for (const [i, n] of NAMES.entries()) { assert.ok(worst[i] <= 0.6, `${n} hides ${worst[i]}`); assert.ok(!gone[i] || least[i] >= 0.12, `${n} is gone, but only hid ${least[i]}`); }
 });
 
 test('a bus behind the car goes, and one beside it, ahead of it or further back stays', () => {
   const car = target('hatch'), from = eye('hatch', 'chase'), look = (c: ReturnType<typeof at>) => between(c, car, from);
-  assert.ok(look(at(4, 0, 1.95 + 1.8 + 5.6)));
-  assert.ok(look(at(4, 0, 1.95 + 1.8 + 5.6, { yaw: Math.PI })), 'whichever way it points');
-  assert.ok(look(at(4, 0, 1.95 + 1.8 + 5.6, { slope: 0.08, y: -0.75 })), 'on a hill');
-  assert.ok(!look(at(4, 0, -1.95 - 1.8 - 5.6)), 'ahead');
-  assert.ok(!look(at(4, 3.2, 2)), 'beside');
-  assert.ok(!look(at(4, 0, 14)), 'behind the camera');
+  assert.ok(look(at(BUS, 0, 1.95 + 1.8 + 5.6)));
+  assert.ok(look(at(BUS, 0, 1.95 + 1.8 + 5.6, { yaw: Math.PI })), 'whichever way it points');
+  assert.ok(look(at(BUS, 0, 1.95 + 1.8 + 5.6, { slope: 0.08, y: -0.75 })), 'on a hill');
+  assert.ok(!look(at(BUS, 0, -1.95 - 1.8 - 5.6)), 'ahead');
+  assert.ok(!look(at(BUS, 3.2, 2)), 'beside');
+  assert.ok(!look(at(BUS, 0, 14)), 'behind the camera');
   for (const kind of [0, 1, 3]) assert.ok(!look(at(kind, 0, 1.95 + 1.8 + long(kind))), 'the camera looks over a car');
 });
 
 test('it does not flicker, and nothing goes when nobody looks', () => {
-  const car = target('hatch'), from = eye('hatch', 'far'), way = new InTheWay(), bus = at(4, 0, 30);
+  const car = target('hatch'), from = eye('hatch', 'far'), way = new InTheWay(), bus = at(BUS, 0, 30);
   const picture = (z: number, seen: typeof car | null = car) => { way.look(from, seen); bus.z = z; return way.hides(bus); };
   // comes closer, stops, and rolls to and fro a little
   let z = 30;

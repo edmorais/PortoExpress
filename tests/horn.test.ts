@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { PLACES, position } from '../src/places.ts';
 import { seeded } from '../src/game/shift.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
-import { BUS } from '../src/traffic/cars.ts';
+import { BUS } from '../src/traffic/kinds.ts';
 import { Parked } from '../src/traffic/parked.ts';
 import { Path } from '../src/traffic/path.ts';
 import { Traffic, TRAFFIC, type Body, type Vehicle } from '../src/traffic/traffic.ts';
@@ -70,8 +70,8 @@ const fresh = () => ({ followed: 0, aside: 0, metres: 0, hurried: 0, samples: 0,
 
 test('some drivers in front of the horn make room, and hit nothing', () => {
   const total = fresh(), quiet = fresh(), notes: string[] = [];
-  // four times each: with only 40 cars, how many listen is mostly luck
-  for (const seed of [11, 12, 13, 14]) for (const p of PLACES) { const { x, z } = position(p, manifest.origin); follow(x, z, 90, true, total, notes, seed); }
+  // five times each: with only 40 cars, how many listen is mostly luck
+  for (const seed of [11, 12, 13, 14, 15]) for (const p of PLACES) { const { x, z } = position(p, manifest.origin); follow(x, z, 90, true, total, notes, seed); }
   console.log(`${total.followed} cars followed: ${total.aside} moved over, by ${(total.metres / total.aside).toFixed(1)} m, ${total.hurried} hurried | ${total.over} moments aside, inside cars ${total.cars}, parked cars ${total.parked}, posts ${total.posts}, walls ${total.walls}\n  ${notes.join('\n  ')}`);
   assert.ok(total.followed > 120);
   const share = total.aside / total.followed, heeded = share + total.hurried / total.followed;

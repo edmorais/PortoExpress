@@ -6,13 +6,14 @@ import { Car } from '../src/car/physics.ts';
 import { seeded } from '../src/game/shift.ts';
 import { People, type Driver } from '../src/people/people.ts';
 import { Walks } from '../src/people/walks.ts';
+import { BUS } from '../src/traffic/kinds.ts';
 import { Lanes } from '../src/traffic/lanes.ts';
 import { Path } from '../src/traffic/path.ts';
 import { TRAFFIC, Traffic, knock, type Body, type Vehicle } from '../src/traffic/traffic.ts';
 import { Trams, type Tram } from '../src/traffic/trams.ts';
 import { busStops, crossings, ground, limit, roads, tracks, walls, water, zones } from './city.ts';
 
-const lanes = new Lanes(roads, limit, walls), BUS = 4, far: Body = { x: 1e5, y: 0, z: 1e5, yaw: 0, vx: 0, vz: 0, long: 2, wide: 0.8 };
+const lanes = new Lanes(roads, limit, walls), far: Body = { x: 1e5, y: 0, z: 1e5, yaw: 0, vx: 0, vz: 0, long: 2, wide: 0.8 };
 lanes.addStops(busStops);
 const walks = new Walks(lanes, ground, walls, water, limit, zones, crossings);
 const rail = (): Rail => ({ x: 0, y: 0, z: 0, wire: 0, dx: 0, dz: 0 }), name = (t: Tram) => tracks.runs[t.run].name;
@@ -137,7 +138,7 @@ test('bus stops lie on streets with buses, and paths of buses are gentle', () =>
   for (const run of lanes.stops.keys()) if (!roads.buses(run >> 1)) bad++;
   assert.ok(lanes.stops.size > 800, `${lanes.stops.size} stretches with a stop`);
   assert.ok(bad / lanes.stops.size < 0.02, `${bad} stops on other streets`);
-  const runs = [...lanes.stops.keys()].filter((r) => lanes.open[r] && !lanes.fast(r) && Path.busStreet(lanes, r) === 1), random = seeded(4);
+  const runs = [...lanes.stops.keys()].filter((r) => lanes.open[r] && !lanes.fast(r) && lanes.suits(r) === 1), random = seeded(4);
   let on = 0, all = 0;
   for (let i = 0; i < 300; i++) {
     const path = new Path(lanes, random, runs[Math.floor(random() * runs.length)], 0, true);

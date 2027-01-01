@@ -137,6 +137,22 @@ export const en: Talk = {
         on: ['A piano! That’s what vans are for. Don’t hit anything: I’ll hear about it, and so will the whole street.', 'Another piano. The customer lives on the fourth floor, of course. On the ground floor nobody ever plays.', 'This piano is older than I am, so treat it with respect. Small knocks count as well.'],
         good: 'Perfectly in tune! They played me something over the phone. The cat left the room.', bad: 'That piano only knows sad songs now. And it knows them badly.',
       },
+      guest: {
+        on: ['That’s no parcel, that’s a wedding guest, and she’s late! Drive fast, squeeze past things, take a jump. She likes that. Today, so do I.', 'Another wedding, and another guest who’s late. If you slow down, she sulks. If you fly, she sings.', 'She says she’s been ready for an hour. The hat was ready before she was. Step on it!'],
+        good: 'She was there before the bride! She wants you to drive at her own wedding.', bad: 'She got there in time for the cake, and told everybody why. At least there was cake.',
+      },
+      oldPort: {
+        on: ['That barrel of port is older than the three of us, cat included. Stay on the road and don’t jump, because it mustn’t be shaken.', 'Old port again. It has slept for forty years, so don’t wake it up now. Roads, not lawns.', 'Shaken, this is soup. Unshaken, it’s a fortune. Mind the hilltops.'],
+        good: 'Not one bubble! They opened it and cried a little.', bad: 'They say it’s cloudy, and they don’t mean the weather. Forty years of peace, and then you came.',
+      },
+      clock: {
+        on: ['A grandfather clock, and it’s always right. Set off gently and brake early, or it will tell stories instead of the time.', 'Another grandfather clock. Brake as if my coffee were on the dashboard.', 'This clock was wrong only once in its life, and the last driver still says sorry. No fast starts.'],
+        good: 'Right to the second! I’ve set my watch by it. The cat has set its dinner by it.', bad: 'That clock struck thirteen. They asked me what to do with the extra hour.',
+      },
+      beehive: {
+        on: ['A beehive! If you keep the peace, so will they. Don’t use the horn and don’t hit anything, or the whole street will run.', 'The bees are moving house again. Hands off the horn. They think it’s a challenge.', 'Thirty thousand bees, and every one of them has a temper. One knock, and you’ll have the pavement to yourself.'],
+        good: 'Not one sting! They sent us a jar of honey. The cat is stuck to it.', bad: 'I have a list of the people who were stung. It’s in alphabetical order, and it has two pages.',
+      },
     },
     noVan: 'Somebody wants a piano moved. I said yes. Then I looked at your car and said no. Pianos only travel by van.',
     regulars: 'That was one of our regulars. Treat them well: they tip better every time, and they’ll tell you things that they never tell me.',

@@ -13,7 +13,7 @@ import { pt as talkPt } from '../src/text/talk.pt.ts';
 import { manifest, roads } from './city.ts';
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/city/streets.json', import.meta.url), 'utf8')), roads, manifest.origin, manifest.classes);
-const STEP = 1 / 120, old = COURSES.find((c) => c.id === 'old')!, gates = old.gates.map((g) => gateAt(g, roads, streets));
+const STEP = 1 / 120, old = COURSES.find((c) => c.id === 'oldCity')!, gates = old.gates.map((g) => gateAt(g, roads, streets));
 const at = (i: number, up = 0) => ({ x: gates[i].x, y: gates[i].y + up, z: gates[i].z });
 /** Goes on for some seconds with the car in one place. */
 function wait(run: Run, seconds: number, car: { x: number; y: number; z: number }) { for (let t = 0; t < seconds - 1e-9; t += STEP) run.update(STEP, car); return run.events.splice(0); }
@@ -85,11 +85,11 @@ test('medals, and what they are compared with', () => {
 });
 
 test('best times are saved, and nothing damaged comes back', () => {
-  const best: Best = { time: 140.25, splits: [50, 90.5, 140.25], car: 'van' }, all: Bests = { old: best, roof: { time: 110, splits: [110], car: 'city' } };
+  const best: Best = { time: 140.25, splits: [50, 90.5, 140.25], car: 'van' }, all: Bests = { oldCity: best, roof: { time: 110, splits: [110], car: 'city' } };
   assert.deepEqual(readBests(writeBests(all)), all);
-  for (const bad of [null, '', 'x', '[]', 'null', '{"old":null}', '{"old":5}', '{"nowhere":{"time":1,"splits":[1],"car":"hatch"}}']) assert.deepEqual(readBests(bad), {}, `${bad}`);
+  for (const bad of [null, '', 'x', '[]', 'null', '{"oldCity":null}', '{"oldCity":5}', '{"nowhere":{"time":1,"splits":[1],"car":"hatch"}}']) assert.deepEqual(readBests(bad), {}, `${bad}`);
   const wrong: Partial<Record<keyof Best, unknown>>[] = [{ splits: [50, 140.25] }, { splits: [90, 50, 140.25] }, { splits: [50, 90, null] }, { splits: [-1, 90, 140.25] }, { time: 100 }, { time: '140.25' }, { car: 'rocket' }];
-  for (const w of wrong) assert.deepEqual(readBests(JSON.stringify({ old: { ...best, ...w }, roof: all.roof })), { roof: all.roof }, JSON.stringify(w));
+  for (const w of wrong) assert.deepEqual(readBests(JSON.stringify({ oldCity: { ...best, ...w }, roof: all.roof })), { roof: all.roof }, JSON.stringify(w));
 });
 
 /** Drives round a bend and over a hill at 20 m/s. */

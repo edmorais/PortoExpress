@@ -7,7 +7,8 @@ import type { Crossings } from '../city/crossings.ts';
 import type { Limit } from '../city/limit.ts';
 import type { WallMap } from '../city/walls.ts';
 import type { Lanes } from './lanes.ts';
-import { KINDS, PAINTS, type Body } from './traffic.ts';
+import { KINDS, MIX, PAINTS } from './kinds.ts';
+import type { Body } from './traffic.ts';
 
 export interface ParkedCar extends Body { slope: number; kind: number; paint: number }
 
@@ -16,8 +17,6 @@ const RAILS = 1.6;
 /** Metres between a car and the stripes of a crossing. */
 const STRIPES = 2;
 const PLACE = 5.7, FULL = [0.35, 0.5, 0.65, 0.8];
-/** What sort of cars they are: KINDS in traffic.ts. */
-const MIX = [0, 0, 1, 0, 1, 2, 0, 1];
 /** In a car park only the cars on the floors around the player are there, in metres of height, and only from nearby. */
 const FLOORS = 5, NEARBY = 110;
 
@@ -47,7 +46,7 @@ export class Parked {
   /** keep: places where nobody may park. inside: the cars in the car park, as x, y, z and direction. */
   constructor(lanes: Lanes, surface: Surface, walls: WallMap, limit: Limit, keep: { x: number; z: number }[], crossings?: Crossings, inside: [number, number, number, number][] = []) {
     this.lanes = lanes; this.surface = surface; this.walls = walls; this.limit = limit; this.keep = keep; this.crossings = crossings;
-    this.inside = inside.map(([x, y, z, yaw], i) => { const kind = MIX[Math.floor(chance(i, 1, 2) * 8)], { long, wide } = KINDS[kind]; return { x, y, z, yaw, vx: 0, vz: 0, long, wide, kind, paint: Math.floor(chance(i, 3, 4) * PAINTS), slope: 0 }; });
+    this.inside = inside.map(([x, y, z, yaw], i) => { const kind = MIX[Math.floor(chance(i, 1, 2) * MIX.length)], { long, wide } = KINDS[kind]; return { x, y, z, yaw, vx: 0, vz: 0, long, wide, kind, paint: Math.floor(chance(i, 3, 4) * PAINTS), slope: 0 }; });
   }
 
   /** The cars along one piece of road. Nobody parks where the street is closed. */
@@ -64,7 +63,7 @@ export class Parked {
         if (!kerb) continue;
         for (let i = 0; i < places; i++) {
           if (chance(e, i, side) > FULL[r.crowded(e)]) continue;
-          const kind = MIX[Math.floor(chance(e, i, side + 5) * 8)], { long: half, wide } = KINDS[kind], s = first + ((last - first) * (i + 0.5)) / places + (chance(e, i, side + 9) - 0.5) * 0.7, off = (kerb - wide) * side;
+          const kind = MIX[Math.floor(chance(e, i, side + 5) * MIX.length)], { long: half, wide } = KINDS[kind], s = first + ((last - first) * (i + 0.5)) / places + (chance(e, i, side + 9) - 0.5) * 0.7, off = (kerb - wide) * side;
           const px = x + dx * s - dz * off, pz = z + dz * s + dx * off, along = r.oneWay(e) ? 1 : side, fx = dx * along, fz = dz * along;
           const y = this.surface.surface(px, pz, r.y[a] + ((r.y[b] - r.y[a]) * s) / long + 1);
           const car: ParkedCar = { x: px, y, z: pz, yaw: Math.atan2(-fx, -fz), vx: 0, vz: 0, long: half, wide, kind, paint: Math.floor(chance(e, i, side + 13) * PAINTS), slope: (this.surface.surface(px + fx * 1.3, pz + fz * 1.3, y + 1) - this.surface.surface(px - fx * 1.3, pz - fz * 1.3, y + 1)) / 2.6 };

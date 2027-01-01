@@ -15,9 +15,10 @@ export interface Item {
   needs?: number;
 }
 
-/** hot: it cools down. corners: it does not like them. asleep: it wakes up when the car stops. big: it needs a van, and suffers most from a crash. */
-export type Rule = 'hot' | 'corners' | 'asleep' | 'big';
-export type SpecialId = 'francesinha' | 'weddingCake' | 'rooster' | 'piano';
+/** hot: it cools down. corners: it does not like them. asleep: it wakes up when the car stops. big: it needs a van, and suffers most from a crash.
+ *  late: a passenger who wants to go fast. shaken: it has to stay on the road. steady: no fast starts and no hard braking. bees: no noise and no knocks. */
+export type Rule = 'hot' | 'corners' | 'asleep' | 'big' | 'late' | 'shaken' | 'steady' | 'bees';
+export type SpecialId = 'francesinha' | 'weddingCake' | 'rooster' | 'piano' | 'guest' | 'oldPort' | 'clock' | 'beehive';
 export type ItemId = SpecialId | 'books' | 'cake' | 'flowers' | 'medicine' | 'tiles' | 'crockery' | 'guitar' | 'computer' | 'bread' | 'painting' | 'washer' | 'papers' | 'fish' | 'port' | 'tins';
 
 export const ITEMS: Item[] = [
@@ -48,4 +49,8 @@ export const SPECIALS: (Item & { id: SpecialId; rule: Rule })[] = [
   { id: 'francesinha', fragile: 0.8, weight: 0.05, pay: 1.6, time: 1, rule: 'hot' },
   { id: 'weddingCake', fragile: 1.8, weight: 0.15, pay: 1.7, time: 1.3, rule: 'corners' },
   { id: 'rooster', fragile: 0.9, weight: 0.05, pay: 1.6, time: 1.05, rule: 'asleep' },
+  { id: 'guest', fragile: 0.5, weight: 0.2, pay: 1.65, time: 0.9, rule: 'late' },
+  { id: 'oldPort', fragile: 1.9, weight: 0.6, pay: 1.65, time: 1.1, rule: 'shaken' },
+  { id: 'clock', fragile: 1.6, weight: 0.5, pay: 1.7, time: 1.25, rule: 'steady' },
+  { id: 'beehive', fragile: 0.7, weight: 0.15, pay: 1.6, time: 1.05, rule: 'bees' },
 ];

@@ -20,11 +20,13 @@ const SPEED: Record<string, number> = {
   motorway: 25, trunk: 20, primary: 14, secondary: 12, tertiary: 10, unclassified: 8, residential: 7, service: 3,
 };
 
-/** Routes only go against the traffic if there is hardly another way: it counts as this many times the distance, on
- *  motorways and on streets. */
-const WRONG_WAY = 15, WRONG_STREET = 4;
+/** Routes only go against the traffic if there is no other way: it counts as this many times the distance. But nobody has to go
+ *  around the block for a door that is only so many metres behind the car. */
+const AGAINST = 100, BEHIND = 15;
+/** The same in a street that nobody can leave, or reach, in any other way. */
+const TRAPPED = 4;
 /** And through a street that is closed because of roadworks only if one is in there already. */
-const SHUT = 60;
+const SHUT = 1000;
 /** Up and down the ramps of a car park, in m/s. */
 const RAMP = 6;
 
@@ -58,7 +60,6 @@ export class Roads {
   private flow: Uint8Array;
   private rows: Uint8Array;
   private speed: number[];
-  private against: number[];
   private grid = new Map<number, number[]>();
   private firstLink: Uint32Array;
   private links: Uint32Array;
@@ -79,7 +80,6 @@ export class Roads {
     this.covered = new Uint8Array(buffer, at + nEdges * 3, nEdges);
     this.limit = new Uint8Array(buffer, at + nEdges * 4, nEdges * 4);
     this.speed = classes.map((c) => SPEED[c] ?? 5);
-    this.against = classes.map((c) => (c === 'motorway' || c === 'trunk' ? WRONG_WAY : WRONG_STREET));
     this.flow = new Uint8Array(buffer, at + nEdges * 8, nEdges);
     this.rows = new Uint8Array(buffer, at + nEdges * 9, nEdges);
 
@@ -286,25 +286,48 @@ export class Roads {
     return this.plan(from, to)?.points ?? null;
   }
 
+  /** Which places the traffic can get to from the main roads, and from which it can get back to them. Worked out once. */
+  private trapped: { into: Uint8Array; outOf: Uint8Array } | null = null;
+  private traps() {
+    const count = this.nodes.length / 3, reached = (start: number, back: boolean) => {
+      const seen = new Uint8Array(count), list = [start];
+      seen[start] = 1;
+      for (let i = 0; i < list.length; i++) for (const e of this.at(list[i])) {
+        const b = this.other(e, list[i]);
+        if (!seen[b] && this.allows(e, back ? b : list[i])) { seen[b] = 1; list.push(b); }
+      }
+      return { seen, many: list.length };
+    };
+    // from any place that most others can be reached from, and that most can reach
+    for (let n = 0; ; n = (n + 7919) % count) {
+      const into = reached(n, false), outOf = into.many > count / 2 && reached(n, true);
+      if (outOf && outOf.many > count / 2) return { into: into.seen, outOf: outOf.seen };
+    }
+  }
+
   /** Quickest route (A* search), with its length and the time it takes at typical speeds. */
   plan(from: Place, to: Place): Route | null {
     const start = this.nearest(from.x, from.z, 400, true, from.y), goal = this.nearest(to.x, to.z, 400, true, to.y);
     if (!start || !goal) return null;
     const { nodes, edges } = this, gx = goal.x, gz = goal.z;
     /** Seconds along an edge for each metre, when it is left at a node. */
-    const slow = (e: number, n: number) => ((this.allows(e, this.other(e, n)) ? 1 : this.against[this.kinds[e]]) * (this.closed.has(e) ? SHUT : 1)) / this.typicalSpeed(e);
+    const { into, outOf } = (this.trapped ??= this.traps());
+    const slow = (e: number, n: number) => {
+      const from = this.other(e, n);
+      return ((this.allows(e, from) ? 1 : into[n] && outOf[from] ? AGAINST : TRAPPED) * (this.closed.has(e) ? SHUT : 1)) / this.typicalSpeed(e);
+    };
     const reach = (p: RoadPoint, n: number, leave: number) => Math.hypot(nodes[n * 3] - p.x, nodes[n * 3 + 1] - p.z) * slow(p.edge, leave);
-    if (start.edge === goal.edge) {
-      const metres = Math.hypot(gx - start.x, gz - start.z);
-      return { points: [[start.x, start.z], [gx, gz]], heights: this.carPark(goal.edge) ? [start.y, goal.y] : [null, null], metres, seconds: metres / this.typicalSpeed(start.edge), edges: [start.edge] };
-    }
+    // both on the same piece of road
+    const metres = start.edge === goal.edge ? Math.hypot(gx - start.x, gz - start.z) : Infinity, towards = edges[start.edge * 2 + ((gx - start.x) * start.dx + (gz - start.z) * start.dz > 0 ? 1 : 0)];
+    const straight = metres * slow(start.edge, towards), direct = () => ({ points: [[start.x, start.z], [gx, gz]], heights: this.carPark(goal.edge) ? [start.y, goal.y] : [null, null], metres, seconds: metres / this.typicalSpeed(start.edge), edges: [start.edge] }) as Route;
+    if (metres < BEHIND || (metres < Infinity && this.allows(start.edge, this.other(start.edge, towards)))) return direct();
     const cost = new Float64Array(nodes.length / 3).fill(Infinity);
     const came = new Int32Array(nodes.length / 3).fill(-1), via = new Int32Array(nodes.length / 3).fill(-1);
     const heap: [number, number][] = [];
     const guess = (n: number) => Math.hypot(nodes[n * 3] - gx, nodes[n * 3 + 1] - gz) / 25;
     for (const n of [edges[start.edge * 2], edges[start.edge * 2 + 1]]) { cost[n] = reach(start, n, n); push(heap, [cost[n] + guess(n), n]); }
     const ends = [edges[goal.edge * 2], edges[goal.edge * 2 + 1]];
-    let least = Infinity, last = -1;
+    let least = metres < Infinity ? straight : Infinity, last = -1;
     while (heap.length) {
       const [score, a] = pop(heap);
       if (score >= least) break;
@@ -320,7 +343,7 @@ export class Roads {
         if (c < cost[b]) { cost[b] = c; came[b] = a; via[b] = e; push(heap, [c + guess(b), b]); }
       }
     }
-    if (last < 0) return null;
+    if (last < 0) return metres < Infinity ? direct() : null;
     const points: [number, number][] = [[gx, gz]];
     const levels = [goal.y];
     for (let n = last; n >= 0; n = came[n]) { points.push([nodes[n * 3], nodes[n * 3 + 1]]); levels.push(this.y[n]); }
@@ -331,14 +354,14 @@ export class Roads {
     for (let n = last; via[n] >= 0; n = came[n]) used.push(via[n]);
     used.push(start.edge);
     used.reverse();
-    let metres = 0, seconds = 0;
+    let long = 0, seconds = 0;
     for (let i = 1; i < points.length; i++) {
       const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
-      metres += d;
+      long += d;
       seconds += d / this.typicalSpeed(used[i - 1]);
     }
     const inside = used.map((e) => this.carPark(e)), heights = levels.map((y, i) => (inside[i - 1] || inside[i] ? y : null));
-    return { points, heights, metres, seconds, edges: used };
+    return { points, heights, metres: long, seconds, edges: used };
   }
 }
 
