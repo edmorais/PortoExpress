@@ -609,7 +609,7 @@ Asked for by Eduardo on 29 December 2026.
 - **Sleeping rooster:** wakes up when the car stands still for more than 3.2 seconds, and loses 5% for every second until it drives on. A warning comes after 1.4 seconds.
 - **Piano:** needs a van, weighs a lot, breaks easily and pays best. It has no other rule.
 - **Late wedding guest (1 January 2027):** the opposite of careful. Her mood begins at 70%. It drops by 1.8% a second when the car is slower than 22 km/h for more than 3.5 seconds, rises slowly above 47 km/h, and rises by 8% with every close pass, slide or jump. Short stops cost nothing. She goes straight to her address, and her time is a little tight.
-- **Old port (1 January 2027):** loses up to 5% for every second off the road, and some with every jump and every hilltop that is taken too fast. Below about 15 km/h it does not mind. There are no real kerbs on the map, so leaving the road counts instead.
+- **Old port (1 January 2027):** loses up to 5% for every second off the road, and some with every jump and every hilltop that is taken too fast. Below about 15 km/h it does not mind. Most streets have no kerbs in the game, so leaving the road counts instead.
 - **Grandfather clock (1 January 2027):** wants gentle starts and gentle brakes. With the clock on board, full power from a standstill costs about 4%, and full brakes from 45 km/h about 6%. Half as much on a gamepad, or short taps on the keys, cost nothing.
 - **Beehive (1 January 2027):** the horn, a knock or something that is run over brings the bees out for 5 seconds, which costs 2.5% a second. Everybody within 15 metres runs away.
 - **When they come:** from day 2, one in every round that is collected, if it fits, up to two a day in a car and three in a van (Eduardo's limit, `specialMost`). It is never among the packages that are in the car in the morning, nor among those of a shop. The ones that are new to the player come first, and none comes twice on a day. The arrow points to it first, but the player can choose another.
@@ -700,6 +700,15 @@ Eduardo decided against a rival courier.
 - **What they cost:** each has 1,000 to 1,500 triangles instead of about 370. In a street downtown with 25 moving and 50 parked cars that makes 6% more to draw, and no measurable difference in time on the laptop's graphics card.
 - **Timed runs:** four of them have new medal times, because the way without wrong turns is longer. “The old streets” now starts at the Cathedral. In the old order, one-way streets would have made it 60% longer.
 - **Checked by tests:** `tests/narrow.test.ts`, `tests/wake.test.ts`, `tests/cars.test.ts` and `tests/trams.test.ts`.
+
+**Kerbs along raised roads: built (2 January 2027, `tools/kerbs.ts`)**
+
+- **Why:** along about 40 km of road edges the road ended 5 to 70 cm above the grass or the bare earth beside it, with a bare side like a slab. Lowering or raising the roads had looked much worse, so their heights stay as they are.
+- **What there is now:** 33 km of kerb stones, 30 cm wide, or 16 cm where there is little room. They stand outside the edge of the road, a little higher than it. Behind them the grass or the earth comes up to the stones with a gentle slope. Eduardo chose this over the stones alone.
+- **Where there is none:** 5 km with a wall, a fence, a café table or another road too close. They also stop at 58 small stubs of road or pavement that stick out of the edge, as at a drive.
+- **The roads are the same:** of 2.6 million points on all roads, about 2,700 have another height, all at the outermost edge, where the kerb begins.
+- **Driving:** a car gets over a kerb as well as over the bare edge before, and easier where the edge was highest. Where there is no room for a slope behind it, the kerb stays low enough to climb, 45 cm. The first version did not do that, and a test found 21 places where a car could not get back on the road. The ground behind a kerb is soft, so it gives off dust and mud like the rest of the grass.
+- **Checked by tests:** `tests/kerbStones.test.ts`.
 
 ### 7. Release
 Testing on several computers and browsers, the itch.io page and an early public version. Phones come after this.

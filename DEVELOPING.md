@@ -266,6 +266,7 @@ Most of it comes from OpenStreetMap. Each tool downloads a newer copy.
 | `signs.ts` | decides which traffic signs stand where. `APART` and `CROWD` say how many are too many |
 | `cafes.ts` | puts out the tables and the carts (`cafes.json`), in 10 seconds. `LIKELY` says how many cafés have tables outside if nobody knows, and `APART` how far carts are from each other |
 | `tunnels.ts` | paints the insides of tunnels, hangs up their lamps, and draws the lines on their roads, in 5 seconds. `CHOSEN` says which design a tunnel gets |
+| `kerbs.ts` | puts kerb stones along roads that end a little above grass or bare earth, and brings the ground behind them up to the stones, in 20 seconds. Needs a map without kerbs: it stops if they are there already |
 | `busy.ts` | works out from the data how busy every part of the city is, in a second |
 | `quarters.ts` | joins the parishes into the quarters of the game (`quarters.json`), in a second. Run it again after a change to `QUARTERS` |
 

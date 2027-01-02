@@ -13,6 +13,8 @@ export const RAILING = 203;
 export const TUNNEL_WALL = 132;
 /** The ceiling of a tunnel, after tools/tunnels.ts has painted it. */
 export const TUNNEL_CEILING = 129;
+/** Grass, and bare earth, behind the kerb of a road. See tools/kerbs.ts. */
+export const VERGE = 253, EARTH = 254;
 /** Landmarks: windows from 205, then iron, stone and roofs. The numbers in FINE are small details. See tools/model_kit.py. */
 export const isLandmark = (code: number) => code >= 205 && code <= 235;
 export const FINE = [221, 226, 231];

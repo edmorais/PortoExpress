@@ -1,7 +1,7 @@
 import { AlwaysStencilFunc, Color, DataTexture, DoubleSide, FrontSide, IncrementStencilOp, EqualStencilFunc, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, MeshLambertMaterial, RedFormat, RepeatWrapping, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { buildingMaterial, setSimpleBuildings } from './facades.ts';
 import { cartoon, vivid } from './light.ts';
-import { TUNNEL_CEILING } from './tileFormat.ts';
+import { EARTH, TUNNEL_CEILING, VERGE } from './tileFormat.ts';
 import { HIGH, TUNNEL_LIGHT, TUNNEL_POINTS, TUNNEL_WALLS } from './tunnelPaint.ts';
 
 /** Soft random spots, as a picture that repeats: looking it up is much faster than working it out for every pixel.
@@ -153,10 +153,11 @@ farLandMaterial.customProgramCacheKey = () => 'far';
  * Roads lie a touch behind walls, or their edges would show through these as broken lines, but before terrainShape.
  */
 const structure = patch(new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 }), /* glsl */ `
-  diffuseColor.rgb *= worn(spots(vLocal.xz + vLocal.y * 0.75, 32.0));
+  bool verge = abs(vColor.a * 255.0 - ${VERGE}.0) < 0.5, earth = abs(vColor.a * 255.0 - ${EARTH}.0) < 0.5; // these look like the ground beside them
+  if (!earth) diffuseColor.rgb *= worn(verge ? spots(vLocal.xz, 40.0) * 0.6 + spots(vLocal.xz, 7.0) * 0.4 : spots(vLocal.xz + vLocal.y * 0.75, 32.0));
   if (wet > 0.0) { // on top, but not in tunnels
-    float open = vColor.a > 0.75 && facing().y > 0.9 ? wet : 0.0, shine = gleam(1.0) * open;
-    diffuseColor.rgb *= 1.0 - 0.22 * open;
+    float open = vColor.a > 0.75 && !verge && !earth && facing().y > 0.9 ? wet : 0.0, shine = gleam(1.0) * open;
+    diffuseColor.rgb *= 1.0 - 0.22 * open - (verge ? 0.1 * wet : 0.0);
     totalEmissiveRadiance += mirror * shine;
     #ifdef NIGHT
     totalEmissiveRadiance += dot(texture2D(pools, vPool).rg, vec2(1.0)) * lamp * shine * 0.5;

@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import type { Roads, Water } from './roads.ts';
 import type { Terrain } from './terrain.ts';
-import { UNIT, WATER, isLandmark, isMarking, type TileData } from './tileFormat.ts';
+import { EARTH as EARTHY, UNIT, VERGE, WATER, isLandmark, isMarking, type TileData } from './tileFormat.ts';
 
 /** Surfaces that lean less than this can be driven on, others are walls. Also in tools/export_map.py. */
 export const LEVEL = 0.35;
@@ -12,12 +12,16 @@ const MARGIN = 16;
 /** Cracks up to about this wide between triangles do not matter. */
 const CRACK = 0.02 / UNIT;
 
-interface Drawn { corners: Int16Array; start: Uint32Array; items: Uint32Array; gone: Uint8Array }
+/** soft: the colour of the triangles that are grass or earth behind a kerb, by where they begin in corners. */
+interface Drawn { corners: Int16Array; start: Uint32Array; items: Uint32Array; gone: Uint8Array; soft: Map<number, Color> }
 type Shape = Pick<TileData, 'structures' | 'rim' | 'cut'>;
 interface Tile { shape: Shape; paint: TileData['ground']; sorted?: Drawn }
 
 /** Bare land, and the colours of tracks, sand and playgrounds. Everything else that is soft is some kind of green. From tools/export_map.py and greenery.py. */
 const BARE = new Color(0xb09c80), EARTH = new Set([0xa08f70, 0xdccba2, 0xc9a36a].map((c) => { const { r, g, b } = new Color(c); return [r, g, b].map((v) => Math.round(v * 255)).join(); }));
+
+/** Whether a colour of the painted ground is grass, earth or sand, and not asphalt or stone. */
+export const isSoft = (red: number, green: number, blue: number) => blue < green * 0.46 || EARTH.has([red, green, blue].join());
 
 /**
  * The surface you see is the surface you drive on: heights come from the drawn triangles of roads, ramps,
@@ -77,7 +81,7 @@ export class Ground {
   }
 
   /** The same for raised roads, ramps and tunnels only. */
-  private built(x: number, z: number, y: number): number {
+  built(x: number, z: number, y: number): number {
     let best = -Infinity;
     this.around(x, z, (tile, u, v) => { best = Math.max(best, highest((tile.sorted ??= this.sort(tile.shape)), this.side, u, v, y / UNIT) * UNIT); });
     return best;
@@ -87,8 +91,11 @@ export class Ground {
   soft(x: number, z: number, y: number): Color | null {
     const land = this.terrain.at(x, z);
     // in a tunnel, or on a road that is not painted on the ground
-    if (land > y + 1 || this.water.at(x, z) || this.built(x, z, y + 0.5) > land - 0.1) return null;
-    let found: Color | null = BARE;
+    if (land > y + 1 || this.water.at(x, z)) return null;
+    let road = -Infinity, found: Color | null = null;
+    this.around(x, z, (tile, u, v) => { const sorted = (tile.sorted ??= this.sort(tile.shape)), h = highest(sorted, this.side, u, v, (y + 0.5) / UNIT) * UNIT; if (h > road) { road = h; found = sorted.soft.get(top) ?? null; } });
+    if (road > land - 0.1) return found;
+    found = BARE;
     this.around(x, z, ({ paint: { position: p, color, index } }, u, v) => { for (let i = 0; i < index.length; i += 3) {
       const a = index[i] * 4, b = index[i + 1] * 4, c = index[i + 2] * 4, ax = p[a] - u, bx = p[b] - u, cx = p[c] - u;
       if ((ax > 0 && bx > 0 && cx > 0) || (ax < 0 && bx < 0 && cx < 0)) continue;
@@ -96,7 +103,7 @@ export class Ground {
       if (!((k >= 0 && l >= 0 && m >= 0) || (k <= 0 && l <= 0 && m <= 0)) || !(k || l || m)) continue;
       // the first one is on top: see groundMaterial
       const [red, green, blue] = color.subarray(a, a + 3);
-      found = blue < green * 0.46 || EARTH.has([red, green, blue].join()) ? new Color(red / 255, green / 255, blue / 255) : null;
+      found = isSoft(red, green, blue) ? new Color(red / 255, green / 255, blue / 255) : null;
       return true;
     } });
     return found;
@@ -104,7 +111,7 @@ export class Ground {
 
   /** Sorts the level triangles of a tile into squares. */
   private sort({ structures: { position: p, color, index }, rim, cut }: Shape): Drawn {
-    const { side } = this, corners: number[] = [], half = this.size / 2 / UNIT + MARGIN / UNIT;
+    const { side } = this, corners: number[] = [], soft = new Map<number, Color>(), half = this.size / 2 / UNIT + MARGIN / UNIT;
     const take = (q: Int16Array, a: number, b: number, c: number) => {
       const ux = q[b] - q[a], uy = q[b + 1] - q[a + 1], uz = q[b + 2] - q[a + 2], vx = q[c] - q[a], vy = q[c + 1] - q[a + 1], vz = q[c + 2] - q[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -114,7 +121,10 @@ export class Ground {
     };
     for (let i = 0; i < index.length; i += 3) {
       const code = color[index[i] * 4 + 3];
-      if (!isMarking(code) && !isLandmark(code)) take(p, index[i] * 4, index[i + 1] * 4, index[i + 2] * 4);
+      if (isMarking(code) || isLandmark(code)) continue;
+      const before = corners.length, c = index[i] * 4;
+      take(p, c, index[i + 1] * 4, index[i + 2] * 4);
+      if ((code === VERGE || code === EARTHY) && corners.length > before) soft.set(before, new Color(color[c] / 255, color[c + 1] / 255, color[c + 2] / 255));
     }
     for (let i = 0; i < rim.length; i += 12) take(rim, i, i + 4, i + 8);
     const cell = (v: number) => Math.max(0, Math.min(side - 1, Math.floor((v + half) / CELL)));
@@ -132,10 +142,12 @@ export class Ground {
     each((c, t) => { items[fill[c]++] = t; });
     const gone = new Uint8Array(this.squares * this.squares * 2);
     for (const t of cut) gone[t] = 1;
-    return { corners: Int16Array.from(corners), start, items, gone };
+    return { corners: Int16Array.from(corners), start, items, gone, soft };
   }
 }
 
+/** Which triangle the last call of highest found. */
+let top = -1;
 /** Height of the highest triangle at a point that is not above y, all in the units and position of the tile. */
 function highest({ corners: c, start, items }: Drawn, side: number, x: number, z: number, y: number): number {
   const half = (side * CELL) / 2, cell = Math.floor((z + half) / CELL) * side + Math.floor((x + half) / CELL);
@@ -152,7 +164,7 @@ function highest({ corners: c, start, items }: Drawn, side: number, x: number, z
     if (x < Math.min(ax, bx, cx) - CRACK || x > Math.max(ax, bx, cx) + CRACK || z < Math.min(az, bz, cz) - CRACK || z > Math.max(az, bz, cz) + CRACK) continue;
     const ay = c[t + 1], by = c[t + 4], cy = c[t + 7];
     const h = Math.max(Math.min(ay, by, cy), Math.min(Math.max(ay, by, cy), (wa * ay + wb * by + wc * cy) / (wa + wb + wc)));
-    if (h > best && h <= y) best = h;
+    if (h > best && h <= y) { best = h; top = t; }
   }
   return best;
 }
