@@ -8,7 +8,7 @@
 
 | | |
 |---|---|
-| ![The car in Gaia in the evening, with the Luís I bridge and Ribeira behind it](release/screenshots/1-evening-by-the-bridge.png) | ![Driving up Rua dos Clérigos towards the tower](release/screenshots/2-rua-dos-clerigos.png) |
+| ![Driving along the quay in Gaia in the evening, with the Luís I bridge ahead](release/screenshots/1-evening-by-the-bridge.png) | ![Driving up Rua dos Clérigos towards the church](release/screenshots/2-rua-dos-clerigos.png) |
 | ![Choosing a car and its colour in the garage](release/screenshots/3-garage.png) | ![Rain in Foz](release/screenshots/4-rain-in-foz.png) |
 
 ## The game
