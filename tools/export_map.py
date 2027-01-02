@@ -1118,7 +1118,7 @@ def main():
     def paint(tris, colour):
         if len(tris):
             layers.append((np.array(tris, np.float64), linear(colour) + (255,)))
-    areas = [(area_triangles(name), colour) for name, colour in AREAS if name != 'water']
+    areas = [(area_triangles(name), colour) for name, colour in AREAS if name != 'water'] + [(landmarks.yards(monuments), dict(AREAS)['areas_pedestrian'])]
     paths = [(ribbon(l, w), colour) for name, w, colour in PATHS for line in lines(name) for l in on_land(line, mask)]
     green = Greenery((float(scene['lat']), float(scene['lon'])), BOUNDS, ROAD_AREA)
     wild = [t for tris, _ in areas[:2] for t in tris]

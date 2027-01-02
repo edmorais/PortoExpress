@@ -570,6 +570,14 @@ Asked for by Eduardo on 29 December 2026.
 - **What was wrong:** the building on the south side of Praça de Dom João I looked broken, because the Blender map has only its columns, its top floor and its back walls. Its whole front was missing.
 - **Now:** a model of its own, with the tall front of seven bays standing on eight columns and the open gallery behind them. The columns are solid, and a car that drives straight fits through the gallery from end to end. The paintings on the ceiling of the gallery are works of art, so they are left out.
 
+**Seven more landmarks: built (`tools/landmarks_palaces.py`)**
+
+- **Downtown:** the Paço Episcopal beside the cathedral, with its granite doorway and the dome over its stairs; the Palácio das Cardosas at the foot of the Aliados, 29 windows wide, with the house behind it on Largo dos Lóios; and the garage of O Comércio do Porto, with its round tower above the way in.
+- **Further west:** the museum Soares dos Reis with its red upper floor and stone vases, the dark pink Casa Andresen in the botanical garden, the faculty of architecture with its four white towers, its long wing and the round library, and the Tram Museum in the old power station by the river, with the wooden sheds where the trams go in.
+- **How exact they are:** outlines and places come from OpenStreetMap, the look from photographs on Wikimedia Commons, and most heights are estimates from those photographs. Coats of arms, the relief on the gable of the museum and the letters on the garage and the Tram Museum are left out.
+- **Packages** go to all seven. The yard in front of the Tram Museum is paved and open, so a car can drive up to its doors. The two houses beside the museum Soares dos Reis look old now as well.
+- **Checked by a test:** `tests/landmarks.test.ts` like all others.
+
 **Busy places: built**
 
 - **What it is:** more people in the parts of the city that are busy in reality, such as Ribeira, Rua de Santa Catarina and the Pólo Universitário. Around the player there are up to about 220 instead of 110 there, at the best level of the graphics. They also stay closer to the player, within 85 to 100 m instead of 120, so that one sees them.

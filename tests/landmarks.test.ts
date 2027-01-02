@@ -92,6 +92,14 @@ const LANDMARKS: [string, number, number, number, number, number][] = [
   ['planetarium', -185, 1320, 43, 10.9, 1150],
   ['harmonia mill', 5196, 2270, 37, 28.4, 12350],
   ['military museum', 3456, 1886, 42, 16.9, 3200],
+  ['paco episcopal', 2070, 2297, 41, 27.9, 9050],
+  ['cardosas', 2073, 1869, 53, 24.7, 10150],
+  ['comercio garage', 2043, 1614, 24, 27.5, 1650],
+  ['soares dos reis', 1241, 1630, 48, 20.2, 4300],
+  ['casa andresen', -528, 1005, 24, 18.5, 3200],
+  ['architecture towers', 2, 1398, 62, 18.4, 2550],
+  ['architecture wing', -18, 1360, 71, 9.5, 1050],
+  ['tram museum', 311, 1622, 69, 14.4, 2200],
 ];
 
 /** Calls visit with the middle, the highest point and the code of all triangles of a mesh. */

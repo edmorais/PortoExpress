@@ -61,6 +61,13 @@ export const LANDMARKS = [
   { id: 'planetarium', lat: 41.15067, lon: -8.6389 },
   { id: 'harmonia', lat: 41.1424, lon: -8.57412 },
   { id: 'military', lat: 41.14597, lon: -8.59527 },
+  { id: 'paco', lat: 41.14221, lon: -8.61163 },
+  { id: 'cardosas', lat: 41.14595, lon: -8.61155 },
+  { id: 'comercio', lat: 41.14814, lon: -8.61213 },
+  { id: 'soaresReis', lat: 41.14762, lon: -8.62155 },
+  { id: 'botanic', lat: 41.15374, lon: -8.64251 },
+  { id: 'architecture', lat: 41.15, lon: -8.63654 },
+  { id: 'trams', lat: 41.14758, lon: -8.633 },
 ] as const satisfies Place[];
 export type LandmarkId = (typeof LANDMARKS)[number]['id'];
 

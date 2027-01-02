@@ -18,6 +18,8 @@ const landmarks = {
   quartel: 'Praça da República barracks', trindadeStation: 'Trindade metro station', library: 'The public library', feup: 'Faculty of Engineering', silo: 'Silo Auto, on the roof',
   prison: 'The old prison', rectorate: 'University rectorate', lello: 'Lello bookshop', rivoli: 'Rivoli theatre', infanteHouse: 'Casa do Infante', guindais: 'Guindais funicular',
   cedofeitaChurch: 'Cedofeita church', justice: 'Palace of Justice', hospital: 'São João hospital', burgo: 'Burgo tower', planetarium: 'The planetarium', harmonia: 'Harmonia mill', military: 'Military Museum',
+  paco: 'The bishops’ palace', cardosas: 'Palácio das Cardosas', comercio: 'The old newspaper garage', soaresReis: 'Soares dos Reis museum', botanic: 'The botanical garden',
+  architecture: 'Faculty of Architecture', trams: 'Tram Museum',
 } satisfies Record<LandmarkId, string> as Record<LandmarkId, string>;
 
 const many = (one: string, more: string) => (count: number) => `${count} ${count === 1 ? one : more}`;

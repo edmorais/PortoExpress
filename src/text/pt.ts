@@ -10,6 +10,8 @@ const landmarks: Text['landmarks'] = {
   quartel: 'Quartel da Praça da República', trindadeStation: 'Estação da Trindade', library: 'Biblioteca Pública Municipal', feup: 'Faculdade de Engenharia', silo: 'Silo Auto, no terraço',
   prison: 'Antiga Cadeia da Relação', rectorate: 'Reitoria da Universidade', lello: 'Livraria Lello', rivoli: 'Teatro Rivoli', infanteHouse: 'Casa do Infante', guindais: 'Funicular dos Guindais',
   cedofeitaChurch: 'Igreja de Cedofeita', justice: 'Palácio da Justiça', hospital: 'Hospital de São João', burgo: 'Torre Burgo', planetarium: 'Planetário do Porto', harmonia: 'Moagem Harmonia', military: 'Museu Militar',
+  paco: 'Paço Episcopal', cardosas: 'Palácio das Cardosas', comercio: 'Garagem do Comércio do Porto', soaresReis: 'Museu Soares dos Reis', botanic: 'Jardim Botânico',
+  architecture: 'Faculdade de Arquitetura', trams: 'Museu do Carro Elétrico',
 };
 
 const many = (one: string, more: string) => (count: number) => `${count} ${count === 1 ? one : more}`;

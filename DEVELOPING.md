@@ -250,6 +250,7 @@ Most of it comes from OpenStreetMap. Each tool downloads a newer copy.
 | `landmarks_slope.py` | the old wall and the funicular |
 | `landmarks_north.py` | Trindade station, the barracks, the public library, Miradouro and the engineering campus |
 | `landmarks_further.py` | Marquês, Cedofeita, the Palace of Justice, the hospital of São João, the Burgo tower, the planetarium, the Harmonia mill and the Military Museum |
+| `landmarks_palaces.py` | the bishops' palace, Cardosas, the garage of O Comércio do Porto, the museum Soares dos Reis, the Casa Andresen, the faculty of architecture and the Tram Museum |
 | `landmarks_west.py` | Boavista and the west, from the Casa da Música to the sea |
 | `landmarks_east.py` | the Dragão stadium, Antas, Bonfim, Campanhã and Freixo |
 | `landmarks_gaia.py` | Gaia: Serra do Pilar, the churches, the market hall, the cable car and the wine boats |

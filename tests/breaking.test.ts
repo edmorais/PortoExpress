@@ -88,11 +88,11 @@ test('in the whole city they fall onto the ground, and never through a wall', ()
     const v = 6 + 30 * random(), a = random() * 2 * Math.PI, w = wrecks.add(t, Math.cos(a) * v, Math.sin(a) * v), was = { x: t.x, z: t.z }, at = `${t.x.toFixed(0)},${t.z.toFixed(0)} at ${v.toFixed(0)} m/s`;
     let seconds = 0, up = 0;
     while (!w.still && seconds < 12) {
-      const px = w.foot.x, pz = w.foot.z;
+      const px = w.foot.x, py = w.foot.y, pz = w.foot.z;
       w.step(1 / 60, ground, walls);
       seconds += 1 / 60;
       up = Math.max(up, w.foot.y - t.y);
-      if (Math.hypot(px - w.foot.x, pz - w.foot.z) > 0.01 && walls.firstHit(px, pz, w.foot.x, w.foot.z, w.foot.y) < 1) { through++; where.push(at); }
+      if (Math.hypot(px - w.foot.x, pz - w.foot.z) > 0.01 && walls.firstHit(px, pz, w.foot.x, w.foot.z, py, w.foot.y) < 1) { through++; where.push(at); }
     }
     high = Math.max(high, up);
     if (v > 16) { fast++; if (up > 0.7) flew++; }

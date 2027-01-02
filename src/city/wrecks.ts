@@ -11,6 +11,8 @@ const GRAVITY = 15, DRAG = 11, STEP = 1 / 120;
 const REPAIR = 45, NEAR = 60, FAR = 430;
 /** The ground is as good as a wall where it rises by more than this at once, in metres. What hits a wall keeps this share of its speed. */
 const STEEP = 0.35, BOUNCE = 0.3;
+/** On a slope a wall can begin a little above the ground. Nothing slips through below it, because things are this thick, in metres. */
+const THICK = [0, 0.2];
 /** At most this many lie around: a few cafés full of chairs. */
 const MOST = 70;
 
@@ -65,7 +67,7 @@ export class Wreck {
       ends.forEach((e, i) => { if (e.y < floor[i]) e.y = floor[i]; });
     }
     // At a wall, or where the ground rises like one, the whole post stays where it was and bounces back a little.
-    if (ends.some((e, i) => walls.firstHit(was[i][0], was[i][2], e.x, e.z, was[i][1], e.y) < 1 || floor[i] - Math.max(was[i][1], this.low[i]) > STEEP)) {
+    if (ends.some((e, i) => THICK.some((up) => walls.firstHit(was[i][0], was[i][2], e.x, e.z, was[i][1] + up, e.y + up) < 1) || floor[i] - Math.max(was[i][1], this.low[i]) > STEEP)) {
       ends.forEach((e, i) => { [e.x, e.y, e.z] = was[i]; e.vx *= -BOUNCE; e.vz *= -BOUNCE; e.vy = Math.min(0, fell[i]) * BOUNCE; });
       this.quiet += dt;
       this.still = this.quiet > 1.2 || this.age > 8;
