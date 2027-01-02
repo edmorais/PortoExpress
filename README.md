@@ -103,7 +103,7 @@ If Blender is not found, set the `BLENDER` environment variable to the full path
 `tools/ground-patches.ts` runs right after Blender. It looks at the painted ground of every square from above, and paints over thin strips and scraps of pavement in the asphalt, and of asphalt outside it. `node tools/ground-patches.ts --check` changes nothing and says how much is left in every fifth square.
 `tools/finish-map.ts` runs next: it closes open lots with walls (`tools/lots.ts`) and puts barriers and railings wherever a car could fall (`tools/drops.ts`). `tools/tile-parts.ts` adds them to the finished tiles.
 `tools/planting.ts` comes after that. It plants the trees of the city's list where they stand, adds groups on lawns and bare land that nobody has counted, and gives every tree a shape that fits its place. `SPECIES` says which species looks like what.
-`src/city/treeForms.ts` is the table of trees: how high and wide each kind is, its outline and its colour. `src/city/trees.ts` draws them.
+`src/city/treeForms.ts` is the table of trees: how high and wide each kind is, its outline and its colour. `src/city/trees.ts` draws them, and `src/city/treesInTheWay.ts` leaves out the one that hides the car.
 `python tools/road_network.py` reports on road heights and crossings without running Blender.
 
 ## Height data

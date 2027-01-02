@@ -6,6 +6,7 @@ import { buildingShape, groundMaterial, landMaterial, railings, structureMateria
 import { Pieces, sidesOf, type Part } from './pieces.ts';
 import { setPoints, type Terrain } from './terrain.ts';
 import { groves, treeReach, type Grove } from './trees.ts';
+import { TreesInTheWay, type Seen } from './treesInTheWay.ts';
 import { FENCE, FINE, RAILING, TUNNEL_WALL, UNIT, isLandmark, isMarking, parseTile, type Bounds, type Manifest, type MeshData, type TileData } from './tileFormat.ts';
 import { WallMap } from './walls.ts';
 
@@ -58,6 +59,7 @@ export class City {
   viewDistance: number;
   private view = new Matrix4();
   private sides = new Float64Array(16);
+  private treesInTheWay = new TreesInTheWay();
   /** Plainer trees without shadows, for weak computers. */
   simpleTrees = false;
 
@@ -94,6 +96,11 @@ export class City {
       for (let i = 0; i < plants.length; i += 4) if ((plants[i + 3] & 3) !== 3 && (plants[i] - px) ** 2 + (plants[i + 2] - pz) ** 2 < far) n++;
     }
     return n;
+  }
+
+  /** Before every picture: no tree may hide the player's car from the camera. car: null if nobody has to see it. */
+  clearView(camera: PerspectiveCamera, car: Seen | null) {
+    this.treesInTheWay.look(car ? this.slots.flatMap((s) => (s.trees && this.distance(s, car.x, car.z) < 40 ? s.trees : [])) : [], camera, car);
   }
 
   get shown() { return this.slots.filter((s) => s.state === 'shown').length; }

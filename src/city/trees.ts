@@ -1,13 +1,17 @@
-import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Sphere, Vector3, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Sphere, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { cartoon, VIVID } from './light.ts';
 import { UNIT } from './tileFormat.ts';
 import { shapeOf } from './treeForms.ts';
+import type { Stands } from './treesInTheWay.ts';
 
 /** Trees shrink away between these distances, so they never pop up. */
 const REACH = { value: 700 };
 export const LOW_REACH = 260, FULL_REACH = 700;
 export function setTreeReach(metres: number) { REACH.value = metres; }
 export const treeReach = () => REACH.value;
+
+/** Added to the lean of a tree that is not drawn, because it hides the player's car: see treesInTheWay.ts. Its shadow stays. */
+const GONE = 64;
 
 /**
  * Every tree is the same few triangles, shaped in the vertex shader: form is the height of the trunk, half the width of the
@@ -30,58 +34,28 @@ const SHAPE = /* glsl */ `
     p.y += (own.y - 0.5) * 0.2;
     p = p * wide + vec3(at.x, form.x + at.y * form.z, at.z);
   } else p = position * vec3(form.w, form.x + 0.3 * form.z, form.w);
-  p.x += look.w * p.y;
+  p.x += (look.w > ${(GONE / 2).toFixed(1)} ? look.w - ${GONE.toFixed(1)} : look.w) * p.y;
   float height = clamp((p.y - form.x) / form.z, 0.0, 1.0), c = cos(turn), s = sin(turn);
   vec3 root = plant.xyz * 0.02;
   float away = distance((modelMatrix * vec4(root / 0.02, 1.0)).xz, viewer.xz);
   p *= 1.0 - smoothstep(reach * 0.8, reach, away);
-#include <aside>
+#include <gone>
   vec3 transformed = (root + vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z)) / 0.02;`;
 const DECLARE = '#include <common>\nattribute vec4 plant;\nattribute vec4 form;\nattribute vec4 look;\nattribute float part;\nuniform float reach;\nuniform vec3 viewer;';
 const VIEWER = { value: new Vector3() };
-/** The middle of the player's car. The last number is 0 if nobody has to see it. */
-const WATCHED = { value: new Vector4() };
-/** Before every picture: where the camera is, because the shadow pass has one of its own, and what trees may not hide from it. */
-export function treesSeenFrom(eye: Vector3, car: { x: number; y: number; z: number } | null) {
-  VIEWER.value.copy(eye);
-  if (car) WATCHED.value.set(car.x, car.y, car.z, 1); else WATCHED.value.w = 0;
-}
-/** Room around the line from the camera to the car, in metres: beside the camera and beside the car. A tree gets smaller over the next bit, down to this share of its size, and then it is gone. */
-const CLEAR = { eye: 0.7, car: 1.7, over: 0.9, least: 0.55 };
-/** A tree that stands between the camera and the player's car is not drawn. Its crown counts as an egg, and its trunk as a post. Its shadow stays. */
-const STEP_ASIDE = /* glsl */ `
-  if (watched.w > 0.5 && away < 45.0) {
-    vec3 way = watched.xyz - viewer, top = root + (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz + vec3(0.0, form.x, 0.0), egg = vec3(form.y * (1.0 + 0.25 * step(0.01, look.z)), form.z * 0.62 + 0.25, 0.0).xyx;
-    vec3 w = way / egg, c0 = (top + vec3(0.0, 0.46 * form.z, 0.0) - viewer) / egg;
-    float t = clamp(dot(c0, w) / dot(w, w), 0.0, 0.95), far = max(0.001, distance(c0, w * t)), gap = far * (far - 1.0) / length((c0 - w * t) / egg) - mix(${CLEAR.eye.toFixed(2)}, ${CLEAR.car.toFixed(2)}, t);
-    t = clamp(dot(top.xz - viewer.xz, way.xz) / dot(way.xz, way.xz), 0.0, 0.95);
-    if (viewer.y + way.y * t < top.y + 0.5) gap = min(gap, distance(top.xz, viewer.xz + way.xz * t) - form.w - 0.5 * mix(${CLEAR.eye.toFixed(2)}, ${CLEAR.car.toFixed(2)}, t));
-    p *= step(0.0001, gap) * mix(${CLEAR.least.toFixed(2)}, 1.0, smoothstep(0.0, ${CLEAR.over.toFixed(2)}, gap));
-  }`;
-type P3 = [number, number, number];
-/** The same for the tests: how much is left of a tree, 0 to 1. root: where it stands. */
-export function asideOf(eye: P3, car: P3, root: P3, { trunk, radius, height, lobes, thick }: { trunk: number; radius: number; height: number; lobes: number; thick: number }): number {
-  const way = car.map((v, k) => v - eye[k]), egg = [radius * (lobes > 0.01 ? 1.25 : 1), height * 0.62 + 0.25, radius * (lobes > 0.01 ? 1.25 : 1)], clamp = (v: number) => Math.max(0, Math.min(0.95, v)), room = (t: number) => CLEAR.eye + (CLEAR.car - CLEAR.eye) * t;
-  const w = way.map((v, k) => v / egg[k]), c = [root[0], root[1] + trunk + 0.46 * height, root[2]].map((v, k) => (v - eye[k]) / egg[k]);
-  let t = clamp(w.reduce((s, v, k) => s + v * c[k], 0) / w.reduce((s, v) => s + v * v, 0)), off = c.map((v, k) => v - w[k] * t), far = Math.max(0.001, Math.hypot(...off)), gap = (far * (far - 1)) / Math.hypot(...off.map((v, k) => v / egg[k])) - room(t);
-  const x = root[0] - eye[0], z = root[2] - eye[2];
-  t = clamp((x * way[0] + z * way[2]) / (way[0] ** 2 + way[2] ** 2));
-  if (eye[1] + way[1] * t < root[1] + trunk + 0.5) gap = Math.min(gap, Math.hypot(x - way[0] * t, z - way[2] * t) - thick - 0.5 * room(t));
-  const k = Math.max(0, Math.min(1, gap / CLEAR.over));
-  return k && CLEAR.least + (1 - CLEAR.least) * k * k * (3 - 2 * k);
-}
+/** Before every picture: where the camera is, because the shadow pass has one of its own. */
+export function treesSeenFrom(eye: Vector3) { VIEWER.value.copy(eye); }
 
-function shaped(shader: WebGLProgramParametersWithUniforms, aside = '') {
+function shaped(shader: WebGLProgramParametersWithUniforms, gone = '') {
   shader.uniforms.reach = REACH;
   shader.uniforms.viewer = VIEWER;
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', DECLARE).replace('#include <begin_vertex>', SHAPE.replace('#include <aside>', aside));
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', DECLARE).replace('#include <begin_vertex>', SHAPE.replace('#include <gone>', gone));
 }
 
 const material = new MeshLambertMaterial({ flatShading: true });
 material.onBeforeCompile = (shader) => {
-  shader.uniforms.watched = WATCHED;
-  shaped(shader, STEP_ASIDE);
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 watched;\nattribute vec3 leaf;\nvarying vec3 vTint;').replace('#include <project_vertex>', /* glsl */ `
+  shaped(shader, `  p *= step(look.w, ${(GONE / 2).toFixed(1)});`);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 leaf;\nvarying vec3 vTint;').replace('#include <project_vertex>', /* glsl */ `
   vTint = part > 0.5 ? leaf * (0.62 + 0.5 * height) : vec3(0.13, 0.085, 0.055);
   vTint = ${VIVID('vTint')};
   #include <project_vertex>`);
@@ -154,15 +128,47 @@ function treeMesh(trees: Int16Array, looks: ReturnType<typeof treeLooks>, simple
 }
 
 /** A quarter of the trees of a tile, drawn in two ways: with smaller crowns and shadows close by, and plain further away. x, z: its middle. */
-export interface Grove { x: number; z: number; full: Mesh; plain: Mesh }
+export class Grove {
+  readonly x: number;
+  readonly z: number;
+  /** The middle of the tile. */
+  readonly origin: readonly [number, number];
+  /** x, y, z and the code of every tree, from there. */
+  readonly plants: Int16Array;
+  readonly full: Mesh;
+  readonly plain: Mesh;
+  private looks: ReturnType<typeof treeLooks>;
+
+  constructor(x: number, z: number, origin: readonly [number, number], plants: Int16Array) {
+    this.x = x; this.z = z; this.origin = origin; this.plants = plants;
+    this.looks = treeLooks(plants);
+    this.full = treeMesh(plants, this.looks, false);
+    this.plain = treeMesh(plants, this.looks, true);
+    this.full.castShadow = true;
+  }
+
+  /** Where a tree stands, and how large it is. */
+  stands(i: number): Stands {
+    const { plants } = this, { form, look } = this.looks, [px, py, pz, code] = plants.subarray(i * 4, i * 4 + 4), seed = px * 0.0137 + pz * 0.0271 + code * 0.00071, turn = (seed - Math.floor(seed)) * 6.2832;
+    const trunk = form.getX(i), height = form.getZ(i), lean = (this.hidden(i) ? look.getW(i) - GONE : look.getW(i)) * (trunk + 0.46 * height);
+    return { root: [this.origin[0] + px * UNIT, py * UNIT, this.origin[1] + pz * UNIT], trunk, radius: form.getY(i) * (0.45 * (look.getX(i) + look.getY(i)) + 0.1 * look.getZ(i)), height, thick: form.getW(i), lean: [Math.cos(turn) * lean, Math.sin(turn) * lean] };
+  }
+  hidden(i: number) { return this.looks.look.getW(i) > GONE / 2; }
+  /** Both ways to draw it use the same numbers. */
+  hide(i: number, gone: boolean) {
+    const { look } = this.looks;
+    if (gone === this.hidden(i)) return;
+    look.setW(i, look.getW(i) + (gone ? GONE : -GONE));
+    look.addUpdateRange(i * 4, 4);
+    look.needsUpdate = true;
+  }
+}
 /** The trees of a tile in quarters, so that those behind the camera need not be drawn. x and z: the middle of the tile. */
 export function groves(trees: Int16Array, x: number, z: number, size: number): Grove[] {
   const quarters: number[][] = [[], [], [], []];
   for (let i = 0; i < trees.length; i += 4) quarters[(trees[i] < 0 ? 0 : 1) + (trees[i + 2] < 0 ? 0 : 2)].push(trees[i], trees[i + 1], trees[i + 2], trees[i + 3]);
   return quarters.flatMap((q, k) => {
     if (!q.length) return [];
-    const own = Int16Array.from(q), looks = treeLooks(own), full = treeMesh(own, looks, false), plain = treeMesh(own, looks, true);
-    full.castShadow = true;
-    return [{ x: x + (k % 2 ? size : -size) / 4, z: z + (k > 1 ? size : -size) / 4, full, plain }];
+    return [new Grove(x + (k % 2 ? size : -size) / 4, z + (k > 1 ? size : -size) / 4, [x, z], Int16Array.from(q))];
   });
 }

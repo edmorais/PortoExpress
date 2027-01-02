@@ -881,8 +881,9 @@ async function start() {
   /** Draws everything around the player's car, seen from where the camera is. watched: nothing may stand between the camera and the car. */
   function paintCity(x: number, y: number, z: number, yaw: number, dt: number, watched = false) {
     sky.position.copy(camera.position);
-    const middle = watched ? { x, y: y + car.vehicle.roof * 0.6, z } : null;
-    treesSeenFrom(camera.position, middle);
+    const { body, roof } = car.vehicle, middle = watched ? { x, y: y + roof * 0.6, z } : null;
+    treesSeenFrom(camera.position);
+    city.clearView(camera, watched ? { x, y, z, yaw, body, roof } : null);
     others.begin(camera);
     inTheWay.look(camera.position, middle);
     for (const c of traffic.cars) others.add(c, inTheWay.hides(c) ? HIDDEN : c.braking ? 2 : 1, camera);
@@ -891,8 +892,8 @@ async function start() {
       if (p.hidden || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > city.viewDistance) continue;
       const gone = inTheWay.hides(p);
       others.add(p, gone ? HIDDEN : t.speed < 0.2 ? 2 : 1, camera);
-      const roof = ROOFS[t.kind];
-      if (t.kind === 'old' || (p.kind === MIDDLE && p === t.parts[1])) others.add(p, gone ? HIDDEN : 0, camera, t.kind === 'old' ? POLE : PANTOGRAPH, roof, Math.max(0.05, p.wire - roof));
+      const top = ROOFS[t.kind];
+      if (t.kind === 'old' || (p.kind === MIDDLE && p === t.parts[1])) others.add(p, gone ? HIDDEN : 0, camera, t.kind === 'old' ? POLE : PANTOGRAPH, top, Math.max(0.05, p.wire - top));
     }
     if (funicular && Math.hypot(funicular.cabin.x - camera.position.x, funicular.cabin.z - camera.position.z) < city.viewDistance) { others.add(funicular.cabin, 1, camera); others.add(funicular.frame, 1, camera); }
     others.end();

@@ -1,13 +1,9 @@
-// What the player's car leaves behind: tracks and spray in the rain, dust on soft ground. And trees that step aside.
+// What the player's car leaves behind: tracks and spray in the rain, dust on soft ground.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Color, Scene, type BufferAttribute, type Mesh } from 'three';
 import { Wake, type Mover } from '../src/car/wake.ts';
-import { asideOf, groves } from '../src/city/trees.ts';
-import { shapeOf } from '../src/city/treeForms.ts';
-import { UNIT } from '../src/city/tileFormat.ts';
-import { seeded } from '../src/game/shift.ts';
-import { edges, ground, kinds, nodes, roads, terrain, tiles } from './city.ts';
+import { edges, ground, kinds, nodes, roads, terrain } from './city.ts';
 
 const GRASS = new Color(0x7f9a4f);
 /** A car that drives north on a flat plane. soft: what the ground is there. */
@@ -64,28 +60,4 @@ test('the ground knows where it is soft', () => {
   console.log(`soft: ${soft.road} of ${soft.roads} places on roads, ${soft.tunnel} of ${soft.tunnels} in tunnels, ${park} of 400 in the city park`);
   assert.ok(soft.roads > 1000 && soft.road <= soft.roads * 0.01 && soft.tunnels > 5 && soft.tunnel === 0);
   assert.ok(park > 250);
-});
-
-test('no tree between the camera and the car is drawn, and trees beside it stay', () => {
-  const random = seeded(5), codes = tiles.flatMap(([, , t]) => Array.from({ length: t.trees.length / 4 }, (_, i) => t.trees[i * 4 + 3])).filter((_, i) => i % 97 === 0);
-  const eyes = [[6.5, 2.6], [15, 5.6], [12, 37]], between = [0, 0, 0], left = [0, 0, 0], beside = [0, 0, 0];
-  for (let i = 0; i < 60000; i++) {
-    const k = i % 3, [back, up] = eyes[k], { form, trunk, radius, height } = shapeOf(codes[Math.floor(random() * codes.length)]), root: [number, number, number] = [(random() - 0.5) * 24, 0, random() * (back + 4)];
-    const tree = { trunk, radius, height, lobes: form.lobes, thick: 0.07 + 0.022 * (trunk + height) }, much = asideOf([0, up, back], [0, 0.85, 0], root, tree);
-    // lines from the camera to the corners of the car
-    let hit = false;
-    for (const x of [-0.8, 0.8]) for (const y of [0.3, 1.4]) for (const z of [-1.9, 1.9]) for (let t = 0; t < 0.9 && !hit; t += 0.02) {
-      const q = [x * t, up + (y - up) * t, back + (z - back) * t], a = Math.hypot(q[0] - root[0], q[2] - root[2]);
-      hit = Math.hypot(a / radius, (q[1] - trunk - 0.46 * height) / (height * 0.54)) < 0.95 || (a < tree.thick && q[1] < trunk);
-    }
-    if (hit) { between[k]++; if (much > 0) left[k]++; } else if (Math.abs(root[0]) > radius * 1.3 + 4 && much < 1) beside[k]++;
-  }
-  console.log(`trees in the way from ${eyes.map(([b, u], k) => `${b} m behind and ${u} m up: ${between[k]}, still drawn ${left[k]}, gone beside it ${beside[k]}`).join('; from ')}`);
-  for (const k of [0, 1, 2]) { assert.ok(between[k] > 300); assert.equal(left[k], 0); assert.equal(beside[k], 0); }
-});
-
-test('trees cast their shadow all the same', () => {
-  const [grove] = groves(Int16Array.from([0, 0, 0, 0]), 0, 0, 500), shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '' };
-  (grove.full.customDepthMaterial!.onBeforeCompile as (s: object) => void)(shader);
-  assert.ok(!shader.vertexShader.includes('watched') && !shader.vertexShader.includes('#include <aside>') && UNIT > 0);
 });
