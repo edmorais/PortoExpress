@@ -81,6 +81,7 @@ const LANDMARKS: [string, number, number, number, number, number][] = [
   ['rivoli', 2204, 1648, 44, 27.1, 1450],
   ['batalha', 2464, 1910, 23, 16.7, 1300],
   ['casa do infante', 1846, 2439, 34, 18.8, 2700],
+  ['palacio atlantico', 2277, 1698, 22, 32.1, 1200],
   ['fernandina wall', 2276, 2291, 107, 18.4, 3400],
   ['funicular', 2280, 2342, 78, 17.9, 1600],
   ['marques church', 2552, 135, 33, 44.8, 5800],

@@ -1,5 +1,5 @@
 """Landmarks downtown, the second round: the old prison, the rectorate of the university, the Lello bookshop, the theatre
-Rivoli, the cinema Batalha and the Casa do Infante. See landmarks.py.
+Rivoli, the cinema Batalha, the Casa do Infante and the Palácio Atlântico. See landmarks.py.
 
 The carvings on Rivoli and Batalha are works of art, so a plain field with a few blocks stands in their place. The painted
 figures and the name on the bookshop are left out too.
@@ -489,5 +489,73 @@ def infante():
     return m
 
 
-LANDMARKS = [prison, rectorate, lello, rivoli, batalha, infante]
+# ---------------------------------------------------------------------------------------------------------------------
+
+def palacio_atlantico():
+    """The tall bank on the south side of Praça de Dom João I: a pale frame full of windows, which stands on eight columns
+    with an open gallery behind them. The Blender map only has the columns, the top floor and the walls at the back. The
+    paintings on the ceiling of the gallery are works of art, so it is plain."""
+    m = Model('palacio atlantico', (2278.35, 1691.5), (2261.1, 1686.8), '#e6dfcf', '#dcd8cc')
+    m.low, hood, eaves, top = -4, 7.5, 28.2, 31.5
+    half, deep, stone, glass = math.dist((2261.1, 1686.8), (2295.6, 1696.2)) / 2, 4.05, '#b9a89a', '#5b6a6c'
+    front = rectangle(-half, half, -deep, 0)
+    behind = loop(m, (2294.6, 1700.1), (2292.3, 1708.3), (2279, 1704.7), (2277.6, 1709.9), (2270.2, 1707.9), (2271.6, 1702.8), (2257.8, 1699), (2260.1, 1690.7))
+    bays, wide = 7, 2 * (half - .85) / 7
+    # the gallery: columns in front, shop windows behind, and lamps in its ceiling
+    for k in range(bays + 1):
+        u = -half + .85 + wide * k
+        m.box(u - .5, u + .5, m.low, hood, -1, 0, stone)
+        m.solid(rectangle(u - .5, u + .5, -1, 0), hood)
+    inner = Side(m, (half, -deep), (-half, -deep)) if Side(m, (half, -deep), (-half, -deep)).n[1] > 0 else Side(m, (-half, -deep), (half, -deep))
+    inner.panel(0, inner.long, m.low, hood, stone)
+    for k in range(bays):
+        a = .85 + wide * k
+        if k == bays // 2:   # the way in
+            inner.glazing(a + .5, a + wide - .5, .1, 3.2, 4, 1, .06, .1, '#8c7a4d', UNLIT)
+            inner.glazing(a + .5, a + wide - .5, 3.3, 6.6, 4, 1, .06, .1, '#8c7a4d')
+        else:
+            inner.glazing(a + .5, a + wide - .5, .5, 6.6, 3, 2, .06, .1, glass)
+    m.cap(front, hood, '#efe9db')
+    for t, colour, code in [m.tris.pop() for _ in range(2)]:
+        m.tri(t[0], t[2], t[1], colour, code)   # it is seen from below
+    # seven bays of seven floors in a deep frame, and an open top floor
+    for s in m.sides(front):
+        if s.n[1] < -.5:   # above the part behind
+            s.panel(0, s.long, hood, top, m.stone)
+            continue
+        s.panel(0, s.long, hood, top, m.stone)
+        if s.long < 10:   # the ends
+            s.flat_windows(1, 29, 1.6, 1.7)
+            continue
+        s.block(0, s.long, hood, hood + 1.1, .25)
+        s.block(0, s.long, eaves - .5, eaves + .25, .35)
+        high = (eaves - .5 - hood - 1.1) / 7
+        for k in range(bays + 1):
+            s.block(.85 + wide * k - .42, .85 + wide * k + .42, hood + 1.1, eaves - .5, .35, None, 0, False)
+        for k in range(bays):
+            a, b = .85 + wide * k + .42, .85 + wide * (k + 1) - .42
+            for j in range(7):
+                v = hood + 1.1 + high * j
+                s.panel(a, b, v, v + .85, '#8f9a8c', .05)   # green marble below each row of windows
+                s.glazing(a, b, v + .85, v + high, 3, 1, .05, .09)
+            s.glazing(a + .15, b - .15, eaves + .7, top - .75, 3, 1, .05, .1)
+    m.cornice(front, top, .5, .55)
+    m.cap(front, top, '#a9a79c', UNLIT)
+    # the part behind, with the house of the lifts on its roof
+    for s in m.sides(behind):
+        s.panel(0, s.long, m.low, 29.3, '#ddd6c6')
+        if s.n[1] > .5 or s.long < 4:
+            continue
+        for j in range(8):
+            s.flat_windows(max(1, round(s.long / 3.4)), 4.1 + 3.1 * j, 1.5, 1.6, .6, s.long - .6, .12, '#c9c2b2')
+    m.moulding(behind, [(28.9, 0), (28.9, .2), (29.3, .2), (29.3, 0)], None, False)
+    m.cap(behind, 29.3, '#a9a79c', UNLIT)
+    m.prism(loop(m, (2274.6, 1694.7), (2280.4, 1696.3), (2278.5, 1706.7), (2271.1, 1704.7)), 29.3, 32.1, '#d2cbbb', '#a9a79c')
+    m.solid(behind, 29.3)
+    m.over = [front]
+    m.gates = [(0, .5), (-12, .5), (12, .5)]
+    return m
+
+
+LANDMARKS = [prison, rectorate, lello, rivoli, batalha, infante, palacio_atlantico]
 OLD = {'old prison', 'rectorate', 'lello', 'casa do infante'}

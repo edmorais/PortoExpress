@@ -565,6 +565,11 @@ Asked for by Eduardo on 29 December 2026.
 - **Out of reach:** the cranes at Leixões and the wine quarter above Gaia lie behind the edge of the map, so they are not built.
 - **Checked by a test:** `tests/landmarks.test.ts` like all others, and `tests/funicular.test.ts` for the cabin.
 
+**Palácio Atlântico: built (`tools/landmarks_town.py`)**
+
+- **What was wrong:** the building on the south side of Praça de Dom João I looked broken, because the Blender map has only its columns, its top floor and its back walls. Its whole front was missing.
+- **Now:** a model of its own, with the tall front of seven bays standing on eight columns and the open gallery behind them. The columns are solid, and a car that drives straight fits through the gallery from end to end. The paintings on the ceiling of the gallery are works of art, so they are left out.
+
 **Busy places: built**
 
 - **What it is:** more people in the parts of the city that are busy in reality, such as Ribeira, Rua de Santa Catarina and the Pólo Universitário. Around the player there are up to about 220 instead of 110 there, at the best level of the graphics. They also stay closer to the player, within 85 to 100 m instead of 120, so that one sees them.
