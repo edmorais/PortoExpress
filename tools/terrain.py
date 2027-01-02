@@ -104,7 +104,7 @@ def convert():
     """Original files to one 10 m grid in map axes, in decimetres. Empty places (the sea) become 0."""
     from concurrent.futures import ProcessPoolExecutor
     files = sorted(glob.glob(FILES))
-    assert files, 'no survey files in data/dgt: see README.md'
+    assert files, 'no survey files in data/dgt: see DEVELOPING.md'
     with ProcessPoolExecutor(6) as pool:
         tiles = list(pool.map(read_tiff, files, chunksize=4))
     west, north = min(t[1] for t in tiles), max(t[2] for t in tiles)
